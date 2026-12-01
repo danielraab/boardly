@@ -6,6 +6,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-01
+
+### Changed
+
+- Updated dependencies, among them `modernc.org/sqlite` 1.63.0, chromedp's `cdproto` v0.160.12
+  for offline copies of links, and MapLibre GL 6.20.0, Vite 8.4.0 and i18next 27.2.10 in the
+  web app.
+
 ## [1.5.0] - 2026-11-24
 
 ### Added
@@ -375,7 +383,8 @@ First release.
 - Container image with a built-in health check command.
 - GitHub workflows for CI, i18n checks and publishing the image to GHCR on version tags.
 
-[Unreleased]: https://github.com/danielraab/boardly/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/danielraab/boardly/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/danielraab/boardly/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/danielraab/boardly/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/danielraab/boardly/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/danielraab/boardly/compare/v1.2.0...v1.3.0
