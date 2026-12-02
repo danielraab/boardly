@@ -3,7 +3,7 @@ import { Link } from "lucide-react";
 import { useState } from "react";
 import { shownIcon } from "#/components/IconChooser";
 import { dashboardViewQueryKey } from "#/features/dashboards/api";
-import { useCurrentDashboard } from "#/features/dashboards/currentDashboard";
+import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import { favouritesQueryOptions } from "#/features/favourites/api";
 import { FavouriteDetailsDialog } from "#/features/favourites/FavouriteDetails";
 import { findNode } from "#/features/favourites/tree";
@@ -28,7 +28,7 @@ function View({ widget, editing }: WidgetViewProps) {
 	const queryClient = useQueryClient();
 	const config = widget.config as LinkConfig;
 	const isFavourite = config.source === "favourite";
-	const isOwner = useCurrentDashboard()?.isOwner ?? false;
+	const isOwner = useOwnsWidget(widget);
 	const [showDetails, setShowDetails] = useState(false);
 	const favourites = useQuery({
 		...favouritesQueryOptions,

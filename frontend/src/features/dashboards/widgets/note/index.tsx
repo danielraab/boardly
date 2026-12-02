@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { textInput } from "#/components/dialogStyles";
 import { dashboardViewQueryKey } from "#/features/dashboards/api";
-import { useCurrentDashboard } from "#/features/dashboards/currentDashboard";
+import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import { useOpenNote } from "#/features/dashboards/noteParam";
 import {
 	isVersionConflict,
@@ -46,7 +46,7 @@ type SaveError = "conflict" | "failed";
 function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const { t } = useTranslation();
 	const config = widget.config as NoteConfig;
-	const isOwner = useCurrentDashboard()?.isOwner ?? false;
+	const isOwner = useOwnsWidget(widget);
 	const [error, setError] = useState<SaveError | null>(null);
 	const openNote = useOpenNote();
 	const notes = useQuery({ ...notesQueryOptions, enabled: editing });

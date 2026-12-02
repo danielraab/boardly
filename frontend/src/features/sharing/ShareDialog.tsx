@@ -27,6 +27,8 @@ import {
 	removeShare,
 	revokeDashboardInvitation,
 	type Share,
+	type ShareLevel,
+	setShareLevel,
 	sharesQueryKey,
 	sharesQueryOptions,
 	shareWithGroup,
@@ -89,6 +91,8 @@ function ShareForm({ target }: { target: ShareTarget }) {
 	const [isPublic, setIsPublic] = useState(target.isPublic);
 	const [email, setEmail] = useState("");
 	const [groupId, setGroupId] = useState("");
+	// The level of the next invitation or group share.
+	const [level, setLevel] = useState<ShareLevel>("read");
 
 	const refresh = () =>
 		queryClient.invalidateQueries({
@@ -113,18 +117,23 @@ function ShareForm({ target }: { target: ShareTarget }) {
 	});
 	const invite = useMutation({
 		mutationFn: (address: string) =>
-			inviteToDashboard(target.id, address, i18n.resolvedLanguage),
+			inviteToDashboard(target.id, address, level, i18n.resolvedLanguage),
 		onSuccess: () => {
 			setEmail("");
 			void refresh();
 		},
 	});
 	const share = useMutation({
-		mutationFn: (id: string) => shareWithGroup(target.id, id),
+		mutationFn: (id: string) => shareWithGroup(target.id, id, level),
 		onSuccess: () => {
 			setGroupId("");
 			void refresh();
 		},
+	});
+	const changeLevel = useMutation({
+		mutationFn: (change: { shareId: string; level: ShareLevel }) =>
+			setShareLevel(target.id, change.shareId, change.level),
+		onSuccess: () => void refresh(),
 	});
 	const remove = useMutation({
 		mutationFn: (shareId: string) => removeShare(target.id, shareId),
@@ -154,6 +163,7 @@ function ShareForm({ target }: { target: ShareTarget }) {
 	const showGroupHint = groupId !== "" || shares.some((s) => s.group);
 	const failure =
 		publish.error ??
+		changeLevel.error ??
 		invite.error ??
 		share.error ??
 		remove.error ??
@@ -172,6 +182,16 @@ function ShareForm({ target }: { target: ShareTarget }) {
 					checked={isPublic}
 					onChange={(value) => publish.mutate(value)}
 				/>
+
+				<div>
+					<label htmlFor="share-level" className="block text-sm font-medium">
+						{t("sharing.dialog.levelLabel")}
+					</label>
+					<LevelSelect id="share-level" value={level} onChange={setLevel} />
+					<p className="mt-1 text-sm text-muted">
+						{t("sharing.dialog.levelHint")}
+					</p>
+				</div>
 
 				<form onSubmit={onInvite} noValidate>
 					<label htmlFor="share-email" className="block text-sm font-medium">
@@ -262,7 +282,10 @@ function ShareForm({ target }: { target: ShareTarget }) {
 									<ShareRow
 										key={s.id}
 										share={s}
-										busy={remove.isPending}
+										busy={remove.isPending || changeLevel.isPending}
+										onLevel={(value) =>
+											changeLevel.mutate({ shareId: s.id, level: value })
+										}
 										onRemove={() => remove.mutate(s.id)}
 									/>
 								))}
@@ -299,13 +322,51 @@ function ShareForm({ target }: { target: ShareTarget }) {
 	);
 }
 
+/** The choice of "Can view" and "Can edit". */
+function LevelSelect({
+	id,
+	value,
+	onChange,
+	label,
+	disabled,
+	compact = false,
+}: {
+	id?: string;
+	value: ShareLevel;
+	onChange: (level: ShareLevel) => void;
+	label?: string;
+	disabled?: boolean;
+	compact?: boolean;
+}) {
+	const { t } = useTranslation();
+	return (
+		<select
+			id={id}
+			aria-label={label}
+			value={value}
+			disabled={disabled}
+			onChange={(e) => onChange(e.target.value as ShareLevel)}
+			className={
+				compact
+					? "rounded-md border border-line bg-paper/40 px-2 py-1 text-sm text-ink outline-none focus-visible:border-ink disabled:opacity-50"
+					: textInput
+			}
+		>
+			<option value="read">{t("sharing.canView")}</option>
+			<option value="edit">{t("sharing.canEdit")}</option>
+		</select>
+	);
+}
+
 function ShareRow({
 	share,
 	busy,
+	onLevel,
 	onRemove,
 }: {
 	share: Share;
 	busy: boolean;
+	onLevel: (level: ShareLevel) => void;
 	onRemove: () => void;
 }) {
 	const { t } = useTranslation();
@@ -323,7 +384,13 @@ function ShareRow({
 					<span className="text-muted"> /{share.user.slug}</span>
 				)}
 			</span>
-			<span className="text-muted">{t("sharing.canView")}</span>
+			<LevelSelect
+				value={share.level === "edit" ? "edit" : "read"}
+				onChange={onLevel}
+				label={t("sharing.levelFor", { name })}
+				disabled={busy}
+				compact
+			/>
 			<button
 				type="button"
 				className={iconButton}

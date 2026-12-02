@@ -119,6 +119,8 @@ type InvitationData struct {
 	Title string
 	// IsGroup says that the invitation is to a group.
 	IsGroup bool
+	// CanEdit says that the invitation to a dashboard is to edit it.
+	CanEdit bool
 	// Link accepts the invitation.
 	Link      string
 	ValidDays int

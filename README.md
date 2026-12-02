@@ -213,8 +213,9 @@ there.
 
 #### Sharing dashboards
 
-**Share** in a dashboard's actions menu, or on the **Dashboards** page, gives other people read
-access without making the dashboard public. There is no way to look up other users. Instead:
+**Share** in a dashboard's actions menu, or on the **Dashboards** page, gives other people access
+without making the dashboard public: **Can view** or **Can edit**, chosen for each invitation and
+group and changeable later in the list. There is no way to look up other users. Instead:
 
 - **Invite by email address.** The address is listed as "Invited" whether or not it has an account,
   so inviting never reveals who uses this Boardly. An address with an account gets a link to accept.
@@ -227,8 +228,26 @@ access without making the dashboard public. There is no way to look up other use
   shares you made with it.
 
 Nobody gets access without accepting. Dashboards shared with you are listed on **Shared with me**
-(`/shared`). You see them like a visitor of a public dashboard: read-only, and only with widgets that
-have **Show to other viewers** on.
+(`/shared`). With **Can view**, you see them like a visitor of a public dashboard: read-only, and
+only with widgets that have **Show to other viewers** on.
+
+With **Can edit**, **Edit layout** is in the dashboard's actions menu. Title, address, columns,
+**Public** and sharing stay with the dashboard's owner. Every widget belongs to whoever added it:
+
+- A widget shows its owner's data, and only its owner can change its settings or use its data, for
+  example tick a task in a note. That also applies to the dashboard's owner.
+- Anyone who can edit can move and resize every widget. Editors delete their own widgets. The
+  dashboard's owner can delete any widget, and editors can't delete a section that holds someone
+  else's.
+- A widget added by an editor is never shown on the public dashboard, only to people the dashboard
+  is shared with, and only with **Show to other viewers** on. People who can edit see a placeholder
+  with the owner's name for widgets whose data they can't see, so they can still move them.
+- When an editor loses edit access, their widgets show "This content isn't available" until they
+  get it back. When their account is deleted, their widgets go with it.
+
+When someone saved the layout while you were editing, saving asks whether to **Save anyway**. That
+keeps your layout, but never removes widgets added in the meantime or brings back ones deleted in
+the meantime.
 
 #### Layout
 

@@ -6,6 +6,27 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Sharing: share a dashboard with **Can edit** as well as **Can view**, for an invitation or a
+  group, and change the level of a share in the share dialog. People who can edit get **Edit
+  layout**: they add their own widgets and move and resize all of them. Every widget belongs to
+  whoever added it and shows that person's data. Only its owner changes its settings, an editor's
+  widget is never shown on the public dashboard, and the dashboard's owner can remove any widget.
+  Widgets of someone without edit access show as not available. `PATCH
+  /api/shares/dashboard/{id}/{shareId}` changes a share's level, and the dashboard lookup returns
+  `access` and, per widget, `mine`, `state` and `owner`.
+- Dashboards: when the layout was saved elsewhere while you edited it, **Save anyway** saves your
+  version without removing widgets added in the meantime.
+
+### Changed
+
+- `PUT /api/dashboards/{id}/layout` merges with the stored layout: new widgets are sent without an
+  `id`, an unknown widget `id` is no longer turned into a new widget, and `override` skips the
+  version check. Deleting a widget you may not delete answers 403 `layout_forbidden`.
+- The data export only contains the widgets a dashboard's owner added. Its format version is
+  unchanged.
+
 ## [1.5.1] - 2026-12-01
 
 ### Changed

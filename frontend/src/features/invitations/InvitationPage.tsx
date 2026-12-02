@@ -10,6 +10,7 @@ import { usePageTitle } from "#/lib/usePageTitle";
 import {
 	acceptInvitation,
 	invitationPreviewQueryOptions,
+	invitationTextKey,
 	openInvitationsQueryKey,
 } from "./api";
 
@@ -64,7 +65,7 @@ export function InvitationPage({ token }: { token: string }) {
 			) : preview.data ? (
 				<>
 					<p className="mt-4">
-						{t(`invitations.text.${preview.data.type}`, {
+						{t(invitationTextKey(preview.data), {
 							name: preview.data.inviterName,
 							title: preview.data.title,
 						})}

@@ -288,8 +288,8 @@ func TestDeleteAccount(t *testing.T) {
 	if _, err := dash.Create(ctx, bob, dashboards.Fields{Title: "Home", Slug: "home"}); err != nil {
 		t.Fatal(err)
 	}
-	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width) VALUES ('s1', ?, NULL, 'section', 0, 6)`, annDash.ID)
-	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width) VALUES ('w1', ?, 's1', 'link', 0, 2)`, annDash.ID)
+	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, owner_id) VALUES ('s1', ?, NULL, 'section', 0, 6, ?)`, annDash.ID, ann)
+	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, owner_id) VALUES ('w1', ?, 's1', 'link', 0, 2, ?)`, annDash.ID, ann)
 	// Nested note categories, a note in the child with an attachment.
 	ns := notes.NewStore(f.db)
 	parent, err := ns.CreateCategory(ctx, ann, notes.NewCategory{Title: "Work"})

@@ -155,12 +155,75 @@ describe("share dialog", () => {
 		expect(within(dialog).getByText(hint)).toBeVisible();
 		await user.click(within(dialog).getByRole("button", { name: "Share" }));
 
-		expect(await within(dialog).findByText("Can view")).toBeVisible();
+		expect(
+			await within(dialog).findByRole("combobox", { name: "Access of Family" }),
+		).toHaveValue("read");
 		expect(api.callsTo("POST", "/api/shares/dashboard/d1")[0].body).toEqual({
 			groupId: "g1",
 			level: "read",
 		});
 		expect(within(dialog).getByText(hint)).toBeVisible();
+	});
+
+	it("invites with the chosen level", async () => {
+		const api = setup({
+			"POST /api/shares/dashboard/d1/invitations": {
+				status: 201,
+				body: {
+					id: "i1",
+					email: "bob@example.org",
+					level: "edit",
+					createdAt: "2026-03-01T12:00:00.000Z",
+					expiresAt: "2026-03-15T12:00:00.000Z",
+				},
+			},
+		});
+		const { user } = renderApp("/dashboards");
+		const dialog = await openDialog(user);
+		const level = within(dialog).getByLabelText("Access");
+		expect(level).toHaveValue("read");
+		await user.selectOptions(level, "edit");
+		await user.type(
+			within(dialog).getByLabelText("Invite by email address"),
+			"bob@example.org",
+		);
+		await user.click(within(dialog).getByRole("button", { name: "Invite" }));
+		await waitFor(() =>
+			expect(
+				api.callsTo("POST", "/api/shares/dashboard/d1/invitations")[0]?.body,
+			).toEqual({ email: "bob@example.org", level: "edit", locale: "en" }),
+		);
+	});
+
+	it("changes the level of a share right away", async () => {
+		let list: ShareList = {
+			shares: [
+				{
+					id: "s1",
+					level: "read",
+					user: { id: "u2", slug: "bob", name: "Bob" },
+				},
+			],
+			invitations: [],
+		};
+		const api = setup({
+			"GET /api/shares/dashboard/d1": () => ({ body: list }),
+			"PATCH /api/shares/dashboard/d1/s1": ({ body }) => {
+				const { level } = body as { level: "read" | "edit" };
+				list = { ...list, shares: [{ ...list.shares[0], level }] };
+				return { body: list.shares[0] };
+			},
+		});
+		const { user } = renderApp("/dashboards");
+		const dialog = await openDialog(user);
+		const row = await within(dialog).findByRole("combobox", {
+			name: "Access of Bob",
+		});
+		await user.selectOptions(row, "edit");
+		await waitFor(() => expect(row).toHaveValue("edit"));
+		expect(api.callsTo("PATCH", "/api/shares/dashboard/d1/s1")[0].body).toEqual(
+			{ level: "edit" },
+		);
 	});
 
 	it("links to the groups page without groups", async () => {
@@ -320,6 +383,26 @@ describe("shared with me page", () => {
 			"/ann/work",
 		);
 		expect(screen.getByText("Ann")).toBeVisible();
+		expect(screen.queryByText("Can edit")).toBeNull();
+	});
+
+	it("marks dashboards the viewer can edit", async () => {
+		mockApi({
+			"GET /api/me": signedIn({ id: "u2" }),
+			"GET /api/shared-with-me": {
+				body: {
+					dashboards: [{ ...shared.dashboards[0], level: "edit" }],
+				},
+			},
+			"GET /api/invitations": {
+				body: [{ ...invitation, title: "Trips", level: "edit" }],
+			},
+		});
+		renderApp("/shared");
+		expect(await screen.findByText("Can edit")).toBeVisible();
+		expect(
+			screen.getByText('Carol invited you to edit the dashboard "Trips".'),
+		).toBeVisible();
 	});
 
 	it("accepts an open invitation on the page", async () => {

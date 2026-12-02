@@ -8,6 +8,7 @@ import { useMe } from "#/features/auth/session";
 import { groupsQueryKey } from "#/features/groups/api";
 import {
 	acceptInvitation,
+	invitationTextKey,
 	type OpenInvitation,
 	openInvitationsQueryKey,
 	openInvitationsQueryOptions,
@@ -85,15 +86,25 @@ export function SharedPage() {
 				) : dashboards.length > 0 ? (
 					<ul className="divide-y divide-line rounded-xl border border-line bg-surface">
 						{dashboards.map((d) => (
-							<li key={`${d.ownerSlug}/${d.slug}`} className="px-4 py-3">
-								<Link
-									to="/$userSlug/$dashboardSlug"
-									params={{ userSlug: d.ownerSlug, dashboardSlug: d.slug }}
-									className="block truncate font-medium underline-offset-4 hover:underline"
-								>
-									{d.title}
-								</Link>
-								<p className="truncate text-sm text-muted">{d.ownerName}</p>
+							<li
+								key={`${d.ownerSlug}/${d.slug}`}
+								className="flex items-center gap-3 px-4 py-3"
+							>
+								<div className="min-w-0 flex-1">
+									<Link
+										to="/$userSlug/$dashboardSlug"
+										params={{ userSlug: d.ownerSlug, dashboardSlug: d.slug }}
+										className="block truncate font-medium underline-offset-4 hover:underline"
+									>
+										{d.title}
+									</Link>
+									<p className="truncate text-sm text-muted">{d.ownerName}</p>
+								</div>
+								{d.level === "edit" && (
+									<span className="shrink-0 text-sm text-muted">
+										{t("sharing.canEdit")}
+									</span>
+								)}
 							</li>
 						))}
 					</ul>
@@ -132,7 +143,7 @@ function InvitationRow({
 	return (
 		<li className="flex items-center gap-3 px-4 py-3">
 			<p className="min-w-0 flex-1">
-				{t(`invitations.text.${invitation.type}`, {
+				{t(invitationTextKey(invitation), {
 					name: invitation.inviterName,
 					title: invitation.title,
 				})}

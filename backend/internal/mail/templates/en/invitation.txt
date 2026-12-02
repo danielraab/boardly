@@ -2,7 +2,7 @@
 {{define "body"}}
 Hello,
 
-{{.InviterName}} invited you to {{if .IsGroup}}join the group{{else}}view the dashboard{{end}} "{{.Title}}" on {{.AppName}}.
+{{.InviterName}} invited you to {{if .IsGroup}}join the group{{else if .CanEdit}}edit the dashboard{{else}}view the dashboard{{end}} "{{.Title}}" on {{.AppName}}.
 
 Open this link to accept. The invitation is valid for {{.ValidDays}} days:
 

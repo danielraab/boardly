@@ -131,7 +131,7 @@ func TestCreateErrors(t *testing.T) {
 	wantErr(t, err, ErrNotFound)
 	_, err = f.s.InviteToDashboard(ctx, ann, "work", "not an address", "read", "en")
 	wantErr(t, err, ErrInvalidEmail)
-	_, err = f.s.InviteToDashboard(ctx, ann, "work", "x@example.org", "edit", "en")
+	_, err = f.s.InviteToDashboard(ctx, ann, "work", "x@example.org", "admin", "en")
 	wantErr(t, err, ErrInvalidLevel)
 	_, err = f.s.InviteToDashboard(ctx, ann, "work", " ANN@example.org ", "read", "en")
 	wantErr(t, err, ErrCannotSelf)
@@ -653,5 +653,27 @@ func TestDeliverDropsInvitationOfOwnerScheduledForDeletion(t *testing.T) {
 	f.exec(`UPDATE users SET delete_after = NULL WHERE id = 'ann'`)
 	if n := f.count(`SELECT COUNT(*) FROM invitations WHERE id = ?`, inv.ID); n != 0 {
 		t.Error("the unmailed invitation reappears after cancelling the deletion")
+	}
+}
+
+func TestAcceptRaisesButNeverLowersTheLevel(t *testing.T) {
+	f := setup(t)
+	f.exec(`INSERT INTO shares (id, owner_id, dashboard_id, user_id, level, created_at) VALUES ('s', 'ann', 'work', 'bob', 'read', ?)`, stamp)
+	inv, err := f.s.InviteToDashboard(ctx, ann, "work", "bob@example.org", "edit", "en")
+	if err != nil || inv.Level != "edit" {
+		t.Fatalf("invite to edit: %+v %v", inv, err)
+	}
+	if _, err := f.s.Accept(ctx, bob, "", inv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM shares WHERE id = 's' AND level = 'edit'`); n != 1 {
+		t.Fatal("share not raised to edit")
+	}
+	inv = f.inviteDash("bob@example.org")
+	if _, err := f.s.Accept(ctx, bob, "", inv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM shares WHERE id = 's' AND level = 'edit'`); n != 1 {
+		t.Fatal("share lowered by a read invitation")
 	}
 }

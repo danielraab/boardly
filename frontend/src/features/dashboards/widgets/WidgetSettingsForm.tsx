@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryButton, secondaryButton } from "#/components/buttonStyles";
 import type { ContentWidget } from "../api";
+import { useShownDashboard } from "../currentDashboard";
 import { WidthField } from "../layout/SizeFields";
 
 /** The most characters of a widget's own title (as the server allows). */
@@ -34,6 +35,9 @@ export function WidgetSettingsForm({
 }) {
 	const { t } = useTranslation();
 	const [width, setWidth] = useState(widget.width);
+	// An editor's widget is never shown on the public dashboard.
+	const dashboard = useShownDashboard();
+	const notDashboardOwners = dashboard !== null && !dashboard.isOwner;
 
 	function onSubmit(event: FormEvent) {
 		event.preventDefault();
@@ -45,6 +49,11 @@ export function WidgetSettingsForm({
 			<Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
 			<form className="mt-5 space-y-4" onSubmit={onSubmit} noValidate>
 				{children}
+				{notDashboardOwners && (
+					<p className="text-sm text-muted">
+						{t("dashboards.widgetDialog.neverPublic")}
+					</p>
+				)}
 				<WidthField
 					width={width}
 					onChange={setWidth}

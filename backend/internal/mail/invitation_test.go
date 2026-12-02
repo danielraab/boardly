@@ -33,17 +33,19 @@ var invitationData = InvitationData{
 func TestRenderInvitationGolden(t *testing.T) {
 	for _, tt := range []struct {
 		locale, golden string
-		group          bool
+		group, edit    bool
 	}{
-		{"en", "invitation_en", false},
-		{"de", "invitation_de", false},
-		{"fr", "invitation_en", false}, // unknown locale falls back to English
-		{"en", "invitation_group_en", true},
-		{"de", "invitation_group_de", true},
+		{"en", "invitation_en", false, false},
+		{"de", "invitation_de", false, false},
+		{"fr", "invitation_en", false, false}, // unknown locale falls back to English
+		{"en", "invitation_group_en", true, false},
+		{"de", "invitation_group_de", true, false},
+		{"en", "invitation_edit_en", false, true},
+		{"de", "invitation_edit_de", false, true},
 	} {
 		t.Run(tt.golden+"/"+tt.locale, func(t *testing.T) {
 			data := invitationData
-			data.IsGroup = tt.group
+			data.IsGroup, data.CanEdit = tt.group, tt.edit
 			m, err := RenderInvitation(tt.locale, "bob@example.org", data)
 			if err != nil {
 				t.Fatal(err)

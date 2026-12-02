@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { textInput } from "#/components/dialogStyles";
 import { dashboardViewQueryKey } from "#/features/dashboards/api";
-import { useCurrentDashboard } from "#/features/dashboards/currentDashboard";
+import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import {
 	favouritesQueryOptions,
 	listTags,
@@ -57,7 +57,7 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const queryClient = useQueryClient();
 	const config = widget.config as LinkListConfig;
 	const tagId = config.tagId ?? null;
-	const isOwner = useCurrentDashboard()?.isOwner ?? false;
+	const isOwner = useOwnsWidget(widget);
 	const [detailsId, setDetailsId] = useState<string | null>(null);
 	const favourites = useQuery({
 		...favouritesQueryOptions,

@@ -688,12 +688,14 @@
 			"moveSection": "Move {{title}}",
 			"editSection": "Edit {{title}}",
 			"saveFailed": "The dashboard couldn't be saved. Please try again.",
-			"conflict": "This dashboard was changed elsewhere. Reload it to continue with the current version. Your changes here will be lost.",
-			"reload": "Reload",
+			"conflict": "This dashboard was changed while you were editing. Save your version anyway?",
 			"tooDeep": "Sections can be nested at most 5 levels deep.",
 			"addWidget": "Add widget",
 			"editWidget": "Edit {{title}}",
-			"topLevel": "Widgets can only be placed inside a section."
+			"topLevel": "Widgets can only be placed inside a section.",
+			"saveAnyway": "Save anyway",
+			"discardMine": "Discard my changes",
+			"keepEditing": "Keep editing"
 		},
 		"sectionDialog": {
 			"newTitle": "New section",
@@ -714,7 +716,8 @@
 			"rowsInvalid": "Use 1 to 50 rows.",
 			"apply": "Apply",
 			"cancel": "Cancel",
-			"delete": "Delete section"
+			"delete": "Delete section",
+			"holdsOthers": "This section contains widgets of other people."
 		},
 		"deleteSection": {
 			"title": "Delete section?",
@@ -734,7 +737,9 @@
 			"add": "Add",
 			"apply": "Apply",
 			"cancel": "Cancel",
-			"delete": "Delete widget"
+			"delete": "Delete widget",
+			"belongsTo": "This widget belongs to {{name}}. Only they can change its settings.",
+			"neverPublic": "Shown only to people this dashboard is shared with, never publicly."
 		},
 		"widgetPicker": {
 			"title": "Add widget",
@@ -999,7 +1004,10 @@
 				"empty": "No items",
 				"emptyLibrary": "You don't have any feeds yet.",
 				"openLibrary": "Add feeds"
-			}
+			},
+			"onlyVisibleTo": "Only visible to {{name}}",
+			"unavailable": "This content isn't available",
+			"noAccess": "{{name}} no longer has access."
 		}
 	},
 	"share": {
@@ -1530,7 +1538,9 @@
 			"noGroups": "You aren't in any group yet.",
 			"manageGroups": "Go to groups",
 			"groupHint": "Group admins decide who is in a group. Anyone they add gets access.",
-			"accessList": "People and groups with access"
+			"accessList": "People and groups with access",
+			"levelLabel": "Access",
+			"levelHint": "For the next invitation or group. People who can edit add their own widgets and rearrange the layout."
 		},
 		"page": {
 			"title": "Shared with me",
@@ -1546,7 +1556,9 @@
 			"rate_limited": "You sent too many invitations. Try again later.",
 			"already_shared": "It is already shared with this group.",
 			"group_not_found": "This group no longer exists."
-		}
+		},
+		"canEdit": "Can edit",
+		"levelFor": "Access of {{name}}"
 	},
 	"invitations": {
 		"title": "Invitation",
@@ -1556,7 +1568,8 @@
 		"wrongAccount": "This invitation was sent to another address. Sign in with the address it was sent to.",
 		"text": {
 			"dashboard": "{{name}} invited you to view the dashboard \"{{title}}\".",
-			"group": "{{name}} invited you to join the group \"{{title}}\"."
+			"group": "{{name}} invited you to join the group \"{{title}}\".",
+			"dashboardEdit": "{{name}} invited you to edit the dashboard \"{{title}}\"."
 		}
 	},
 	"groups": {

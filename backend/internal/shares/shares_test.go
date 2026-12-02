@@ -58,7 +58,7 @@ func TestShareWithGroupErrors(t *testing.T) {
 	s, _ := setup(t)
 	_, err := s.ShareWithGroup(ctx, "bob", "work", "family", LevelRead)
 	wantErr(t, err, ErrNotFound)
-	_, err = s.ShareWithGroup(ctx, "ann", "work", "family", LevelEdit)
+	_, err = s.ShareWithGroup(ctx, "ann", "work", "family", "admin")
 	wantErr(t, err, ErrInvalidLevel)
 	_, err = s.ShareWithGroup(ctx, "ann", "work", "zeta", LevelRead) // not a member
 	wantErr(t, err, ErrGroupNotFound)
@@ -71,6 +71,30 @@ func TestShareWithGroupErrors(t *testing.T) {
 	}
 	_, err = s.ShareWithGroup(ctx, "ann", "work", "family", LevelRead)
 	wantErr(t, err, ErrAlreadyShared)
+}
+
+func TestShareForEditingAndSetLevel(t *testing.T) {
+	s, database := setup(t)
+	sh, err := s.ShareWithGroup(ctx, "ann", "work", "family", LevelEdit)
+	if err != nil || sh.Level != LevelEdit {
+		t.Fatalf("share for editing: %+v %v", sh, err)
+	}
+	direct(t, database, "s1", "ann", "work", "bob")
+	got, err := s.SetLevel(ctx, "ann", "work", "s1", LevelEdit)
+	if err != nil || got.Level != LevelEdit || got.User == nil || got.User.Slug != "bob" {
+		t.Fatalf("set level: %+v %v", got, err)
+	}
+	_, err = s.SetLevel(ctx, "ann", "work", "s1", "admin")
+	wantErr(t, err, ErrInvalidLevel)
+	_, err = s.SetLevel(ctx, "bob", "work", "s1", LevelRead)
+	wantErr(t, err, ErrNotFound)
+	_, err = s.SetLevel(ctx, "ann", "apple", "s1", LevelRead)
+	wantErr(t, err, ErrNotFound)
+	_, err = s.SetLevel(ctx, "ann", "work", "nope", LevelRead)
+	wantErr(t, err, ErrNotFound)
+	if got, err := s.SetLevel(ctx, "ann", "work", "s1", LevelRead); err != nil || got.Level != LevelRead {
+		t.Fatalf("lower: %+v %v", got, err)
+	}
 }
 
 func TestListSortsPeopleBeforeGroups(t *testing.T) {

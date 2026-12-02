@@ -43,7 +43,7 @@ func sharesError(err error) error {
 	return err
 }
 
-var errInvalidShareLevel = NewError(http.StatusBadRequest, "invalid_share_level", "The level must be read")
+var errInvalidShareLevel = NewError(http.StatusBadRequest, "invalid_share_level", "The level must be read or edit")
 
 func invitationsError(err error) error {
 	switch {
@@ -210,6 +210,25 @@ func (a *api) createShare(w http.ResponseWriter, r *http.Request) error {
 		return sharesError(err)
 	}
 	WriteJSON(w, http.StatusCreated, sh)
+	return nil
+}
+
+func (a *api) updateShare(w http.ResponseWriter, r *http.Request) error {
+	if err := knownShareType(r); err != nil {
+		return err
+	}
+	var body struct {
+		Level string `json:"level"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		return err
+	}
+	user, _ := CurrentUser(r.Context())
+	sh, err := a.shares.SetLevel(r.Context(), user.ID, r.PathValue("id"), r.PathValue("shareId"), body.Level)
+	if err != nil {
+		return sharesError(err)
+	}
+	WriteJSON(w, http.StatusOK, sh)
 	return nil
 }
 

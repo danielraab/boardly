@@ -3,7 +3,7 @@ import { ListChecks } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { textInput } from "#/components/dialogStyles";
-import { useCurrentDashboard } from "#/features/dashboards/currentDashboard";
+import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import { useOpenNote } from "#/features/dashboards/noteParam";
 import {
 	noteCategoriesQueryOptions,
@@ -37,7 +37,7 @@ export type SelectedNotesConfig = {
 function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const { t } = useTranslation();
 	const config = widget.config as SelectedNotesConfig;
-	const isOwner = useCurrentDashboard()?.isOwner ?? false;
+	const isOwner = useOwnsWidget(widget);
 	const openNote = useOpenNote();
 	const notes = useQuery({ ...notesQueryOptions, enabled: editing });
 	const categories = useQuery({

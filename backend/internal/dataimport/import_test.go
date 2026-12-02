@@ -148,7 +148,7 @@ func (f *fixture) seed() seeded {
 		{Kind: widgets.KindLinkList, Width: 2, Config: json.RawMessage(`{"folderId":"` + dev.ID + `","size":"M","layout":"list"}`)},
 		{Kind: widgets.KindNote, Width: 2, Config: json.RawMessage(`{"noteId":"` + note.ID + `","size":"M"}`)},
 	}}
-	_, err = f.dash.SaveLayout(ctx, ann, d.ID, 0, []dashboards.Widget{section})
+	_, err = f.dash.SaveLayout(ctx, ann, d.ID, 0, false, []dashboards.Widget{section})
 	must(err)
 	return s
 }

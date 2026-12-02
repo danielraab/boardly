@@ -688,12 +688,14 @@
 			"moveSection": "{{title}} verschieben",
 			"editSection": "{{title}} bearbeiten",
 			"saveFailed": "Das Dashboard konnte nicht gespeichert werden. Bitte versuche es noch einmal.",
-			"conflict": "Dieses Dashboard wurde an anderer Stelle geändert. Lade es neu, um mit der aktuellen Version weiterzumachen. Deine Änderungen hier gehen dabei verloren.",
-			"reload": "Neu laden",
+			"conflict": "Dieses Dashboard wurde geändert, während du es bearbeitet hast. Deine Version trotzdem speichern?",
 			"tooDeep": "Abschnitte können höchstens 5 Ebenen tief verschachtelt werden.",
 			"addWidget": "Widget hinzufügen",
 			"editWidget": "{{title}} bearbeiten",
-			"topLevel": "Widgets können nur innerhalb eines Abschnitts platziert werden."
+			"topLevel": "Widgets können nur innerhalb eines Abschnitts platziert werden.",
+			"saveAnyway": "Trotzdem speichern",
+			"discardMine": "Meine Änderungen verwerfen",
+			"keepEditing": "Weiter bearbeiten"
 		},
 		"sectionDialog": {
 			"newTitle": "Neuer Abschnitt",
@@ -714,7 +716,8 @@
 			"rowsInvalid": "Verwende 1 bis 50 Zeilen.",
 			"apply": "Übernehmen",
 			"cancel": "Abbrechen",
-			"delete": "Abschnitt löschen"
+			"delete": "Abschnitt löschen",
+			"holdsOthers": "Dieser Abschnitt enthält Widgets anderer Personen."
 		},
 		"deleteSection": {
 			"title": "Abschnitt löschen?",
@@ -734,7 +737,9 @@
 			"add": "Hinzufügen",
 			"apply": "Übernehmen",
 			"cancel": "Abbrechen",
-			"delete": "Widget löschen"
+			"delete": "Widget löschen",
+			"belongsTo": "Dieses Widget gehört {{name}}. Nur diese Person kann seine Einstellungen ändern.",
+			"neverPublic": "Nur für Personen, mit denen dieses Dashboard geteilt ist, nie öffentlich."
 		},
 		"widgetPicker": {
 			"title": "Widget hinzufügen",
@@ -999,7 +1004,10 @@
 				"empty": "Keine Einträge",
 				"emptyLibrary": "Du hast noch keine Feeds.",
 				"openLibrary": "Feeds hinzufügen"
-			}
+			},
+			"onlyVisibleTo": "Nur für {{name}} sichtbar",
+			"unavailable": "Dieser Inhalt ist nicht verfügbar",
+			"noAccess": "{{name}} hat keinen Zugriff mehr."
 		}
 	},
 	"share": {
@@ -1530,7 +1538,9 @@
 			"noGroups": "Du bist noch in keiner Gruppe.",
 			"manageGroups": "Zu den Gruppen",
 			"groupHint": "Gruppen-Admins entscheiden, wer in einer Gruppe ist. Alle, die sie hinzufügen, erhalten Zugriff.",
-			"accessList": "Personen und Gruppen mit Zugriff"
+			"accessList": "Personen und Gruppen mit Zugriff",
+			"levelLabel": "Zugriff",
+			"levelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt eigene Widgets hinzu und ordnet das Layout um."
 		},
 		"page": {
 			"title": "Mit mir geteilt",
@@ -1546,7 +1556,9 @@
 			"rate_limited": "Du hast zu viele Einladungen verschickt. Versuche es später noch einmal.",
 			"already_shared": "Es ist bereits mit dieser Gruppe geteilt.",
 			"group_not_found": "Diese Gruppe gibt es nicht mehr."
-		}
+		},
+		"canEdit": "Kann bearbeiten",
+		"levelFor": "Zugriff von {{name}}"
 	},
 	"invitations": {
 		"title": "Einladung",
@@ -1556,7 +1568,8 @@
 		"wrongAccount": "Diese Einladung wurde an eine andere Adresse geschickt. Melde dich mit der Adresse an, an die sie geschickt wurde.",
 		"text": {
 			"dashboard": "{{name}} hat dich eingeladen, das Dashboard „{{title}}“ anzusehen.",
-			"group": "{{name}} hat dich eingeladen, der Gruppe „{{title}}“ beizutreten."
+			"group": "{{name}} hat dich eingeladen, der Gruppe „{{title}}“ beizutreten.",
+			"dashboardEdit": "{{name}} hat dich eingeladen, das Dashboard „{{title}}“ zu bearbeiten."
 		}
 	},
 	"groups": {

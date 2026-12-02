@@ -14,6 +14,7 @@ import (
 	"boardly/internal/dashboards"
 	"boardly/internal/groups"
 	"boardly/internal/jobs"
+	"boardly/internal/shares"
 )
 
 func (s *server) deliverInvitations(t *testing.T) {
@@ -213,7 +214,7 @@ func TestSharesAPI(t *testing.T) {
 
 	wantError(t, s.req("GET", "/api/shares/note/x", "", withCookie(ann)), http.StatusNotFound, "not_found")
 	wantError(t, s.req("GET", path, "", withCookie(bob)), http.StatusNotFound, "not_found")
-	wantError(t, s.req("POST", path, `{"groupId":"`+g.ID+`","level":"edit"}`, withCookie(ann)), http.StatusBadRequest, "invalid_share_level")
+	wantError(t, s.req("POST", path, `{"groupId":"`+g.ID+`","level":"admin"}`, withCookie(ann)), http.StatusBadRequest, "invalid_share_level")
 	wantError(t, s.req("POST", path, `{"groupId":"nope","level":"read"}`, withCookie(ann)), http.StatusNotFound, "group_not_found")
 	foreign := s.createGroup(t, carol, "Other")
 	wantError(t, s.req("POST", path, `{"groupId":"`+foreign.ID+`","level":"read"}`, withCookie(ann)), http.StatusNotFound, "group_not_found")
@@ -262,6 +263,20 @@ func TestSharesAPI(t *testing.T) {
 	if rec := s.req("GET", "/api/u/ann/work", "", withCookie(bob)); rec.Code != http.StatusOK {
 		t.Fatalf("bob view: %d %s", rec.Code, rec.Body)
 	}
+	// Changing the level: only the owner, only read and edit.
+	sharePath := path + "/" + body.Shares[0].ID
+	wantError(t, s.req("PATCH", sharePath, `{"level":"edit"}`, withCookie(bob)), http.StatusNotFound, "not_found")
+	wantError(t, s.req("PATCH", sharePath, `{"level":"admin"}`, withCookie(ann)), http.StatusBadRequest, "invalid_share_level")
+	wantError(t, s.req("PATCH", path+"/nope", `{"level":"edit"}`, withCookie(ann)), http.StatusNotFound, "not_found")
+	rec = s.req("PATCH", sharePath, `{"level":"edit"}`, withCookie(ann))
+	if sh := decodeJSONBody[shares.Share](t, rec); rec.Code != http.StatusOK || sh.Level != "edit" || sh.User == nil || sh.User.Slug != "bob" {
+		t.Fatalf("set level: %d %s", rec.Code, rec.Body)
+	}
+	// An editor still can't manage the dashboard or its shares.
+	wantError(t, s.req("PATCH", sharePath, `{"level":"read"}`, withCookie(bob)), http.StatusNotFound, "not_found")
+	wantError(t, s.req("PATCH", "/api/dashboards/"+work.ID, `{"title":"Mine"}`, withCookie(bob)), http.StatusNotFound, "not_found")
+	wantError(t, s.req("GET", path, "", withCookie(bob)), http.StatusNotFound, "not_found")
+
 	if rec := s.req("DELETE", path+"/"+body.Shares[0].ID, "", withCookie(ann)); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove: %d %s", rec.Code, rec.Body)
 	}
@@ -369,7 +384,7 @@ func TestInvitationFlow(t *testing.T) {
 	path := "/api/shares/dashboard/" + work.ID + "/invitations"
 
 	wantError(t, s.req("POST", path, `{"email":"nope","level":"read"}`, withCookie(ann)), http.StatusBadRequest, "invalid_email")
-	wantError(t, s.req("POST", path, `{"email":"x@example.org","level":"edit"}`, withCookie(ann)), http.StatusBadRequest, "invalid_share_level")
+	wantError(t, s.req("POST", path, `{"email":"x@example.org","level":"admin"}`, withCookie(ann)), http.StatusBadRequest, "invalid_share_level")
 	wantError(t, s.req("POST", path, `{"email":"ann@example.org","level":"read"}`, withCookie(ann)), http.StatusBadRequest, "cannot_invite_self")
 
 	if _, err := s.db.Exec(`UPDATE users SET delete_after = '2099-01-01T00:00:00.000Z' WHERE email = 'ann@example.org'`); err != nil {

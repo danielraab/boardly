@@ -109,9 +109,11 @@ func (f *fixture) seed() seeded {
 	if _, err := dash.Create(ctx, bob, dashboards.Fields{Title: "Bob's", Slug: "bobs"}); err != nil {
 		f.t.Fatal(err)
 	}
-	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config) VALUES ('s1', ?, NULL, 'section', 0, 6, '{"title":"Top"}')`, d.ID)
-	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config) VALUES ('w2', ?, 's1', 'link-list', 1, 2, json_object('folderId', ?))`, d.ID, folder.ID)
-	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config) VALUES ('w1', ?, 's1', 'note', 0, 2, '{}')`, d.ID)
+	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config, owner_id) VALUES ('s1', ?, NULL, 'section', 0, 6, '{"title":"Top"}', ?)`, d.ID, ann)
+	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config, owner_id) VALUES ('w2', ?, 's1', 'link-list', 1, 2, json_object('folderId', ?), ?)`, d.ID, folder.ID, ann)
+	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config, owner_id) VALUES ('w1', ?, 's1', 'note', 0, 2, '{}', ?)`, d.ID, ann)
+	// Bob can edit Ann's dashboard and added a widget: it is his, not Ann's.
+	f.exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config, owner_id) VALUES ('wb', ?, 's1', 'note', 2, 2, '{"config":{"title":"Bob widget"}}', ?)`, d.ID, bob)
 
 	s.image, s.preview, s.attachment, s.deleted = blobs.NewID(), blobs.NewID(), blobs.NewID(), blobs.NewID()
 	f.exec(`INSERT INTO images (id, source, user_id, content_type, size, created_at) VALUES (?, 'upload', ?, 'image/png', 3, ?)`, s.image, ann, now)
@@ -259,6 +261,22 @@ func TestDocument(t *testing.T) {
 		if strings.Contains(string(raw), bobs) {
 			t.Errorf("document contains %q: %s", bobs, raw)
 		}
+	}
+}
+
+func TestDocumentLeavesOutWidgetsOnOthersDashboards(t *testing.T) {
+	f := newFixture(t)
+	f.seed()
+	doc, err := f.s.Document(f.ctx, f.bob.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "Bob widget") || strings.Contains(string(raw), `"wb"`) {
+		t.Errorf("Bob's document contains his widget on Ann's dashboard: %s", raw)
 	}
 }
 

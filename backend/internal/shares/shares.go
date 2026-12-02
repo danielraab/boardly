@@ -14,17 +14,22 @@ import (
 	"boardly/internal/db"
 )
 
-// Levels of access. Only LevelRead can be given for now.
+// Levels of access.
 const (
 	LevelRead = "read"
 	LevelEdit = "edit"
 )
 
+// ValidLevel reports whether level can be given.
+func ValidLevel(level string) bool {
+	return level == LevelRead || level == LevelEdit
+}
+
 // Errors returned by the store.
 var (
 	// ErrNotFound means the dashboard isn't the user's, or the share doesn't exist.
 	ErrNotFound = errors.New("share not found")
-	// ErrInvalidLevel is returned for any level other than read.
+	// ErrInvalidLevel is returned for any level other than read and edit.
 	ErrInvalidLevel = errors.New("invalid share level")
 	// ErrGroupNotFound means the group doesn't exist or the owner isn't in it.
 	ErrGroupNotFound = errors.New("group not found")
@@ -131,7 +136,7 @@ func (s *Store) ShareWithGroup(ctx context.Context, ownerID, dashboardID, groupI
 	if err := requireOwner(ctx, tx, ownerID, dashboardID); err != nil {
 		return Share{}, err
 	}
-	if level != LevelRead {
+	if !ValidLevel(level) {
 		return Share{}, ErrInvalidLevel
 	}
 	var name string
@@ -158,6 +163,36 @@ func (s *Store) ShareWithGroup(ctx context.Context, ownerID, dashboardID, groupI
 		return Share{}, err
 	}
 	return Share{ID: id, Level: level, Group: &Group{ID: groupID, Name: name}}, nil
+}
+
+// SetLevel changes the level of a share of one of the owner's dashboards.
+func (s *Store) SetLevel(ctx context.Context, ownerID, dashboardID, shareID, level string) (Share, error) {
+	if err := requireOwner(ctx, s.DB, ownerID, dashboardID); err != nil {
+		return Share{}, err
+	}
+	if !ValidLevel(level) {
+		return Share{}, ErrInvalidLevel
+	}
+	res, err := s.DB.ExecContext(ctx,
+		`UPDATE shares SET level = ? WHERE id = ? AND dashboard_id = ? AND owner_id = ?`, level, shareID, dashboardID, ownerID)
+	if err != nil {
+		return Share{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return Share{}, err
+	} else if n == 0 {
+		return Share{}, ErrNotFound
+	}
+	list, err := s.List(ctx, ownerID, dashboardID)
+	if err != nil {
+		return Share{}, err
+	}
+	for _, sh := range list {
+		if sh.ID == shareID {
+			return sh, nil
+		}
+	}
+	return Share{}, ErrNotFound
 }
 
 // Remove deletes a share of one of the owner's dashboards.

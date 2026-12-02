@@ -51,6 +51,17 @@ describe("invitation page", () => {
 		});
 	});
 
+	it("says when the invitation is to edit", async () => {
+		mockApi({
+			"GET /api/me": signedIn({ id: "u2", slug: "bob" }),
+			"POST /api/invitations/preview": { body: { ...preview, level: "edit" } },
+		});
+		renderApp("/invitation?token=abc");
+		expect(
+			await screen.findByText('Ann invited you to edit the dashboard "Work".'),
+		).toBeVisible();
+	});
+
 	it("goes to the group after accepting a group invitation", async () => {
 		mockApi({
 			"GET /api/me": signedIn({ id: "u2" }),

@@ -2,10 +2,13 @@ import { queryOptions } from "@tanstack/react-query";
 import type { SentInvitation } from "#/features/groups/api";
 import { api } from "#/lib/api";
 
+/** What a share allows. */
+export type ShareLevel = "read" | "edit";
+
 /** An entry of a dashboard's access list: `user` or `group` is set. */
 export type Share = {
 	id: string;
-	level: string;
+	level: ShareLevel;
 	user?: { id: string; slug: string; name: string | null };
 	group?: { id: string; name: string };
 };
@@ -17,7 +20,7 @@ export type SharedDashboard = {
 	ownerName: string;
 	slug: string;
 	title: string;
-	level: string;
+	level: ShareLevel;
 };
 
 export const sharesQueryKey = ["shares"] as const;
@@ -38,13 +41,28 @@ export const sharedWithMeQueryOptions = queryOptions({
 	queryFn: () => api<{ dashboards: SharedDashboard[] }>("/api/shared-with-me"),
 });
 
-export function shareWithGroup(dashboardId: string, groupId: string) {
+export function shareWithGroup(
+	dashboardId: string,
+	groupId: string,
+	level: ShareLevel,
+) {
 	return api<Share>(
 		`/api/shares/dashboard/${encodeURIComponent(dashboardId)}`,
 		{
 			method: "POST",
-			json: { groupId, level: "read" },
+			json: { groupId, level },
 		},
+	);
+}
+
+export function setShareLevel(
+	dashboardId: string,
+	shareId: string,
+	level: ShareLevel,
+) {
+	return api<Share>(
+		`/api/shares/dashboard/${encodeURIComponent(dashboardId)}/${encodeURIComponent(shareId)}`,
+		{ method: "PATCH", json: { level } },
 	);
 }
 
@@ -58,11 +76,12 @@ export function removeShare(dashboardId: string, shareId: string) {
 export function inviteToDashboard(
 	dashboardId: string,
 	email: string,
+	level: ShareLevel,
 	locale: string | undefined,
 ) {
 	return api<SentInvitation>(
 		`/api/shares/dashboard/${encodeURIComponent(dashboardId)}/invitations`,
-		{ method: "POST", json: { email, level: "read", locale } },
+		{ method: "POST", json: { email, level, locale } },
 	);
 }
 

@@ -10,6 +10,14 @@ export type InvitationPreview = {
 	role?: GroupRole;
 };
 
+/** The translation key of what an invitation is for. */
+export function invitationTextKey(invitation: InvitationPreview) {
+	if (invitation.type === "group") return "invitations.text.group" as const;
+	return invitation.level === "edit"
+		? ("invitations.text.dashboardEdit" as const)
+		: ("invitations.text.dashboard" as const);
+}
+
 export type OpenInvitation = InvitationPreview & {
 	id: string;
 	expiresAt: string;

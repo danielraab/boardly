@@ -2,7 +2,7 @@
 {{define "body"}}
 Hallo,
 
-{{.InviterName}} hat dich eingeladen, {{if .IsGroup}}der Gruppe{{else}}das Dashboard{{end}} „{{.Title}}“ auf {{.AppName}} {{if .IsGroup}}beizutreten{{else}}anzusehen{{end}}.
+{{.InviterName}} hat dich eingeladen, {{if .IsGroup}}der Gruppe{{else}}das Dashboard{{end}} „{{.Title}}“ auf {{.AppName}} {{if .IsGroup}}beizutreten{{else if .CanEdit}}zu bearbeiten{{else}}anzusehen{{end}}.
 
 Öffne diesen Link, um anzunehmen. Die Einladung ist {{.ValidDays}} Tage gültig:
 

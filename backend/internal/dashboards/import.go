@@ -85,7 +85,8 @@ func (s *Store) ImportTx(ctx context.Context, q db.Querier, userID, title, slug 
 	if err != nil {
 		return Dashboard{}, 0, err
 	}
-	if err := insertWidgets(ctx, q, id, nil, kept, map[string]bool{}); err != nil {
+	claim(kept, userID)
+	if err := insertWidgets(ctx, q, id, nil, kept); err != nil {
 		return Dashboard{}, 0, err
 	}
 	return d, dropped, nil

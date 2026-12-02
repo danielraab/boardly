@@ -342,6 +342,25 @@ describe("the note widget", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 
+	it("offers no actions on someone else's widget, also to the dashboard's owner", async () => {
+		dashboard(() => [
+			section(
+				"Work",
+				{},
+				noteWidget("w1", { showIfPublic: true }, resolved(false), {
+					mine: false,
+					owner: { slug: "bob", name: "Bob" },
+				}),
+			),
+		]);
+		renderApp("/ann/home");
+		expect(
+			await screen.findByRole("heading", { name: "Groceries" }),
+		).toBeVisible();
+		expect(screen.getByRole("checkbox", { name: "milk" })).toBeDisabled();
+		expect(screen.queryByRole("button", { name: /^Open/ })).toBeNull();
+	});
+
 	it("shows the owner's current note in edit mode, without toggling", async () => {
 		const { api } = dashboard(() => [
 			section("Work", {}, noteWidget("w1", {}, resolved(true))),

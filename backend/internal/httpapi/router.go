@@ -182,6 +182,7 @@ func (a *api) mainAPI(db Pinger) *routeMux {
 	mux.Handle("DELETE /api/groups/{id}/invitations/{invitationId}", a.requireUser(a.revokeGroupInvitation))
 	mux.Handle("GET /api/shares/{type}/{id}", a.requireUser(a.listShares))
 	mux.Handle("POST /api/shares/{type}/{id}", a.requireUser(a.createShare))
+	mux.Handle("PATCH /api/shares/{type}/{id}/{shareId}", a.requireUser(a.updateShare))
 	mux.Handle("DELETE /api/shares/{type}/{id}/{shareId}", a.requireUser(a.deleteShare))
 	mux.Handle("POST /api/shares/dashboard/{id}/invitations", a.requireUser(a.inviteToDashboard))
 	mux.Handle("DELETE /api/shares/dashboard/{id}/invitations/{invitationId}", a.requireUser(a.revokeDashboardInvitation))

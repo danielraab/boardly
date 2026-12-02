@@ -52,7 +52,8 @@ type Entry struct {
 
 // View is the result of resolving a dashboard address.
 type View struct {
-	// ID is only set for the owner, who needs it to save the layout.
+	// ID is only set for the owner and for viewers who can edit, who need
+	// it to save the layout.
 	ID string `json:"id,omitempty"`
 	// IsDefault and IsPublic are only set for the owner, who can edit them.
 	IsDefault *bool  `json:"isDefault,omitempty"`
@@ -60,6 +61,9 @@ type View struct {
 	Dashboard Entry  `json:"dashboard"`
 	OwnerSlug string `json:"ownerSlug"`
 	IsOwner   bool   `json:"isOwner"`
+	// Access is the viewer's highest access: AccessOwner, AccessEdit,
+	// AccessRead or AccessPublic.
+	Access string `json:"access"`
 	// Dashboards are the switcher entries: all of the owner's dashboards for
 	// the owner, for everyone else the public ones and those shared with them.
 	Dashboards    []Entry  `json:"dashboards"`
@@ -299,14 +303,15 @@ const sharedWithViewer = `EXISTS (SELECT 1 FROM shares sh WHERE sh.dashboard_id 
 func (s *Store) Lookup(ctx context.Context, userSlug, dashboardSlug, viewerID string) (View, error) {
 	var ownerID, dashboardID string
 	var v View
-	var public, shared, isDefault, deleting bool
+	var public, isDefault, deleting bool
+	var level sql.NullString
 	err := s.DB.QueryRowContext(ctx,
-		`SELECT u.id, u.slug, u.delete_after IS NOT NULL, d.id, d.slug, d.title, d.is_public, `+sharedWithViewer+`, d.is_default,
+		`SELECT u.id, u.slug, u.delete_after IS NOT NULL, d.id, d.slug, d.title, d.is_public, `+shareLevel+`, d.is_default,
 		   d.desktop_columns, d.mobile_columns, d.mobile_breakpoint, d.layout_version
 		 FROM users u JOIN dashboards d ON d.user_id = u.id
 		 WHERE u.slug = ? AND d.slug = ?`,
 		viewerID, viewerID, strings.ToLower(userSlug), strings.ToLower(dashboardSlug),
-	).Scan(&ownerID, &v.OwnerSlug, &deleting, &dashboardID, &v.Dashboard.Slug, &v.Dashboard.Title, &public, &shared, &isDefault,
+	).Scan(&ownerID, &v.OwnerSlug, &deleting, &dashboardID, &v.Dashboard.Slug, &v.Dashboard.Title, &public, &level, &isDefault,
 		&v.Columns.DesktopColumns, &v.Columns.MobileColumns, &v.Columns.MobileBreakpoint, &v.LayoutVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return View{}, ErrNotFound
@@ -315,18 +320,33 @@ func (s *Store) Lookup(ctx context.Context, userSlug, dashboardSlug, viewerID st
 		return View{}, err
 	}
 	v.IsOwner = viewerID != "" && viewerID == ownerID
+	shared := viewerID != "" && level.Valid
 	if !v.IsOwner && (!(public || shared) || deleting) {
 		return View{}, ErrNotFound
 	}
-	if v.IsOwner {
+	switch {
+	case v.IsOwner:
+		v.Access = AccessOwner
 		v.ID = dashboardID
 		v.IsDefault, v.IsPublic = &isDefault, &public
+	case shared:
+		v.Access = level.String
+		if v.Access == AccessEdit {
+			v.ID = dashboardID
+		}
+	default:
+		v.Access = AccessPublic
 	}
 	sections, err := loadWidgets(ctx, s.DB, dashboardID)
 	if err != nil {
 		return View{}, err
 	}
-	if v.Sections, err = s.resolve(ctx, Viewer{OwnerID: ownerID, IsOwner: v.IsOwner}, sections); err != nil {
+	canEdit := v.Access == AccessOwner || v.Access == AccessEdit
+	r, err := newResolver(ctx, s.DB, dashboardID, ownerID, viewerID, canEdit, v.IsOwner || shared, sections)
+	if err != nil {
+		return View{}, err
+	}
+	if v.Sections, err = s.resolve(ctx, r, sections); err != nil {
 		return View{}, err
 	}
 

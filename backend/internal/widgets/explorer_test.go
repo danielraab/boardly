@@ -83,7 +83,7 @@ func (f *fixture) save(widgets ...dashboards.Widget) error {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	_, err = f.dash.SaveLayout(f.ctx, f.ann, f.dashboard, l.LayoutVersion, []dashboards.Widget{
+	_, err = f.dash.SaveLayout(f.ctx, f.ann, f.dashboard, l.LayoutVersion, false, []dashboards.Widget{
 		{Kind: dashboards.KindSection, Width: 6, Children: widgets},
 	})
 	return err

@@ -18,12 +18,15 @@ export type SectionDialogTarget = { section: Section | null };
 
 export function SectionDialog({
 	target,
+	canDelete = true,
 	desktopColumns,
 	onApply,
 	onDelete,
 	onClose,
 }: {
 	target: SectionDialogTarget | null;
+	/** False when the section holds widgets the user may not delete. */
+	canDelete?: boolean;
 	desktopColumns: number;
 	onApply: (settings: SectionSettings) => void;
 	onDelete: (section: Section) => void;
@@ -43,6 +46,7 @@ export function SectionDialog({
 						<SectionForm
 							key={target.section?.id ?? "new"}
 							editing={target.section}
+							canDelete={canDelete}
 							desktopColumns={desktopColumns}
 							onApply={onApply}
 							onDelete={onDelete}
@@ -56,11 +60,13 @@ export function SectionDialog({
 
 function SectionForm({
 	editing,
+	canDelete,
 	desktopColumns,
 	onApply,
 	onDelete,
 }: {
 	editing: Section | null;
+	canDelete: boolean;
 	desktopColumns: number;
 	onApply: (settings: SectionSettings) => void;
 	onDelete: (section: Section) => void;
@@ -137,7 +143,7 @@ function SectionForm({
 					</p>
 				)}
 				<div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-					{editing && (
+					{editing && canDelete && (
 						<button
 							type="button"
 							onClick={() => onDelete(editing)}
@@ -145,6 +151,11 @@ function SectionForm({
 						>
 							{t("dashboards.sectionDialog.delete")}
 						</button>
+					)}
+					{editing && !canDelete && (
+						<p className="mr-auto basis-full text-sm text-muted sm:basis-auto">
+							{t("dashboards.sectionDialog.holdsOthers")}
+						</p>
 					)}
 					<Dialog.Close className={secondaryButton}>
 						{t("dashboards.sectionDialog.cancel")}

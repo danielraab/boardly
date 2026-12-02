@@ -356,3 +356,68 @@ func TestSelectedNotesWidget(t *testing.T) {
 		t.Errorf("visitor: %s", visitor)
 	}
 }
+
+func TestEditorSavesLayoutAPI(t *testing.T) {
+	s := newServer(t)
+	ann := s.signIn(t, "ann@example.org")
+	bob := s.signIn(t, "bob@example.org")
+	carol := s.signIn(t, "carol@example.org")
+	s.setSlug(t, ann, "ann")
+	s.setSlug(t, bob, "bob")
+	work := s.createDashboard(t, ann, map[string]any{"title": "Work", "slug": "work", "isPublic": true})
+	path := "/api/dashboards/" + work.ID + "/layout"
+	note := func(id, title string) string {
+		return `{"id":"` + id + `","kind":"feed","width":2,"config":{"feedIds":[],"show":"latest","count":10,"size":"M","title":"` + title + `","showIfPublic":true}}`
+	}
+
+	rec := s.req("PUT", path, `{"version":0,"sections":[{"kind":"section","width":6,"children":[`+note("", "n-ann")+`]}]}`, withCookie(ann))
+	l := decodeJSONBody[dashboards.Layout](t, rec)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body)
+	}
+	section, annWidget := l.Sections[0].ID, l.Sections[0].Children[0].ID
+
+	s.shareDirectly(t, ann, bob, work.ID, "bob@example.org")
+	s.shareDirectly(t, ann, carol, work.ID, "carol@example.org")
+	wantError(t, s.req("PUT", path, `{"version":1,"sections":[]}`, withCookie(bob)), http.StatusNotFound, "not_found")
+	var shareID string
+	if _, err := s.db.Exec(`UPDATE shares SET level = 'edit' WHERE user_id = (SELECT id FROM users WHERE email = 'bob@example.org')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.QueryRow(`SELECT id FROM shares WHERE user_id = (SELECT id FROM users WHERE email = 'bob@example.org')`).Scan(&shareID); err != nil {
+		t.Fatal(err)
+	}
+
+	// The lookup gives Bob the ID and his access, and Ann's widget with its owner.
+	rec = s.req("GET", "/api/u/ann/work", "", withCookie(bob))
+	if v := decodeJSONBody[dashboards.View](t, rec); v.ID != work.ID || v.Access != "edit" ||
+		!strings.Contains(rec.Body.String(), `"mine":false,"state":"ok","owner":{"slug":"ann"`) {
+		t.Fatalf("editor view: %s", rec.Body)
+	}
+
+	tree := func(children ...string) string {
+		return `[{"id":"` + section + `","kind":"section","width":6,"children":[` + strings.Join(children, ",") + `]}]`
+	}
+	// Bob adds his own widget; a stale version conflicts, override saves.
+	rec = s.req("PUT", path, `{"version":1,"sections":`+tree(note(annWidget, "changed"), note("", "n-bob"))+`}`, withCookie(bob))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"title":"n-ann"`) || strings.Contains(rec.Body.String(), "changed") {
+		t.Fatalf("editor save: %d %s", rec.Code, rec.Body)
+	}
+	wantError(t, s.req("PUT", path, `{"version":1,"sections":`+tree(note(annWidget, "n-ann"))+`}`, withCookie(ann)), http.StatusConflict, "layout_conflict")
+	wantError(t, s.req("PUT", path, `{"version":2,"sections":`+tree()+`}`, withCookie(bob)), http.StatusForbidden, "layout_forbidden")
+	wantError(t, s.req("PUT", path, `{"version":2,"sections":[]}`, withCookie(carol)), http.StatusNotFound, "not_found")
+
+	// Ann overrides with her old draft: Bob's unseen widget is kept.
+	rec = s.req("PUT", path, `{"version":1,"override":true,"sections":`+tree(note(annWidget, "n-ann"))+`}`, withCookie(ann))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"owner":{"slug":"bob"`) {
+		t.Fatalf("override: %d %s", rec.Code, rec.Body)
+	}
+
+	// Bob's widget isn't public, but Carol, who can view, sees it.
+	if body := s.req("GET", "/api/u/ann/work", "").Body.String(); strings.Contains(body, "n-bob") || !strings.Contains(body, "n-ann") {
+		t.Errorf("public view: %s", body)
+	}
+	if body := s.req("GET", "/api/u/ann/work", "", withCookie(carol)).Body.String(); !strings.Contains(body, `"title":"n-bob"`) || strings.Contains(body, `"owner"`) {
+		t.Errorf("reader view: %s", body)
+	}
+}

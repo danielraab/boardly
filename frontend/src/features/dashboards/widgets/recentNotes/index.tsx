@@ -3,7 +3,7 @@ import { FileClock } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { textInput } from "#/components/dialogStyles";
-import { useCurrentDashboard } from "#/features/dashboards/currentDashboard";
+import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import { useOpenNote } from "#/features/dashboards/noteParam";
 import {
 	noteCategoriesQueryOptions,
@@ -46,7 +46,7 @@ const sorts: RecentNotesSort[] = ["created", "updated"];
  */
 function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const config = widget.config as RecentNotesConfig;
-	const isOwner = useCurrentDashboard()?.isOwner ?? false;
+	const isOwner = useOwnsWidget(widget);
 	const openNote = useOpenNote();
 	const notes = useQuery({ ...notesQueryOptions, enabled: editing });
 	const categories = useQuery({

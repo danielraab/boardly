@@ -423,8 +423,8 @@ func TestDashboardWidgetsConstraints(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	widget := `INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config)
-		VALUES (?, ?, ?, ?, 0, ?, ?)`
+	widget := `INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config, owner_id)
+		VALUES (?, ?, ?, ?, 0, ?, ?, 'u1')`
 
 	mustExec(`INSERT INTO users (id, email, slug, created_at, updated_at) VALUES ('u1', 'a@example.org', 'ann', ?, ?)`, ts, ts)
 	mustExec(`INSERT INTO dashboards (id, user_id, slug, title, created_at, updated_at) VALUES ('d1', 'u1', 'home', 'H', ?, ?), ('d2', 'u1', 'work', 'W', ?, ?)`, ts, ts, ts, ts)
@@ -586,10 +586,12 @@ func TestWidgetKindsMigrationOnExistingData(t *testing.T) {
 	}
 
 	// Any kind is accepted now, and the composite foreign key still holds.
-	if _, err := db.Exec(widget, "n1", "s1", "note", 2, 2, "{}"); err != nil {
+	owned := `INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config, owner_id)
+		VALUES (?, 'd1', ?, ?, ?, ?, ?, 'u1')`
+	if _, err := db.Exec(owned, "n1", "s1", "note", 2, 2, "{}"); err != nil {
 		t.Fatalf("kind note: %v", err)
 	}
-	if _, err := db.Exec(widget, "n2", "missing", "note", 3, 2, "{}"); err == nil {
+	if _, err := db.Exec(owned, "n2", "missing", "note", 3, 2, "{}"); err == nil {
 		t.Fatal("unknown parent accepted")
 	}
 	if _, err := db.Exec(`DELETE FROM dashboard_widgets WHERE id = 's1'`); err != nil {
@@ -1237,5 +1239,85 @@ func TestOfflineCopiesCascade(t *testing.T) {
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM offline_copies`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("offline_copies = %d, err %v; want 0 after deleting the link's folder", n, err)
+	}
+}
+
+func TestWidgetOwnerMigrationOnExistingData(t *testing.T) {
+	db, err := Open(openTemp(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	if err := Migrate(ctx, db, migrationsUpTo(t, "0031")); err != nil {
+		t.Fatalf("Migrate to 0031: %v", err)
+	}
+
+	const ts = "2026-01-01T00:00:00.000Z"
+	widget := `INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`
+	for _, q := range []struct {
+		query string
+		args  []any
+	}{
+		{`INSERT INTO users (id, email, slug, created_at, updated_at) VALUES ('u1', 'a@example.org', 'ann', ?, ?), ('u2', 'b@example.org', 'bob', ?, ?)`, []any{ts, ts, ts, ts}},
+		{`INSERT INTO dashboards (id, user_id, slug, title, created_at, updated_at) VALUES ('d1', 'u1', 'home', 'Home', ?, ?), ('d2', 'u2', 'home', 'Home', ?, ?)`, []any{ts, ts, ts, ts}},
+		{widget, []any{"s1", "d1", nil, "section", 0, 6, `{"title":"Work"}`}},
+		{widget, []any{"w1", "d1", "s1", "note", 1, 3, `{"config":{"noteId":"n"}}`}},
+		{widget, []any{"s2", "d2", nil, "section", 0, 6, `{}`}},
+	} {
+		if _, err := db.Exec(q.query, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Migrate(ctx, db, Migrations); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+
+	owners := map[string]string{}
+	rows, err := db.Query(`SELECT id, owner_id, added_version FROM dashboard_widgets`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id, owner string
+		var added int
+		if err := rows.Scan(&id, &owner, &added); err != nil {
+			t.Fatal(err)
+		}
+		if added != 0 {
+			t.Errorf("%s added_version = %d, want 0", id, added)
+		}
+		owners[id] = owner
+	}
+	rows.Close()
+	if owners["s1"] != "u1" || owners["w1"] != "u1" || owners["s2"] != "u2" {
+		t.Fatalf("owners = %v", owners)
+	}
+	var parent, config string
+	var position, width int
+	if err := db.QueryRow(`SELECT parent_id, position, width, config FROM dashboard_widgets WHERE id = 'w1'`).
+		Scan(&parent, &position, &width, &config); err != nil {
+		t.Fatal(err)
+	}
+	if parent != "s1" || position != 1 || width != 3 || config != `{"config":{"noteId":"n"}}` {
+		t.Fatalf("w1 = %s/%d/%d/%s after the migration", parent, position, width, config)
+	}
+
+	// Bob's widget on Ann's dashboard goes with Bob's account, and Ann's
+	// section and widget stay.
+	if _, err := db.Exec(`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config, owner_id)
+		VALUES ('w2', 'd1', 's1', 'note', 2, 3, '{}', 'u2')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM users WHERE id = 'u2'`); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM dashboard_widgets WHERE dashboard_id = 'd1'`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("widgets on d1 = %d, err %v; want 2 after deleting Bob", n, err)
+	}
+	if _, err := db.Exec(`INSERT INTO dashboard_widgets (id, dashboard_id, kind, position, width) VALUES ('s3', 'd1', 'section', 1, 6)`); err == nil {
+		t.Fatal("widget without owner accepted")
 	}
 }

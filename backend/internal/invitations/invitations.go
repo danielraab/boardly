@@ -149,7 +149,7 @@ func (s *Store) InviteToDashboard(ctx context.Context, inviter Actor, dashboardI
 	if deleting {
 		return Invitation{}, ErrDeletionScheduled
 	}
-	if level != shares.LevelRead {
+	if !shares.ValidLevel(level) {
 		return Invitation{}, ErrInvalidLevel
 	}
 	return s.create(ctx, tx, inviter, "dashboard_id", dashboardID, rawEmail, level, "", locale)
@@ -410,6 +410,14 @@ func (s *Store) Accept(ctx context.Context, account Actor, token, invitationID s
 			uuid.NewString(), d.ownerID.String, d.dashboardID.String, account.ID, d.preview.Level, db.FormatTime(now)); err != nil {
 			return Accepted{}, err
 		}
+		// An invitation to edit raises an existing share; nothing lowers one.
+		if d.preview.Level == shares.LevelEdit {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE shares SET level = 'edit' WHERE dashboard_id = ? AND user_id = ?`,
+				d.dashboardID.String, account.ID); err != nil {
+				return Accepted{}, err
+			}
+		}
 		result = Accepted{Type: TypeDashboard, OwnerSlug: d.ownerSlug.String, Slug: d.slug.String}
 	} else {
 		if _, err := tx.ExecContext(ctx,
@@ -497,7 +505,7 @@ func (s *Store) mailInvitation(ctx context.Context, d details, token string) err
 	link.RawQuery = url.Values{"token": {token}}.Encode()
 	m, err := mail.RenderInvitation(d.locale, d.email, mail.InvitationData{
 		AppName: s.AppTitle, InviterName: d.preview.InviterName, Title: d.preview.Title,
-		IsGroup: d.preview.Type == TypeGroup, Link: link.String(), ValidDays: ValidDays,
+		IsGroup: d.preview.Type == TypeGroup, CanEdit: d.preview.Level == shares.LevelEdit, Link: link.String(), ValidDays: ValidDays,
 	})
 	if err != nil {
 		return err

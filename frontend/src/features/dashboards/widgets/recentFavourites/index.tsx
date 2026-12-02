@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { textInput } from "#/components/dialogStyles";
 import { dashboardViewQueryKey } from "#/features/dashboards/api";
-import { useCurrentDashboard } from "#/features/dashboards/currentDashboard";
+import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import { favouritesQueryOptions } from "#/features/favourites/api";
 import { FavouriteDetailsDialog } from "#/features/favourites/FavouriteDetails";
 import { FavouritePicker } from "#/features/favourites/FavouritePicker";
@@ -43,7 +43,7 @@ export type RecentFavouritesConfig = {
 function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const queryClient = useQueryClient();
 	const config = widget.config as RecentFavouritesConfig;
-	const isOwner = useCurrentDashboard()?.isOwner ?? false;
+	const isOwner = useOwnsWidget(widget);
 	const [detailsId, setDetailsId] = useState<string | null>(null);
 	const favourites = useQuery({
 		...favouritesQueryOptions,

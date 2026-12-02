@@ -1,14 +1,16 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { secondaryButton } from "#/components/buttonStyles";
+import { primaryButton, secondaryButton } from "#/components/buttonStyles";
 import { dialogBackdrop, dialogPopup } from "#/components/dialogStyles";
-import type { ContentWidget } from "../api";
+import { type ContentWidget, ownerName } from "../api";
 import {
 	findKind,
 	type WidgetKind,
 	widgetGroups,
 	widgetKinds,
 } from "../widgets/registry";
+import { WidthField } from "./SizeFields";
 
 /** Lists the widget kinds; picking one closes the picker. */
 export function WidgetPicker({
@@ -84,20 +86,27 @@ export function WidgetPicker({
 	);
 }
 
-/** Opens the settings of a content widget's kind. */
+/**
+ * Opens the settings of a content widget's kind. Someone else's widget only
+ * offers its width, and deleting it when canDelete is set.
+ */
 export function WidgetDialog({
 	target,
+	canDelete = true,
 	desktopColumns,
 	onApply,
 	onDelete,
 	onClose,
 }: {
 	target: { widget: ContentWidget; isNew: boolean } | null;
+	/** For someone else's widget: whether the user may delete it. */
+	canDelete?: boolean;
 	desktopColumns: number;
 	onApply: (widget: ContentWidget) => void;
 	onDelete: (widget: ContentWidget) => void;
 	onClose: () => void;
 }) {
+	const { t } = useTranslation();
 	const kind = target ? findKind(target.widget.kind) : undefined;
 	return (
 		<Dialog.Root
@@ -109,7 +118,18 @@ export function WidgetDialog({
 				<Dialog.Popup
 					className={`${dialogPopup} max-h-[calc(100dvh-2rem)] overflow-y-auto`}
 				>
-					{target && kind && (
+					{target && kind && target.widget.mine === false && (
+						<OthersWidgetSettings
+							key={target.widget.id}
+							widget={target.widget}
+							label={t(kind.labelKey)}
+							canDelete={canDelete}
+							desktopColumns={desktopColumns}
+							onApply={onApply}
+							onDelete={() => onDelete(target.widget)}
+						/>
+					)}
+					{target && kind && target.widget.mine !== false && (
 						<kind.Settings
 							key={target.widget.id}
 							widget={target.widget}
@@ -122,5 +142,67 @@ export function WidgetDialog({
 				</Dialog.Popup>
 			</Dialog.Portal>
 		</Dialog.Root>
+	);
+}
+
+/** The settings of someone else's widget: only its width belongs to the layout. */
+function OthersWidgetSettings({
+	widget,
+	label,
+	canDelete,
+	desktopColumns,
+	onApply,
+	onDelete,
+}: {
+	widget: ContentWidget;
+	label: string;
+	canDelete: boolean;
+	desktopColumns: number;
+	onApply: (widget: ContentWidget) => void;
+	onDelete: () => void;
+}) {
+	const { t } = useTranslation();
+	const [width, setWidth] = useState(widget.width);
+
+	function onSubmit(event: FormEvent) {
+		event.preventDefault();
+		onApply({ ...widget, width });
+	}
+
+	return (
+		<>
+			<Dialog.Title className="text-lg font-semibold">{label}</Dialog.Title>
+			<Dialog.Description className="mt-1 text-sm text-muted">
+				{t("dashboards.widgetDialog.belongsTo", {
+					name: ownerName(widget.owner),
+				})}
+			</Dialog.Description>
+			<form className="mt-5 space-y-4" onSubmit={onSubmit} noValidate>
+				<WidthField
+					width={width}
+					onChange={setWidth}
+					desktopColumns={desktopColumns}
+					idPrefix="widget"
+					offerFull
+				/>
+				<div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+					{canDelete && (
+						<button
+							type="button"
+							onClick={onDelete}
+							className="mr-auto text-sm font-medium text-red-700 hover:underline"
+						>
+							{t("dashboards.widgetDialog.delete")}
+						</button>
+					)}
+					<Dialog.Close className={secondaryButton}>
+						{t("dashboards.widgetDialog.cancel")}
+					</Dialog.Close>
+					<button type="submit" className={primaryButton}>
+						{t("dashboards.widgetDialog.apply")}
+					</button>
+				</div>
+			</form>
+		</>
 	);
 }
