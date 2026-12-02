@@ -92,8 +92,26 @@ type Job struct {
 	Attempts int
 }
 
-// Handler runs a job. Its error is logged; the job is done either way.
+// Handler runs a job. Its error is logged and the job is done, unless the
+// error is a Retry.
 type Handler func(ctx context.Context, job Job) error
+
+// RetryError asks the queue to run the job again after Delay.
+type RetryError struct {
+	Err   error
+	Delay time.Duration
+}
+
+func (e *RetryError) Error() string { return e.Err.Error() }
+func (e *RetryError) Unwrap() error { return e.Err }
+
+// Retry wraps a handler's error so the job is queued again and claimed no
+// earlier than delay from now. The job keeps its attempts, so the handler
+// can give up after some. A job whose key already has a pending job is
+// dropped in favour of that one instead.
+func Retry(err error, delay time.Duration) error {
+	return &RetryError{Err: err, Delay: delay}
+}
 
 // Queue queues and runs jobs.
 type Queue struct {
@@ -209,9 +227,10 @@ func (qu *Queue) claim(ctx context.Context, kind Kind) (job Job, ok bool, err er
 	var payload string
 	err = qu.DB.QueryRowContext(ctx,
 		`UPDATE jobs SET started_at = ?, attempts = attempts + 1
-		 WHERE id = (SELECT id FROM jobs WHERE kind = ? AND started_at IS NULL ORDER BY id LIMIT 1)
+		 WHERE id = (SELECT id FROM jobs WHERE kind = ? AND started_at IS NULL AND (run_after IS NULL OR run_after <= ?)
+		             ORDER BY id LIMIT 1)
 		 RETURNING id, payload, attempts`,
-		db.FormatTime(qu.Now()), kind,
+		db.FormatTime(qu.Now()), kind, db.FormatTime(qu.Now()),
 	).Scan(&job.ID, &payload, &job.Attempts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, false, nil
@@ -259,7 +278,8 @@ func (qu *Queue) Run(ctx context.Context, kind Kind, workers int, handler Handle
 }
 
 // run runs one job and deletes it, unless the server is stopping: then the
-// job stays started, and Recover queues it again on the next start.
+// job stays started, and Recover queues it again on the next start. A job
+// whose handler asked for a Retry is queued again instead.
 func (qu *Queue) run(ctx context.Context, job Job, handler Handler) {
 	err := func() (err error) {
 		defer func() {
@@ -272,7 +292,19 @@ func (qu *Queue) run(ctx context.Context, job Job, handler Handler) {
 	if ctx.Err() != nil {
 		return
 	}
-	if err != nil {
+	var retry *RetryError
+	if errors.As(err, &retry) {
+		slog.WarnContext(ctx, "background job failed, retrying later", "id", job.ID, "kind", job.Kind,
+			"attempts", job.Attempts, "delay", retry.Delay, "error", retry.Err)
+		_, upErr := qu.DB.ExecContext(ctx, `UPDATE jobs SET started_at = NULL, run_after = ? WHERE id = ?`,
+			db.FormatTime(qu.Now().Add(retry.Delay)), job.ID)
+		if upErr == nil {
+			return
+		}
+		if !db.IsUniqueViolation(upErr) {
+			slog.ErrorContext(ctx, "queueing a background job again failed", "id", job.ID, "error", upErr)
+		}
+	} else if err != nil {
 		slog.WarnContext(ctx, "background job failed", "id", job.ID, "kind", job.Kind, "error", err)
 	}
 	if _, err := qu.DB.ExecContext(ctx, `DELETE FROM jobs WHERE id = ?`, job.ID); err != nil {

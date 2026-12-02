@@ -1542,6 +1542,7 @@
 			"invalid_email": "This email address isn't valid.",
 			"already_invited": "This address is already invited.",
 			"cannot_invite_self": "You can't invite your own address.",
+			"deletion_scheduled": "Your account is scheduled for deletion, so you can't invite anyone to your dashboards.",
 			"rate_limited": "You sent too many invitations. Try again later.",
 			"already_shared": "It is already shared with this group.",
 			"group_not_found": "This group no longer exists."

@@ -372,6 +372,14 @@ func TestInvitationFlow(t *testing.T) {
 	wantError(t, s.req("POST", path, `{"email":"x@example.org","level":"edit"}`, withCookie(ann)), http.StatusBadRequest, "invalid_share_level")
 	wantError(t, s.req("POST", path, `{"email":"ann@example.org","level":"read"}`, withCookie(ann)), http.StatusBadRequest, "cannot_invite_self")
 
+	if _, err := s.db.Exec(`UPDATE users SET delete_after = '2099-01-01T00:00:00.000Z' WHERE email = 'ann@example.org'`); err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, s.req("POST", path, `{"email":"bob@example.org","level":"read"}`, withCookie(ann)), http.StatusConflict, "deletion_scheduled")
+	if _, err := s.db.Exec(`UPDATE users SET delete_after = NULL WHERE email = 'ann@example.org'`); err != nil {
+		t.Fatal(err)
+	}
+
 	inv := s.inviteDash(t, ann, work.ID, "bob@example.org")
 	wantError(t, s.req("POST", path, `{"email":"bob@example.org","level":"read"}`, withCookie(ann)), http.StatusConflict, "already_invited")
 	wantError(t, s.req("GET", "/api/u/ann/work", "", withCookie(bob)), http.StatusNotFound, "not_found")

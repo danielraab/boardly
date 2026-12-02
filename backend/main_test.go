@@ -14,6 +14,7 @@ import (
 	"boardly/internal/dbtest"
 	"boardly/internal/favourites"
 	"boardly/internal/images"
+	"boardly/internal/invitations"
 	"boardly/internal/jobs"
 	"boardly/internal/offline"
 	"boardly/internal/users"
@@ -85,7 +86,8 @@ func TestStartJobsRunsLeftoverJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	capturer := &offline.Capturer{Store: offlineStore, Jobs: queue, Client: favicons.Client, MaxBytes: 1 << 20}
-	if err := startJobs(ctx, queue, favicons, previews, capturer); err != nil {
+	invitationStore := &invitations.Store{DB: database, Now: time.Now, Jobs: queue}
+	if err := startJobs(ctx, queue, favicons, previews, capturer, invitationStore); err != nil {
 		t.Fatal(err)
 	}
 

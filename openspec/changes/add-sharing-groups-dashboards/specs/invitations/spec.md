@@ -7,7 +7,7 @@ Lets a user invite someone by email address to a shared item or a group, without
 ## ADDED Requirements
 
 ### Requirement: Invitations
-The owner of a dashboard SHALL be able to invite an email address to it at the level `read`, and a group admin SHALL be able to invite an email address to the group with the role `admin` or `member`. Addresses are trimmed and lowercased as for sign-in; an invalid one responds 400 with `invalid_email`. An invitation expires 14 days after it was created and can be accepted once. There is at most one open invitation per address and dashboard or group; a second one responds 409 with `already_invited`. Inviting one's own address responds 400 with `cannot_invite_self`.
+The owner of a dashboard SHALL be able to invite an email address to it at the level `read`, and a group admin SHALL be able to invite an email address to the group with the role `admin` or `member`. Addresses are trimmed and lowercased as for sign-in; an invalid one responds 400 with `invalid_email`. An invitation expires 14 days after it was created and can be accepted once. There is at most one open invitation per address and dashboard or group; a second one responds 409 with `already_invited`. Inviting one's own address responds 400 with `cannot_invite_self`. While the owner's account is scheduled for deletion, inviting to their dashboards responds 409 with `deletion_scheduled`; an invitation whose owner's deletion was scheduled before its email went out is deleted without sending anything.
 
 #### Scenario: Invite to a dashboard
 - **WHEN** Ann invites `bob@example.org` to "Work" at the level `read`
@@ -20,6 +20,10 @@ The owner of a dashboard SHALL be able to invite an email address to it at the l
 #### Scenario: Already invited
 - **WHEN** `bob@example.org` has an open invitation to "Work" and Ann invites that address again
 - **THEN** the server responds 409 with `already_invited`
+
+#### Scenario: Owner scheduled for deletion
+- **WHEN** Ann's account is scheduled for deletion and she invites `bob@example.org` to "Work"
+- **THEN** the server responds 409 with `deletion_scheduled` and no invitation is created
 
 ### Requirement: Same result for every address
 Creating an invitation SHALL give the same result whether or not an account exists for the address, and whether or not that account already has access. The response, its status, its timing and the way the invitation is listed SHALL NOT differ. The email is sent in the background after the response. Nothing else in the app SHALL show the inviter whether an address has an account until the invitation is accepted.
@@ -37,11 +41,15 @@ Creating an invitation SHALL give the same result whether or not an account exis
 - **THEN** the response is 201 and the address is listed as invited, as for any other address
 
 ### Requirement: Invitation email to registered users
-When an account exists for the invited address, the server SHALL send it an email in the language the inviter was using. It names the inviter by their name, or their slug when they have no name, says what is being shared (the dashboard's title or the group's name) and contains a link to `/invitation` with a single-use token. Only a hash of the token is stored. The email doesn't contain the inviter's email address.
+When an account exists for the invited address, the server SHALL send it an email in the language the inviter was using. It names the inviter by their name, or their slug when they have no name, says what is being shared (the dashboard's title or the group's name) and contains a link to `/invitation` with a single-use token. Only a hash of the token is stored. When sending fails, the server SHALL try again later with a new token, up to 5 attempts in all. The email doesn't contain the inviter's email address.
 
 #### Scenario: Email to a registered user
 - **WHEN** Ann invites the address of Bob's account to "Work"
 - **THEN** Bob gets an email that names Ann and "Work" and has a link to accept
+
+#### Scenario: Mail server briefly unavailable
+- **WHEN** Ann invites Bob and the first attempt to send the email fails
+- **THEN** the server tries again later, up to 5 attempts in all, and Bob gets an email with a working link once a send succeeds
 
 ### Requirement: Notice to unregistered addresses
 When no account exists for the invited address, the server SHALL send it a notice that somebody tried to share something with this address on the app. The notice SHALL NOT contain the inviter's name or address, the title of what is being shared, the group's name, or a link to accept. When registration is open, it says that the recipient can sign up with this address within 14 days to see the invitation. When registration is closed, it doesn't suggest signing up. An address gets at most one notice per 24 hours; invitations whose notice was held back by this limit can be accepted all the same. The invitation stays open, and the recipient finds it in the app after signing up with that address (see "Open invitations in the app").

@@ -77,6 +77,11 @@ describe("share dialog", () => {
 		["already_invited", 409, "This address is already invited."],
 		["cannot_invite_self", 400, "You can't invite your own address."],
 		["rate_limited", 429, "You sent too many invitations. Try again later."],
+		[
+			"deletion_scheduled",
+			409,
+			"Your account is scheduled for deletion, so you can't invite anyone to your dashboards.",
+		],
 	])("shows the server error %s", async (code, status, text) => {
 		setup({
 			"POST /api/shares/dashboard/d1/invitations": apiError(status, code),
@@ -104,6 +109,20 @@ describe("share dialog", () => {
 			}),
 		);
 		expect(within(dialog).getByLabelText("Public")).toBeChecked();
+	});
+
+	it("restores Public when saving fails", async () => {
+		const api = setup({
+			"PATCH /api/dashboards/d1": apiError(500, "internal"),
+		});
+		const { user } = renderApp("/dashboards");
+		const dialog = await openDialog(user);
+		await user.click(within(dialog).getByLabelText("Public"));
+		await waitFor(() =>
+			expect(api.callsTo("PATCH", "/api/dashboards/d1")).toHaveLength(1),
+		);
+		expect(await within(dialog).findByRole("alert")).toBeVisible();
+		expect(within(dialog).getByLabelText("Public")).not.toBeChecked();
 	});
 
 	it("shares with a group and shows the hint once one is selected", async () => {
@@ -335,5 +354,23 @@ describe("shared with me page", () => {
 		expect(api.callsTo("POST", "/api/invitations/accept")[0].body).toEqual({
 			invitationId: "i1",
 		});
+	});
+	it.each([
+		["invitation_not_found", 404, "This invitation is no longer valid"],
+		["internal", 500, "Something went wrong"],
+	])("explains a failed accept (%s)", async (code, status, text) => {
+		mockApi({
+			"GET /api/me": signedIn({ id: "u2" }),
+			"GET /api/shared-with-me": { body: { dashboards: [] } },
+			"GET /api/invitations": { body: [invitation] },
+			"POST /api/invitations/accept": apiError(status, code),
+		});
+		const { user } = renderApp("/shared");
+		await user.click(
+			await screen.findByRole("button", {
+				name: "Accept the invitation to Trips",
+			}),
+		);
+		expect(await screen.findByRole("alert")).toHaveTextContent(text);
 	});
 });

@@ -12,6 +12,7 @@ import {
 	openInvitationsQueryKey,
 	openInvitationsQueryOptions,
 } from "#/features/invitations/api";
+import { ApiError } from "#/lib/api";
 import { usePageTitle } from "#/lib/usePageTitle";
 import { sharedWithMeQueryKey, sharedWithMeQueryOptions } from "./api";
 
@@ -52,7 +53,10 @@ export function SharedPage() {
 			<div className="mt-8 space-y-6">
 				{accept.isError && (
 					<p role="alert" className="text-sm text-red-700">
-						{t("invitations.invalid")}
+						{accept.error instanceof ApiError &&
+						accept.error.code === "invitation_not_found"
+							? t("invitations.invalid")
+							: t("common.genericError")}
 					</p>
 				)}
 				{open.length > 0 && (

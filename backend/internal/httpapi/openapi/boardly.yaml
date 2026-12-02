@@ -892,7 +892,10 @@ paths:
       tags: [Dashboards]
       summary: View a dashboard by its address
       description: |
-        Public for public dashboards; the owner sees their private ones too.
+        The owner sees all their dashboards. Anyone else sees public
+        dashboards and, when signed in, those shared with them directly or
+        through one of their groups, unless the owner's account is scheduled
+        for deletion; every other case is 404.
         Widgets carry the `data` they show, resolved for the viewer, and
         widgets that show nothing to the viewer are left out.
       security: [{}, { session: [] }]
@@ -1602,7 +1605,7 @@ paths:
     post:
       tags: [Sharing]
       summary: Invite an email address to a dashboard
-      description: Owners only. Errors are 400 `invalid_email`, `invalid_share_level` and `cannot_invite_self`, 409 `already_invited`, and 429 after 30 invitations per user per hour.
+      description: Owners only. Errors are 400 `invalid_email`, `invalid_share_level` and `cannot_invite_self`, 409 `already_invited`, 409 `deletion_scheduled` while the owner's account is scheduled for deletion, and 429 after 30 invitations per user per hour.
       requestBody:
         required: true
         content:
@@ -2224,7 +2227,7 @@ components:
         isOwner: { type: boolean }
         dashboards:
           type: array
-          description: The switcher entries; only the public dashboards for visitors.
+          description: The switcher entries; all of the owner's dashboards for the owner, for anyone else the public ones and those shared with them.
           items: { $ref: "#/components/schemas/DashboardEntry" }
         columns: { $ref: "#/components/schemas/DashboardColumns" }
         layoutVersion: { type: integer }

@@ -601,3 +601,57 @@ func TestGroupInvitationSurvivesInviterLeaving(t *testing.T) {
 		t.Errorf("remaining admin can't revoke: %v", err)
 	}
 }
+
+func TestFailedInvitationMailIsRetried(t *testing.T) {
+	f := setup(t)
+	inv := f.inviteDash("bob@example.org")
+	payload, _ := json.Marshal(jobs.InvitationMailPayload{InvitationID: inv.ID})
+	f.mails.fail = true
+	err := f.s.RunMailJob(ctx, jobs.Job{Payload: payload, Attempts: 1})
+	var retry *jobs.RetryError
+	if !errors.As(err, &retry) || retry.Delay != time.Minute {
+		t.Fatalf("error = %v, want a retry after a minute", err)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM invitations WHERE token_hash IS NOT NULL`); n != 0 {
+		t.Error("the token of an unsent mail is kept")
+	}
+	err = f.s.RunMailJob(ctx, jobs.Job{Payload: payload, Attempts: MailAttempts})
+	if err == nil || errors.As(err, &retry) {
+		t.Fatalf("last attempt: error = %v, want a plain error", err)
+	}
+
+	f.mails.fail = false
+	if err := f.s.RunMailJob(ctx, jobs.Job{Payload: payload, Attempts: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Preview(ctx, bob, f.lastToken()); err != nil {
+		t.Errorf("link of the retried mail: %v", err)
+	}
+}
+
+func TestInviteWhileScheduledForDeletion(t *testing.T) {
+	f := setup(t)
+	f.exec(`UPDATE users SET delete_after = ? WHERE id = 'ann'`, stamp)
+	_, err := f.s.InviteToDashboard(ctx, ann, "work", "bob@example.org", "read", "en")
+	wantErr(t, err, ErrDeletionScheduled)
+	if n := f.count(`SELECT COUNT(*) FROM invitations`); n != 0 {
+		t.Errorf("invitations = %d", n)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM jobs`); n != 0 {
+		t.Errorf("jobs = %d", n)
+	}
+}
+
+func TestDeliverDropsInvitationOfOwnerScheduledForDeletion(t *testing.T) {
+	f := setup(t)
+	inv := f.inviteDash("bob@example.org")
+	f.exec(`UPDATE users SET delete_after = ? WHERE id = 'ann'`, stamp)
+	f.deliver(inv.ID)
+	if len(f.mails.sent) != 0 {
+		t.Fatalf("mails = %d", len(f.mails.sent))
+	}
+	f.exec(`UPDATE users SET delete_after = NULL WHERE id = 'ann'`)
+	if n := f.count(`SELECT COUNT(*) FROM invitations WHERE id = ?`, inv.ID); n != 0 {
+		t.Error("the unmailed invitation reappears after cancelling the deletion")
+	}
+}

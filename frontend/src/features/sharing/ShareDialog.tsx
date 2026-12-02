@@ -63,6 +63,7 @@ const errorTexts = {
 	invalid_email: "sharing.errors.invalid_email",
 	already_invited: "sharing.errors.already_invited",
 	cannot_invite_self: "sharing.errors.cannot_invite_self",
+	deletion_scheduled: "sharing.errors.deletion_scheduled",
 	rate_limited: "sharing.errors.rate_limited",
 	already_shared: "sharing.errors.already_shared",
 	group_not_found: "sharing.errors.group_not_found",
@@ -97,8 +98,14 @@ function ShareForm({ target }: { target: ShareTarget }) {
 	const publish = useMutation({
 		mutationFn: (value: boolean) =>
 			updateDashboard(target.id, { isPublic: value }),
-		onMutate: (value) => setIsPublic(value),
-		onError: (_e, value) => setIsPublic(!value),
+		onMutate: (value) => {
+			const previous = isPublic;
+			setIsPublic(value);
+			return previous;
+		},
+		onError: (_e, _value, previous) => {
+			if (previous !== undefined) setIsPublic(previous);
+		},
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: dashboardsQueryKey });
 			void queryClient.invalidateQueries({ queryKey: dashboardViewQueryKey });

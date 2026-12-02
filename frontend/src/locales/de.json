@@ -1542,6 +1542,7 @@
 			"invalid_email": "Diese E-Mail-Adresse ist nicht gültig.",
 			"already_invited": "Diese Adresse ist bereits eingeladen.",
 			"cannot_invite_self": "Du kannst deine eigene Adresse nicht einladen.",
+			"deletion_scheduled": "Dein Konto ist zur Löschung vorgemerkt, daher kannst du niemanden zu deinen Dashboards einladen.",
 			"rate_limited": "Du hast zu viele Einladungen verschickt. Versuche es später noch einmal.",
 			"already_shared": "Es ist bereits mit dieser Gruppe geteilt.",
 			"group_not_found": "Diese Gruppe gibt es nicht mehr."

@@ -136,7 +136,11 @@ func run() error {
 	if cfg.Offline.BrowserURL != "" {
 		capturer.Browser = offline.NewBrowser(cfg.Offline.BrowserURL, images.GuardedTransport(cfg.FetchAllowPrivate))
 	}
-	if err := startJobs(ctx, queue, favicons, previews, capturer); err != nil {
+	invitationStore := &invitations.Store{
+		DB: database, Now: time.Now, Jobs: queue, Mailer: mailer, AppTitle: cfg.AppTitle,
+		BaseURL: cfg.BaseURL, RegistrationClosed: !cfg.AllowRegistration,
+	}
+	if err := startJobs(ctx, queue, favicons, previews, capturer, invitationStore); err != nil {
 		return err
 	}
 	go imageStore.RunCleanup(ctx, time.Hour)
@@ -156,11 +160,6 @@ func run() error {
 	}
 	go accountService.RunSweep(ctx, time.Hour)
 
-	invitationStore := &invitations.Store{
-		DB: database, Now: time.Now, Jobs: queue, Mailer: mailer, AppTitle: cfg.AppTitle,
-		BaseURL: cfg.BaseURL, RegistrationClosed: !cfg.AllowRegistration,
-	}
-	queue.Run(ctx, jobs.KindInvitationMail, 2, invitationStore.RunMailJob)
 	go invitationStore.RunSweep(ctx, time.Hour)
 
 	favouriteStore := favourites.NewStore(database)
@@ -249,13 +248,15 @@ func run() error {
 
 // startJobs queues the jobs that were running when the server stopped again
 // and starts the workers of every job kind.
-func startJobs(ctx context.Context, queue *jobs.Queue, favicons *images.Favicons, previews *images.Previews, capturer *offline.Capturer) error {
+func startJobs(ctx context.Context, queue *jobs.Queue, favicons *images.Favicons, previews *images.Previews,
+	capturer *offline.Capturer, invitationStore *invitations.Store) error {
 	if err := queue.Recover(ctx); err != nil {
 		return fmt.Errorf("recovering background jobs: %w", err)
 	}
 	favicons.Run(ctx)
 	previews.Run(ctx)
 	capturer.Run(ctx)
+	queue.Run(ctx, jobs.KindInvitationMail, 2, invitationStore.RunMailJob)
 	return nil
 }
 

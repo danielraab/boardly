@@ -36,6 +36,12 @@ const TTL = ValidDays * 24 * time.Hour
 // NoticeInterval is the shortest time between two notices to an address.
 const NoticeInterval = 24 * time.Hour
 
+// MailAttempts is how often the mail of an invitation is tried in all.
+const MailAttempts = 5
+
+// mailRetryDelays are the waits before the second and later attempts.
+var mailRetryDelays = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour}
+
 // Types of an invitation.
 const (
 	TypeDashboard = "dashboard"
@@ -51,6 +57,9 @@ var (
 	ErrInvalidLevel   = errors.New("invalid share level")
 	ErrAlreadyInvited = errors.New("already invited")
 	ErrCannotSelf     = errors.New("cannot invite own address")
+	// ErrDeletionScheduled means the dashboard's owner is scheduled for
+	// deletion, so nobody else could see it.
+	ErrDeletionScheduled = errors.New("deletion scheduled")
 	// ErrInvitationNotFound means the token or ID is unknown, expired or used.
 	ErrInvitationNotFound = errors.New("invitation not found")
 	// ErrWrongAccount means a valid token belongs to another address.
@@ -118,6 +127,8 @@ type Store struct {
 var locales = map[string]bool{"en": true, "de": true}
 
 // InviteToDashboard invites an address to one of the inviter's dashboards.
+// While the inviter's account is scheduled for deletion it returns
+// ErrDeletionScheduled.
 func (s *Store) InviteToDashboard(ctx context.Context, inviter Actor, dashboardID, rawEmail, level, locale string) (Invitation, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -125,13 +136,18 @@ func (s *Store) InviteToDashboard(ctx context.Context, inviter Actor, dashboardI
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var one int
-	err = tx.QueryRowContext(ctx, `SELECT 1 FROM dashboards WHERE id = ? AND user_id = ?`, dashboardID, inviter.ID).Scan(&one)
+	var deleting bool
+	err = tx.QueryRowContext(ctx,
+		`SELECT o.delete_after IS NOT NULL FROM dashboards d JOIN users o ON o.id = d.user_id WHERE d.id = ? AND d.user_id = ?`,
+		dashboardID, inviter.ID).Scan(&deleting)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Invitation{}, ErrNotFound
 	}
 	if err != nil {
 		return Invitation{}, err
+	}
+	if deleting {
+		return Invitation{}, ErrDeletionScheduled
 	}
 	if level != shares.LevelRead {
 		return Invitation{}, ErrInvalidLevel
@@ -410,25 +426,36 @@ func (s *Store) Accept(ctx context.Context, account Actor, token, invitationID s
 	return result, tx.Commit()
 }
 
-// RunMailJob is the handler of the invitation_mail job.
+// RunMailJob is the handler of the invitation_mail job. A failed delivery is
+// retried later, until MailAttempts attempts were made.
 func (s *Store) RunMailJob(ctx context.Context, job jobs.Job) error {
 	var p jobs.InvitationMailPayload
 	if err := json.Unmarshal(job.Payload, &p); err != nil {
 		return err
 	}
-	return s.Deliver(ctx, p.InvitationID)
+	err := s.Deliver(ctx, p.InvitationID)
+	if err != nil && job.Attempts < MailAttempts {
+		return jobs.Retry(err, mailRetryDelays[min(job.Attempts, len(mailRetryDelays))-1])
+	}
+	return err
 }
 
 // Deliver sends the mail of an invitation: the link when the address has an
 // account, otherwise a notice, at most one per address per NoticeInterval. An
-// invitation that is gone by now sends nothing. The token is only created
-// here, so it is never in the job's payload, and a job that runs again creates
-// a new one.
+// invitation that is gone by now sends nothing. One to a dashboard whose
+// owner was scheduled for deletion since it was created is deleted, so it
+// can't reappear unmailed when the deletion is cancelled. The token is only
+// created here, so it is never in the job's payload, and a job that runs
+// again creates a new one.
 func (s *Store) Deliver(ctx context.Context, invitationID string) error {
 	now := s.Now()
 	d, err := scanDetails(s.DB.QueryRowContext(ctx, openQuery+`AND i.id = ?`, db.FormatTime(now), invitationID))
 	if errors.Is(err, ErrInvitationNotFound) {
-		return nil
+		_, err := s.DB.ExecContext(ctx,
+			`DELETE FROM invitations WHERE id = ? AND dashboard_id IN (
+			   SELECT d.id FROM dashboards d JOIN users o ON o.id = d.user_id WHERE o.delete_after IS NOT NULL)`,
+			invitationID)
+		return err
 	}
 	if err != nil {
 		return err
@@ -449,9 +476,23 @@ func (s *Store) sendInvitation(ctx context.Context, d details) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.DB.ExecContext(ctx, `UPDATE invitations SET token_hash = ? WHERE id = ?`, hashToken(token), d.id); err != nil {
+	// The hash is stored first, so a mailed link always works, and cleared
+	// again when nothing was sent.
+	hash := hashToken(token)
+	if _, err := s.DB.ExecContext(ctx, `UPDATE invitations SET token_hash = ? WHERE id = ?`, hash, d.id); err != nil {
 		return err
 	}
+	if err := s.mailInvitation(ctx, d, token); err != nil {
+		if _, clearErr := s.DB.ExecContext(ctx,
+			`UPDATE invitations SET token_hash = NULL WHERE id = ? AND token_hash = ?`, d.id, hash); clearErr != nil {
+			slog.ErrorContext(ctx, "clearing an unsent invitation token failed", "error", clearErr)
+		}
+		return err
+	}
+	return nil
+}
+
+func (s *Store) mailInvitation(ctx context.Context, d details, token string) error {
 	link := s.BaseURL.JoinPath("invitation")
 	link.RawQuery = url.Values{"token": {token}}.Encode()
 	m, err := mail.RenderInvitation(d.locale, d.email, mail.InvitationData{

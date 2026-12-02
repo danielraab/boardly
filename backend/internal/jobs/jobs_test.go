@@ -314,3 +314,95 @@ func TestRecover(t *testing.T) {
 		t.Fatalf("ran %v", c.urls)
 	}
 }
+
+// clock is a settable time source for the queue.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *clock) Add(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+func TestRunRetriesAfterDelay(t *testing.T) {
+	qu := newQueue(t)
+	clk := &clock{now: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+	qu.Now = clk.Now
+	enqueue(t, qu, KindInvitationMail, "", "x")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	attempts := make(chan int, 10)
+	qu.Run(ctx, KindInvitationMail, 1, func(_ context.Context, job Job) error {
+		attempts <- job.Attempts
+		if job.Attempts == 1 {
+			return Retry(errors.New("smtp down"), time.Hour)
+		}
+		return nil
+	})
+	if got := <-attempts; got != 1 {
+		t.Fatalf("first attempt = %d", got)
+	}
+	// Not due yet: the job stays pending and isn't claimed.
+	time.Sleep(100 * time.Millisecond)
+	select {
+	case got := <-attempts:
+		t.Fatalf("job ran again before its delay (attempt %d)", got)
+	default:
+	}
+	if p := pending(t, qu, KindInvitationMail); len(p) != 1 {
+		t.Fatalf("pending = %v, want the retried job", p)
+	}
+	clk.Add(time.Hour)
+	select {
+	case got := <-attempts:
+		if got != 2 {
+			t.Fatalf("second attempt = %d", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("job wasn't retried after its delay")
+	}
+	waitEmpty(t, qu)
+}
+
+func TestRetryWithPendingDuplicateDrops(t *testing.T) {
+	qu := newQueue(t)
+	enqueue(t, qu, KindPreviewFetch, "n1", "old")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	release := make(chan struct{})
+	started := make(chan string, 10)
+	qu.Run(ctx, KindPreviewFetch, 1, func(_ context.Context, job Job) error {
+		var p payload
+		_ = json.Unmarshal(job.Payload, &p)
+		started <- p.URL
+		if p.URL == "old" {
+			<-release
+			return Retry(errors.New("failed"), time.Hour)
+		}
+		return nil
+	})
+	if got := <-started; got != "old" {
+		t.Fatalf("first job = %q", got)
+	}
+	// A newer job with the same key is pending while the old one runs.
+	enqueue(t, qu, KindPreviewFetch, "n1", "new")
+	close(release)
+	select {
+	case got := <-started:
+		if got != "new" {
+			t.Fatalf("second job = %q, want new", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("pending job didn't run")
+	}
+	waitEmpty(t, qu)
+}

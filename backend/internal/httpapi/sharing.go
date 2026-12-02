@@ -55,6 +55,8 @@ func invitationsError(err error) error {
 		return errInvalidShareLevel
 	case errors.Is(err, invitations.ErrAlreadyInvited):
 		return NewError(http.StatusConflict, "already_invited", "This address is already invited")
+	case errors.Is(err, invitations.ErrDeletionScheduled):
+		return NewError(http.StatusConflict, "deletion_scheduled", "Your account is scheduled for deletion")
 	case errors.Is(err, invitations.ErrCannotSelf):
 		return NewError(http.StatusBadRequest, "cannot_invite_self", "You can't invite your own address")
 	case errors.Is(err, invitations.ErrInvitationNotFound):

@@ -59,8 +59,17 @@
 - [x] 9.2 Add all new texts in en and de, and change the `deleteAccount.publicDashboards` text in en and de to name public and shared dashboards; verify the i18n checks pass
 - [x] 9.3 Update `README.md` (including "All data belongs to a single user"), add an entry to `CHANGELOG.md`, and tell operators in the README's privacy policy section that invited addresses are stored for up to 15 days; verify the new sections describe shares, groups and invitations
 
-## 10. Final checks
+## 10. Review fixes
 
-- [x] 10.1 Run the backend checks and tests once (`cd backend && go vet ./... && test -z "$(gofmt -l .)" && go test ./...`) and verify they pass
-- [x] 10.2 Run the frontend checks and tests once, not alongside anything else (`cd frontend && pnpm check && pnpm exec tsc --noEmit && pnpm test`), and verify they pass
-- [x] 10.3 Confirm in the running app that Ann can invite Bob by email and through a group, that Bob sees the dashboard under "Shared with me" after accepting, that an unknown address looks the same to Ann and gets only the notice, that signing up with it shows the invitation under "Shared with me" to accept, and that removing the share gives Bob the not-found page
+- [x] 10.1 Add a generic retry to `jobs` (`jobs.Retry`, `run_after` in migration `0031_job_retry.sql`, claim skips jobs not yet due); verify with tests that a retried job runs again after its delay and a job with a pending duplicate key is dropped instead
+- [x] 10.2 Retry the `invitation_mail` job on a failed send up to 5 attempts with backoff, clearing the token hash of a failed send; verify with tests that a failed send is retried and the retried link works
+- [x] 10.3 Reject dashboard invitations from an owner scheduled for deletion with 409 `deletion_scheduled`, and delete an invitation whose owner's deletion was scheduled before its job ran; verify with store and `httpapi` tests, and document the error in `boardly.yaml`
+- [x] 10.4 Start the `invitation_mail` workers in `startJobs` after `Recover`
+- [x] 10.5 Update the descriptions of `GET /u/{userSlug}/{dashboardSlug}` and its switcher field in `boardly.yaml` to cover shared dashboards
+- [x] 10.6 Show "no longer valid" on `/shared` only for `invitation_not_found` and the generic error otherwise; restore the "Public" switch to its previous value when saving fails; show `deletion_scheduled` in the share dialog; verify with component tests
+
+## 11. Final checks
+
+- [x] 11.1 Run the backend checks and tests once (`cd backend && go vet ./... && test -z "$(gofmt -l .)" && go test ./...`) and verify they pass
+- [x] 11.2 Run the frontend checks and tests once, not alongside anything else (`cd frontend && pnpm check && pnpm exec tsc --noEmit && pnpm test`), and verify they pass
+- [ ] 11.3 Confirm in the running app that Ann can invite Bob by email and through a group, that Bob sees the dashboard under "Shared with me" after accepting, that an unknown address looks the same to Ann and gets only the notice, that signing up with it shows the invitation under "Shared with me" to accept, and that removing the share gives Bob the not-found page
