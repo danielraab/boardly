@@ -97,7 +97,7 @@ A section's width SHALL count in page columns at every nesting level. A section'
 - **THEN** it renders 2 columns wide (full width)
 
 ### Requirement: Layout in the dashboard lookup
-`GET /api/u/{userSlug}/{dashboardSlug}` SHALL include the dashboard's desktop and mobile column counts, its mobile breakpoint, its layout version and its sections as a tree. Each widget has its `id`, `kind`, `width` and, in their stored order, its `children` if it is a section. A section also has its `height`, `title` and `border`. A content widget also has its `config`, and it can have read-only `data` that the server resolves for its kind. The same visibility rules as for the dashboard itself apply, so visitors get the layout of public dashboards only. A widget kind can leave its widgets out of a visitor's response. The layout version and the positions of the remaining widgets don't change because of that.
+`GET /api/u/{userSlug}/{dashboardSlug}` SHALL include the dashboard's desktop and mobile column counts, its mobile breakpoint, its layout version and its sections as a tree. Each widget has its `id`, `kind`, `width` and, in their stored order, its `children` if it is a section. A section also has its `height`, `title` and `border`. A content widget also has its `config`, and it can have read-only `data` that the server resolves for its kind. The same visibility rules as for the dashboard itself apply, so anyone but the owner gets the layout only of dashboards they can see. A widget kind can leave its widgets out of a visitor's response. The layout version and the positions of the remaining widgets don't change because of that.
 
 #### Scenario: Visitor loads a public dashboard
 - **WHEN** a visitor opens a public dashboard that has two top-level sections, the second with one child
@@ -110,6 +110,10 @@ A section's width SHALL count in page columns at every nesting level. A section'
 #### Scenario: Data is not stored
 - **WHEN** the owner saves a layout in which a content widget has a `data` value
 - **THEN** the `data` value is ignored, and the stored widget only has its kind, width and config
+
+#### Scenario: Viewer loads a shared dashboard
+- **WHEN** Bob opens a dashboard Ann shared with Bob that has two top-level sections
+- **THEN** the response contains both sections in order
 
 ### Requirement: Content widget settings
 A content widget SHALL have a width in columns (an integer from 1 to 12) and a config whose fields are defined by its kind. The server checks the config with the rules of the kind. Values outside the common ranges or a config that the kind doesn't accept are rejected with 400 and `invalid_layout`. Content widgets count towards the limit of 500 widgets per dashboard. A content widget has no height: a `height` of `auto` or a positive number sent for one is ignored, and it isn't stored or returned.

@@ -6,11 +6,11 @@ A dashboard widget that shows a glance list of items from the owner's feeds, eit
 ## Requirements
 
 ### Requirement: Feed widget settings
-The widget kind `feed` ("Feed" / "Feed") SHALL have, besides the common width, a choice of feeds, "Show" / "Anzeigen" with the values "Latest" / "Neueste" (`latest`, default), "Read later" / "Später lesen" (`read_later`) and "Liked" / "Gefällt mir" (`liked`) and "Continue listening" / "Weiterhören" (`in_progress`), a number of items ("Number of items" / "Anzahl Einträge", an integer from 1 to 100, default 10), "Show summary" / "Zusammenfassung zeigen" (default off), "Only items with audio" / "Nur Einträge mit Audio" (default off), an optional title (at most 200 characters after trimming), a size (`S`, `M` or `L`, default `M`) and "Show on public dashboard" / "Auf öffentlichem Dashboard zeigen" (default off). The choice of feeds SHALL be "All my feeds" / "Alle meine Feeds" (default) or a list of 1–50 chosen feeds, in a search field over the owner's feed titles. When the owner has no feeds, the dialog SHALL say "You don't have any feeds yet." / "Du hast noch keine Feeds." with a link to `/feeds`. Next to "Show on public dashboard", the dialog SHALL say that visitors then see the titles and links of these items, and with "All my feeds", those of feeds added later too. A layout with a feed widget with more than 50 feeds, a feed ID longer than an ID can be, a repeated feed ID, a show value other than these, a number of items outside 1–100, a title longer than 200 characters or a size other than `S`, `M` or `L` is rejected with 400 and `invalid_layout`. The feeds don't have to exist when the layout is saved.
+The widget kind `feed` ("Feed" / "Feed") SHALL have, besides the common width, a choice of feeds, "Show" / "Anzeigen" with the values "Latest" / "Neueste" (`latest`, default), "Read later" / "Später lesen" (`read_later`) and "Liked" / "Gefällt mir" (`liked`) and "Continue listening" / "Weiterhören" (`in_progress`), a number of items ("Number of items" / "Anzahl Einträge", an integer from 1 to 100, default 10), "Show summary" / "Zusammenfassung zeigen" (default off), "Only items with audio" / "Nur Einträge mit Audio" (default off), an optional title (at most 200 characters after trimming), a size (`S`, `M` or `L`, default `M`) and "Show to other viewers" / "Anderen Betrachtern zeigen" (default off). The choice of feeds SHALL be "All my feeds" / "Alle meine Feeds" (default) or a list of 1–50 chosen feeds, in a search field over the owner's feed titles. When the owner has no feeds, the dialog SHALL say "You don't have any feeds yet." / "Du hast noch keine Feeds." with a link to `/feeds`. Next to "Show to other viewers", the dialog SHALL say that visitors then see the titles and links of these items, and with "All my feeds", those of feeds added later too. A layout with a feed widget with more than 50 feeds, a feed ID longer than an ID can be, a repeated feed ID, a show value other than these, a number of items outside 1–100, a title longer than 200 characters or a size other than `S`, `M` or `L` is rejected with 400 and `invalid_layout`. The feeds don't have to exist when the layout is saved.
 
 #### Scenario: Add a feed widget
 - **WHEN** Ann picks "Feed" in the widget picker and confirms the dialog without changes
-- **THEN** a widget with "All my feeds", "Latest", 10 items, no summary, not limited to items with audio, size M and "Show on public dashboard" off is added to the draft
+- **THEN** a widget with "All my feeds", "Latest", 10 items, no summary, not limited to items with audio, size M and "Show to other viewers" off is added to the draft
 
 #### Scenario: Widget saved before the setting existed
 - **WHEN** a feed widget has no value for "Only items with audio"
@@ -118,10 +118,10 @@ A feed in a feed widget that the owner no longer subscribes to SHALL be left out
 - **THEN** the owner sees "These feeds no longer exist", and visitors don't see the widget
 
 ### Requirement: Feed widget on public dashboards
-For anyone other than the owner, a feed widget with "Show on public dashboard" off SHALL be left out of the dashboard lookup response entirely. With the flag on, visitors get the widget with the items it shows, each with its ID, title, link, time, audio, summary when the widget shows summaries, and its feed's display title and icon, and nothing else: no feed URL, no subscription ID, no flag or flag time and no listen record. Visitors SHALL get no flag buttons and no listen progress, and can open links and play episodes like the owner. A widget with "Continue listening" shows visitors the titles of the owner's episodes in progress, without positions or times.
+For anyone other than the owner, a feed widget with "Show to other viewers" off SHALL be left out of the dashboard lookup response entirely. With the flag on, visitors get the widget with the items it shows, each with its ID, title, link, time, audio, summary when the widget shows summaries, and its feed's display title and icon, and nothing else: no feed URL, no subscription ID, no flag or flag time and no listen record. Visitors SHALL get no flag buttons and no listen progress, and can open links and play episodes like the owner. A widget with "Continue listening" shows visitors the titles of the owner's episodes in progress, without positions or times.
 
 #### Scenario: Flag off
-- **WHEN** a visitor opens Ann's public dashboard with a feed widget whose "Show on public dashboard" is off
+- **WHEN** a visitor opens Ann's public dashboard with a feed widget whose "Show to other viewers" is off
 - **THEN** the response contains no trace of the widget or its items
 
 #### Scenario: Flag on
@@ -133,11 +133,11 @@ For anyone other than the owner, a feed widget with "Show on public dashboard" o
 - **THEN** the response doesn't contain the feed URL
 
 #### Scenario: Saved items shown on purpose
-- **WHEN** the widget shows "Liked" and its "Show on public dashboard" is on
+- **WHEN** the widget shows "Liked" and its "Show to other viewers" is on
 - **THEN** visitors see those items without their flag times
 
 #### Scenario: No progress for visitors
-- **WHEN** the widget shows "Continue listening", its "Show on public dashboard" is on, and a visitor opens the dashboard
+- **WHEN** the widget shows "Continue listening", its "Show to other viewers" is on, and a visitor opens the dashboard
 - **THEN** the visitor sees the episodes without progress bars, and the response contains no listen record
 
 ### Requirement: Order of the continue listening widget

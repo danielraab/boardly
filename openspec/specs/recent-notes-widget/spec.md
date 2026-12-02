@@ -6,11 +6,11 @@ A dashboard widget that lists the owner's most recently added or most recently c
 ## Requirements
 
 ### Requirement: Recent notes settings
-The widget kind "Recent notes" / "Neueste Notizen" SHALL have "Sort by" / "Sortieren nach" with the choices "Added" / "Hinzugefügt" (the note's creation time, default) and "Last changed" / "Zuletzt geändert" (the note's time of last change), a maximum number of notes ("Number of notes" / "Anzahl Notizen", an integer from 1 to 100, default 10, always required), an optional age limit ("Only the last … days" / "Nur die letzten … Tage", an integer from 1 to 365; empty means no age limit), an optional title (at most 200 characters after trimming; empty means none), a size (`S`, `M` or `L`, default `M`) and "Show on public dashboard" / "Auf öffentlichem Dashboard zeigen" (default off), besides the common width. It can't be confirmed with a number of notes or days outside these ranges. Next to "Show on public dashboard", the dialog SHALL say that visitors then see the titles of the newest notes. A layout with a recent notes widget with a sort other than `created` or `updated`, with a missing or out-of-range number of notes, with a number of days outside 1–365, with a title longer than 200 characters, or with a size other than `S`, `M` or `L`, is rejected with 400 and `invalid_layout`.
+The widget kind "Recent notes" / "Neueste Notizen" SHALL have "Sort by" / "Sortieren nach" with the choices "Added" / "Hinzugefügt" (the note's creation time, default) and "Last changed" / "Zuletzt geändert" (the note's time of last change), a maximum number of notes ("Number of notes" / "Anzahl Notizen", an integer from 1 to 100, default 10, always required), an optional age limit ("Only the last … days" / "Nur die letzten … Tage", an integer from 1 to 365; empty means no age limit), an optional title (at most 200 characters after trimming; empty means none), a size (`S`, `M` or `L`, default `M`) and "Show to other viewers" / "Anderen Betrachtern zeigen" (default off), besides the common width. It can't be confirmed with a number of notes or days outside these ranges. Next to "Show to other viewers", the dialog SHALL say that visitors then see the titles of the newest notes. A layout with a recent notes widget with a sort other than `created` or `updated`, with a missing or out-of-range number of notes, with a number of days outside 1–365, with a title longer than 200 characters, or with a size other than `S`, `M` or `L`, is rejected with 400 and `invalid_layout`.
 
 #### Scenario: Add a recent notes widget
 - **WHEN** Ann picks "Recent notes" in the widget picker
-- **THEN** its settings dialog opens with "Added", 10 notes, no day limit, no title, size M and "Show on public dashboard" off, and it can be confirmed right away
+- **THEN** its settings dialog opens with "Added", 10 notes, no day limit, no title, size M and "Show to other viewers" off, and it can be confirmed right away
 
 #### Scenario: Invalid count
 - **WHEN** a layout is saved with a recent notes widget whose number of notes is 0 or 101
@@ -135,10 +135,10 @@ A recent notes widget with a title SHALL show it as a heading at its top, cut of
 - **THEN** the rows start at the top of the widget
 
 ### Requirement: Recent notes on public dashboards
-For anyone other than the owner, a recent notes widget with "Show on public dashboard" off SHALL be left out of the dashboard lookup response entirely, together with its notes. With the flag on, visitors get the widget with the notes it shows, each with its display title, icon, colour, chosen time, whether it is pinned and archived, and its category's title, and nothing else from the owner's notes: no content, IDs, versions, category paths or other notes. The display title of an untitled note is worked out on the server, so only its first line of text up to the display title's length is sent. For visitors, the second line's tooltip is the category's title, and rows can't be activated.
+For anyone other than the owner, a recent notes widget with "Show to other viewers" off SHALL be left out of the dashboard lookup response entirely, together with its notes. With the flag on, visitors get the widget with the notes it shows, each with its display title, icon, colour, chosen time, whether it is pinned and archived, and its category's title, and nothing else from the owner's notes: no content, IDs, versions, category paths or other notes. The display title of an untitled note is worked out on the server, so only its first line of text up to the display title's length is sent. For visitors, the second line's tooltip is the category's title, and rows can't be activated.
 
 #### Scenario: Flag off
-- **WHEN** a visitor opens Ann's public dashboard with a recent notes widget whose "Show on public dashboard" is off
+- **WHEN** a visitor opens Ann's public dashboard with a recent notes widget whose "Show to other viewers" is off
 - **THEN** the response contains no trace of the widget or its notes, and the page doesn't show it
 
 #### Scenario: Flag on

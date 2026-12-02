@@ -72,4 +72,4 @@
 
 - [x] 11.1 Run the backend checks and tests once (`cd backend && go vet ./... && test -z "$(gofmt -l .)" && go test ./...`) and verify they pass
 - [x] 11.2 Run the frontend checks and tests once, not alongside anything else (`cd frontend && pnpm check && pnpm exec tsc --noEmit && pnpm test`), and verify they pass
-- [ ] 11.3 Confirm in the running app that Ann can invite Bob by email and through a group, that Bob sees the dashboard under "Shared with me" after accepting, that an unknown address looks the same to Ann and gets only the notice, that signing up with it shows the invitation under "Shared with me" to accept, and that removing the share gives Bob the not-found page
+- [x] 11.3 Confirm in the running app that Ann can invite Bob by email and through a group, that Bob sees the dashboard under "Shared with me" after accepting, that an unknown address looks the same to Ann and gets only the notice, that signing up with it shows the invitation under "Shared with me" to accept, and that removing the share gives Bob the not-found page
