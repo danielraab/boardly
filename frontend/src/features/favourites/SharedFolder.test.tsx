@@ -73,6 +73,7 @@ describe("shared folder view", () => {
 			/^Delete/,
 			/^Move/,
 			/^Share/,
+			/^More actions/,
 		]) {
 			expect(screen.queryByRole("button", { name })).toBeNull();
 		}

@@ -424,6 +424,14 @@
 		"move": "Move {{name}}",
 		"expand": "Expand {{name}}",
 		"collapse": "Collapse {{name}}",
+		"rowActions": "More actions for {{name}}",
+		"rowMenu": {
+			"addFolder": "Add folder",
+			"addLink": "Add link",
+			"share": "Share",
+			"edit": "Edit",
+			"delete": "Delete"
+		},
 		"dropAtEnd": "Drop here to move to the top level",
 		"emptyTitle": "No favourites yet",
 		"emptyText": "Add a folder to group your links, or add your first link right away.",

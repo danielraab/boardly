@@ -189,14 +189,16 @@ describe("favourites page", () => {
 	it("shows a link's favicon, or a globe without one", async () => {
 		fakeServer([link("GitHub", { iconImageId: "img-1" }), link("Plain")]);
 		renderApp("/favourites");
-		const github = (await screen.findByRole("link", { name: "GitHub" }))
-			.parentElement?.parentElement as HTMLElement;
+		const github = (
+			await screen.findByRole("link", { name: "GitHub" })
+		).closest("li") as HTMLElement;
 		expect(github.querySelector("img")).toHaveAttribute(
 			"src",
 			"/api/images/img-1",
 		);
-		const plain = screen.getByRole("link", { name: "Plain" }).parentElement
-			?.parentElement as HTMLElement;
+		const plain = screen
+			.getByRole("link", { name: "Plain" })
+			.closest("li") as HTMLElement;
 		expect(plain.querySelector("img")).toBeNull();
 		expect(plain.querySelector("[data-icon='globe']")).not.toBeNull();
 	});
@@ -253,8 +255,9 @@ describe("refresh icon", () => {
 				expect.stringMatching(/^\/api\/images\/img-new\?v=/),
 			),
 		);
-		const row = screen.getByRole("link", { name: "GitHub", hidden: true })
-			.parentElement?.parentElement as HTMLElement;
+		const row = screen
+			.getByRole("link", { name: "GitHub", hidden: true })
+			.closest("li") as HTMLElement;
 		expect(row.querySelector("img")).toHaveAttribute(
 			"src",
 			"/api/images/img-new",
@@ -311,8 +314,9 @@ describe("refresh icon", () => {
 			expect(await within(dialog).findByRole("alert")).toHaveTextContent(
 				message,
 			);
-			const row = screen.getByRole("link", { name: "GitHub", hidden: true })
-				.parentElement?.parentElement as HTMLElement;
+			const row = screen
+				.getByRole("link", { name: "GitHub", hidden: true })
+				.closest("li") as HTMLElement;
 			expect(row.querySelector("img")).toHaveAttribute(
 				"src",
 				"/api/images/img-1",
@@ -1693,7 +1697,8 @@ describe("deep nesting", () => {
 		expect(list.parentElement).toHaveClass("@container", "overflow-x-auto");
 		// At least as wide as the frame, wider when needed; names keep a minimum.
 		expect(deep).toHaveClass("w-min", "min-w-[calc(100cqw-0.5rem)]");
-		const name = screen.getByRole("link", { name: "Deep" }).parentElement;
+		const name = screen.getByRole("link", { name: "Deep" }).parentElement
+			?.parentElement;
 		expect(name).toHaveClass("min-w-24", "sm:min-w-32");
 	});
 
@@ -1719,12 +1724,85 @@ describe("deep nesting", () => {
 		const box = tag.parentElement as HTMLElement;
 		expect(box).toHaveClass(
 			"min-w-0",
-			"flex-1",
+			"@lg:flex-1",
 			"flex-wrap",
-			"h-5",
+			"@lg:h-5",
 			"overflow-hidden",
 		);
 		expect(box).toHaveAttribute("title", tags.join(", "));
 		expect(within(box).getAllByRole("button")).toHaveLength(12);
+	});
+});
+
+describe("mobile row layout", () => {
+	it("offers a row's actions in a menu", async () => {
+		fakeServer([folder("Work", link("Docs"))]);
+		const { user } = renderApp("/favourites");
+		await user.click(
+			await screen.findByRole("button", { name: "More actions for Work" }),
+		);
+		const items = (await screen.findAllByRole("menuitem")).map(
+			(item) => item.textContent,
+		);
+		expect(items).toEqual(
+			expect.arrayContaining(["Add folder", "Add link", "Edit", "Delete"]),
+		);
+		await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+		const dialog = await screen.findByRole("dialog");
+		expect(within(dialog).getByDisplayValue("Work")).toBeVisible();
+	});
+
+	it("offers only edit and delete for a link", async () => {
+		fakeServer([link("Docs")]);
+		const { user } = renderApp("/favourites");
+		await user.click(
+			await screen.findByRole("button", { name: "More actions for Docs" }),
+		);
+		const items = (await screen.findAllByRole("menuitem")).map(
+			(item) => item.textContent,
+		);
+		expect(items).toEqual(["Edit", "Delete"]);
+	});
+
+	it("toggles a folder with its icon", async () => {
+		fakeServer([folder("Work", link("Docs"))]);
+		const { user } = renderApp("/favourites");
+		const toggle = await screen.findByRole("button", { name: "Collapse Work" });
+		expect(toggle).toHaveAttribute("aria-expanded", "true");
+		await user.click(toggle);
+		expect(toggle).toHaveAttribute("aria-expanded", "false");
+		expect(toggle).toHaveAccessibleName("Expand Work");
+		expect(screen.queryByRole("link", { name: "Docs" })).toBeNull();
+	});
+
+	it("puts tags on their own line below the name on narrow trees", async () => {
+		fakeServer([link("Tagged", { tags: ["news", "daily"] })]);
+		renderApp("/favourites");
+		const tag = await screen.findByRole("button", {
+			name: "Filter by tag news",
+		});
+		const name = screen.getByRole("link", { name: "Tagged" });
+		const block = name.parentElement?.parentElement as HTMLElement;
+		expect(block).toHaveClass("flex-col", "@lg:flex-row");
+		expect(tag.parentElement?.parentElement).toBe(block);
+		expect(name.parentElement).toHaveClass("@lg:contents");
+		expect(tag.parentElement).not.toHaveClass("hidden");
+	});
+
+	it("draws a guide line for each ancestor", async () => {
+		fakeServer([folder("Work", folder("Tools", link("Docs")))]);
+		renderApp("/favourites");
+		const docs = await screen.findByTestId("row-Docs");
+		const guides = docs.querySelectorAll<HTMLElement>("[data-guide]");
+		expect([...guides].map((guide) => guide.style.left)).toEqual([
+			"calc(var(--indent) * 0 + var(--guide-offset))",
+			"calc(var(--indent) * 1 + var(--guide-offset))",
+		]);
+		for (const guide of guides) {
+			expect(guide).toHaveAttribute("aria-hidden");
+		}
+		expect(
+			screen.getByTestId("row-Work").querySelectorAll("[data-guide]"),
+		).toHaveLength(0);
 	});
 });

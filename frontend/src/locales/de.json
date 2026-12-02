@@ -424,6 +424,14 @@
 		"move": "{{name}} verschieben",
 		"expand": "{{name}} aufklappen",
 		"collapse": "{{name}} zuklappen",
+		"rowActions": "Weitere Aktionen für {{name}}",
+		"rowMenu": {
+			"addFolder": "Ordner hinzufügen",
+			"addLink": "Link hinzufügen",
+			"share": "Teilen",
+			"edit": "Bearbeiten",
+			"delete": "Löschen"
+		},
 		"dropAtEnd": "Hier ablegen, um auf die oberste Ebene zu verschieben",
 		"emptyTitle": "Noch keine Favoriten",
 		"emptyText": "Lege einen Ordner an, um deine Links zu gruppieren, oder füge gleich deinen ersten Link hinzu.",

@@ -16,13 +16,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import {
 	Check,
-	ChevronRight,
 	ChevronsDownUp,
 	ChevronsUpDown,
+	EllipsisVertical,
 	Folder,
+	FolderOpen,
 	FolderPlus,
 	GripVertical,
 	ListChecks,
+	type LucideIcon,
 	Pencil,
 	Plus,
 	Search,
@@ -36,7 +38,6 @@ import {
 } from "lucide-react";
 import {
 	type KeyboardEvent,
-	type ReactNode,
 	useCallback,
 	useEffect,
 	useMemo,
@@ -1122,7 +1123,7 @@ function TreeView({
 			    names to nothing. Each row is as wide as it needs, but at least as
 			    wide as the frame, so shallow rows keep their buttons at its edge. */}
 			<div className="@container overflow-x-auto rounded-xl border border-line bg-surface">
-				<ul className="w-max min-w-full py-1 [--indent:0.75rem] sm:[--indent:1.5rem]">
+				<ul className="w-max min-w-full py-1 [--guide-offset:calc(0.25rem+2.875rem)] [--indent:0.75rem] sm:[--indent:1.5rem]">
 					{flatten(root, collapsed).map(({ node, depth }, index) => (
 						<TreeRow
 							key={node.id}
@@ -1257,60 +1258,54 @@ function TreeRow({
 	const name = label(node);
 	const isFolder = node.kind === "folder";
 
-	const actionButtons: ReactNode = (
-		<>
-			{isFolder && actions.canAdd(node) && (
-				<>
-					<button
-						type="button"
-						className={iconButton}
-						aria-label={t("favourites.addFolderTo", { name })}
-						onClick={() => actions.add("folder", node)}
-					>
-						<FolderPlus className="size-4" aria-hidden />
-					</button>
-					<button
-						type="button"
-						className={iconButton}
-						aria-label={t("favourites.addLinkTo", { name })}
-						onClick={() => actions.add("link", node)}
-					>
-						<Plus className="size-4" aria-hidden />
-					</button>
-				</>
-			)}
-			{isFolder && actions.share && (
-				<button
-					type="button"
-					className={iconButton}
-					aria-label={t("sharing.shareNamed", { title: name })}
-					onClick={() => actions.share?.(node)}
-				>
-					<Share2 className="size-4" aria-hidden />
-				</button>
-			)}
-			{actions.canChange(node) && (
-				<>
-					<button
-						type="button"
-						className={iconButton}
-						aria-label={t("favourites.edit", { name })}
-						onClick={() => actions.edit(node)}
-					>
-						<Pencil className="size-4" aria-hidden />
-					</button>
-					<button
-						type="button"
-						className={`${iconButton} hover:text-danger`}
-						aria-label={t("favourites.delete", { name })}
-						onClick={() => actions.remove(node)}
-					>
-						<Trash2 className="size-4" aria-hidden />
-					</button>
-				</>
-			)}
-		</>
-	);
+	const rowActions: RowAction[] = [];
+	if (isFolder && actions.canAdd(node)) {
+		rowActions.push(
+			{
+				key: "addFolder",
+				icon: FolderPlus,
+				label: t("favourites.addFolderTo", { name }),
+				menuLabel: t("favourites.rowMenu.addFolder"),
+				onSelect: () => actions.add("folder", node),
+			},
+			{
+				key: "addLink",
+				icon: Plus,
+				label: t("favourites.addLinkTo", { name }),
+				menuLabel: t("favourites.rowMenu.addLink"),
+				onSelect: () => actions.add("link", node),
+			},
+		);
+	}
+	if (isFolder && actions.share) {
+		const share = actions.share;
+		rowActions.push({
+			key: "share",
+			icon: Share2,
+			label: t("sharing.shareNamed", { title: name }),
+			menuLabel: t("favourites.rowMenu.share"),
+			onSelect: () => share(node),
+		});
+	}
+	if (actions.canChange(node)) {
+		rowActions.push(
+			{
+				key: "edit",
+				icon: Pencil,
+				label: t("favourites.edit", { name }),
+				menuLabel: t("favourites.rowMenu.edit"),
+				onSelect: () => actions.edit(node),
+			},
+			{
+				key: "delete",
+				icon: Trash2,
+				label: t("favourites.delete", { name }),
+				menuLabel: t("favourites.rowMenu.delete"),
+				onSelect: () => actions.remove(node),
+				danger: true,
+			},
+		);
+	}
 
 	return (
 		<li
@@ -1324,11 +1319,27 @@ function TreeRow({
 			className={`relative mx-1 flex w-min min-w-[calc(100cqw-0.5rem)] items-center gap-1 rounded-lg py-1 pr-1 transition-colors motion-reduce:transition-none ${indicator?.edge === "inside" || highlighted ? "bg-accent/10 ring-2 ring-accent" : ""} ${dimmed ? "opacity-40" : ""}`}
 			style={{ paddingLeft: `calc(var(--indent) * ${depth} + 0.25rem)` }}
 		>
+			{/* One guide line per ancestor, under that ancestor's icon. Rows sit
+			    flush, so the lines of consecutive rows join. */}
+			{Array.from({ length: depth }, (_, level) => (
+				<span
+					// biome-ignore lint/suspicious/noArrayIndexKey: the level is the identity
+					key={level}
+					aria-hidden
+					data-guide
+					className="pointer-events-none absolute inset-y-0 w-px bg-line"
+					style={{
+						left: `calc(var(--indent) * ${level} + var(--guide-offset))`,
+					}}
+				/>
+			))}
 			{indicator && indicator.edge !== "inside" && (
 				<span
 					aria-hidden
 					className={`pointer-events-none absolute right-2 h-0.5 rounded-full bg-accent ${indicator.edge === "top" ? "-top-px" : "-bottom-px"}`}
-					style={{ left: `calc(var(--indent) * ${indicator.depth} + 2.25rem)` }}
+					style={{
+						left: `calc(var(--indent) * ${indicator.depth} + var(--guide-offset) - 0.875rem)`,
+					}}
 				/>
 			)}
 			{check ? (
@@ -1378,72 +1389,76 @@ function TreeRow({
 					)}
 					onClick={onToggle}
 				>
-					<ChevronRight
-						className={`size-4 transition-transform motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
-						aria-hidden
-					/>
+					{expanded ? (
+						<FolderOpen className="size-4" aria-hidden />
+					) : (
+						<Folder className="size-4" aria-hidden />
+					)}
 				</button>
 			) : (
-				<span className="size-8 shrink-0" />
+				<span className="inline-flex size-7 shrink-0 items-center justify-center">
+					<ImageIcon imageId={node.iconImageId} className="size-4" />
+				</span>
 			)}
-			{isFolder ? (
-				<Folder className="size-4 shrink-0 text-muted" aria-hidden />
-			) : (
-				<ImageIcon imageId={node.iconImageId} className="size-4" />
-			)}
-			{/* Contained, so a long name doesn't widen the row beyond its minimum. */}
-			<div className="ml-1.5 flex min-w-24 flex-1 items-center gap-2 contain-inline-size sm:min-w-32">
-				{isFolder ? (
-					<>
-						<span className="max-w-sm truncate font-medium" title={name}>
+			{/* Contained, so a long name doesn't widen the row beyond its minimum.
+			    On a narrow tree the tags go onto a second line; from @lg the first
+			    line's wrapper dissolves and everything sits on one line. */}
+			<div className="flex min-w-24 flex-1 flex-col contain-inline-size sm:min-w-32 @lg:flex-row @lg:items-center @lg:gap-2">
+				<div className="flex min-w-0 items-center gap-2 @lg:contents">
+					{isFolder ? (
+						<>
+							<span className="max-w-sm truncate font-medium" title={name}>
+								<Highlighted text={name} terms={terms} />
+							</span>
+							<span className="shrink-0 text-xs text-muted tabular-nums">
+								<span aria-hidden>{linkCount}</span>
+								<span className="sr-only">
+									{t("favourites.linkCount", { count: linkCount })}
+								</span>
+							</span>
+							{node.shared && (
+								<span
+									className="inline-flex shrink-0 items-center text-accent"
+									title={t("favourites.sharedMarker")}
+								>
+									<Share2 className="size-3.5" aria-hidden />
+									<span className="sr-only">
+										{t("favourites.sharedMarker")}
+									</span>
+								</span>
+							)}
+						</>
+					) : (
+						<a
+							href={node.url}
+							target="_blank"
+							rel="noopener noreferrer"
+							className="max-w-sm truncate hover:underline"
+							title={name}
+						>
 							<Highlighted text={name} terms={terms} />
+						</a>
+					)}
+					{node.createdBy && (
+						<span className="hidden shrink-0 text-xs text-muted md:inline">
+							{t("favourites.addedBy", {
+								name: node.createdBy.name ?? node.createdBy.slug,
+							})}
 						</span>
-						<span className="shrink-0 text-xs text-muted tabular-nums">
-							<span aria-hidden>{linkCount}</span>
-							<span className="sr-only">
-								{t("favourites.linkCount", { count: linkCount })}
-							</span>
-						</span>
-						{node.shared && (
-							<span
-								className="inline-flex shrink-0 items-center text-accent"
-								title={t("favourites.sharedMarker")}
-							>
-								<Share2 className="size-3.5" aria-hidden />
-								<span className="sr-only">{t("favourites.sharedMarker")}</span>
-							</span>
-						)}
-					</>
-				) : (
-					<a
-						href={node.url}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="max-w-sm truncate hover:underline"
-						title={name}
-					>
-						<Highlighted text={name} terms={terms} />
-					</a>
-				)}
-				{node.createdBy && (
-					<span className="hidden shrink-0 text-xs text-muted md:inline">
-						{t("favourites.addedBy", {
-							name: node.createdBy.name ?? node.createdBy.slug,
-						})}
-					</span>
-				)}
+					)}
+				</div>
 				{node.tags && node.tags.length > 0 && (
 					// Only takes the room the name leaves; tags that don't fit wrap
-					// onto a hidden second line, so only whole tags are shown.
+					// onto a hidden extra line, so only whole tags are shown.
 					<div
-						className="hidden h-5 min-w-0 flex-1 flex-wrap gap-2 overflow-hidden sm:flex"
+						className="flex h-4 min-w-0 flex-wrap gap-1.5 overflow-hidden @lg:h-5 @lg:flex-1 @lg:gap-2"
 						title={node.tags.join(", ")}
 					>
 						{node.tags.map((tag) => (
 							<button
 								type="button"
 								key={tag}
-								className="shrink-0 rounded-full bg-paper px-2 py-0.5 text-xs text-muted hover:text-ink"
+								className="shrink-0 rounded-full bg-paper px-1.5 text-[0.6875rem] leading-4 text-muted hover:text-ink @lg:px-2 @lg:py-0.5 @lg:text-xs"
 								aria-label={t("favourites.tagFilter.add", { tag })}
 								onClick={() => actions.filterTag(tag)}
 							>
@@ -1453,7 +1468,76 @@ function TreeRow({
 					</div>
 				)}
 			</div>
-			<div className="flex shrink-0 items-center">{actionButtons}</div>
+			{rowActions.length > 0 && (
+				<>
+					<div className="hidden shrink-0 items-center @lg:flex">
+						{rowActions.map((action) => (
+							<button
+								key={action.key}
+								type="button"
+								className={`${iconButton} ${action.danger ? "hover:text-danger" : ""}`}
+								aria-label={action.label}
+								onClick={action.onSelect}
+							>
+								<action.icon className="size-4" aria-hidden />
+							</button>
+						))}
+					</div>
+					<div className="flex shrink-0 @lg:hidden">
+						<RowActionsMenu name={name} actions={rowActions} />
+					</div>
+				</>
+			)}
 		</li>
+	);
+}
+
+type RowAction = {
+	key: string;
+	icon: LucideIcon;
+	/** Names the node, for the inline button. */
+	label: string;
+	/** Short, for the row's menu. */
+	menuLabel: string;
+	onSelect: () => void;
+	danger?: boolean;
+};
+
+function RowActionsMenu({
+	name,
+	actions,
+}: {
+	name: string;
+	actions: RowAction[];
+}) {
+	const { t } = useTranslation();
+	return (
+		<Menu.Root>
+			<Menu.Trigger
+				aria-label={t("favourites.rowActions", { name })}
+				className={iconButton}
+			>
+				<EllipsisVertical className="size-4" aria-hidden />
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4} className="z-50">
+					<Menu.Popup className={menuPopup}>
+						{actions.map((action) => (
+							<Menu.Item
+								key={action.key}
+								className={`${menuItem} ${action.danger ? "text-danger" : ""}`}
+								onClick={action.onSelect}
+							>
+								<action.icon
+									className={`size-4 ${action.danger ? "" : "text-muted"}`}
+									aria-hidden
+								/>
+								{action.menuLabel}
+							</Menu.Item>
+						))}
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
 	);
 }
