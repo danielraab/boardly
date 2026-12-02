@@ -3,9 +3,7 @@
 ## Purpose
 
 Dashboards of a user: their title, address (`/<user-slug>/<dashboard-slug>`), default and public flags, the `/dashboards` management page, the shared slug rules and the header dashboard switcher.
-
 ## Requirements
-
 ### Requirement: Slug format
 User slugs and dashboard slugs SHALL use the same format: 1–32 characters from `a-z`, `0-9` and `-`. Hyphens are allowed anywhere, also at the start or end. They are stored in lowercase. The server lowercases a submitted slug before checking it, and a value that still doesn't match is rejected with 400 and `error.code` `invalid_slug`. In the web app, slug inputs turn typed uppercase letters into lowercase as you type. They show a validation hint and block saving while the value doesn't match.
 
@@ -142,7 +140,7 @@ Deleting a dashboard SHALL ask for confirmation with the dashboard's title, and 
 ### Requirement: Dashboard address
 A dashboard SHALL be shown at `/<user-slug>/<dashboard-slug>`. Both parts are matched ignoring case. The page shows the dashboard's title and its sections, or a translated placeholder that says the dashboard is empty when it has none. The owner can always see their dashboards. Anyone else can see a dashboard only if the owner's account isn't scheduled for deletion and the dashboard is public or, for a signed-in viewer, shared with them directly or through a group they belong to (see the `sharing` capability). In every other case (unknown user, unknown dashboard, a dashboard of another user that is neither public nor shared with the viewer, any dashboard of another user whose account is scheduled for deletion) the page shows the not-found page. Fixed routes of the app, such as `/login/verify`, always take precedence over this route.
 
-The web app loads it with `GET /api/u/{userSlug}/{dashboardSlug}`. This works with or without a session and responds 404 `not_found` in exactly the cases above. The response contains the dashboard (`slug`, `title`), its column settings and layout, whether the viewer is the owner, the owner's slug, and the switcher entries (`slug`, `title`): all of the owner's dashboards for the owner, only the ones the viewer can see for everyone else. For the owner, the response also contains the dashboard's `id`, `isDefault` and `isPublic`. For anyone else, these three fields are left out.
+The web app loads it with `GET /api/u/{userSlug}/{dashboardSlug}`. This works with or without a session and responds 404 `not_found` in exactly the cases above. The response contains the dashboard (`slug`, `title`), its column settings and layout, whether the viewer is the owner, the viewer's `access` (`owner`, `edit`, `read` or `public`, the highest that applies), the owner's slug, and the switcher entries (`slug`, `title`): all of the owner's dashboards for the owner, only the ones the viewer can see for everyone else. For the owner, the response also contains the dashboard's `id`, `isDefault` and `isPublic`. A viewer who can edit the dashboard also gets its `id`, which they need to save the layout. For anyone else, these fields are left out.
 
 #### Scenario: Owner opens private dashboard
 - **WHEN** Ann opens `/ann/work`, which isn't public and has no sections
@@ -185,8 +183,12 @@ The web app loads it with `GET /api/u/{userSlug}/{dashboardSlug}`. This works wi
 - **THEN** the not-found page is shown
 
 #### Scenario: Fields for a shared viewer
-- **WHEN** Bob requests `GET /api/u/ann/work` for a dashboard shared with Bob
-- **THEN** the response contains no `id`, `isDefault` or `isPublic`
+- **WHEN** Bob requests `GET /api/u/ann/work` for a dashboard shared with Bob at the level `read`
+- **THEN** the response contains `access` `read` and no `id`, `isDefault` or `isPublic`
+
+#### Scenario: Fields for an editor
+- **WHEN** Bob requests `GET /api/u/ann/work` for a dashboard shared with Bob at the level `edit`
+- **THEN** the response contains `access` `edit` and the dashboard's `id`, and no `isDefault` or `isPublic`
 
 ### Requirement: User address redirects home
 Opening `/<user-slug>` alone SHALL redirect to `/`, whether or not the user slug exists.
@@ -249,3 +251,4 @@ Navigating to the new address doesn't redirect the old one: the old address show
 #### Scenario: Change the slug on /
 - **WHEN** Ann is on `/` showing her default dashboard, changes only its slug, saves and confirms
 - **THEN** the browser stays at `/` and shows the dashboard
+

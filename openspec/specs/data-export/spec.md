@@ -2,9 +2,7 @@
 
 ## Purpose
 Lets a signed-in user download all of their own data from Boardly in one versioned file, as a backup and to take it elsewhere, with or without their uploaded files, under a configurable per-user rate limit.
-
 ## Requirements
-
 ### Requirement: Export endpoint
 `GET /api/me/export` SHALL download all data of the signed-in user. The query parameter `files` is `true` or `false`, and a missing `files` means `false`. Any other value gets `400` with code `invalid_request`, and the export isn't counted towards the rate limit.
 
@@ -115,7 +113,7 @@ IDs SHALL be the IDs the Boardly API uses for the same items, so that references
 - **THEN** `feeds` lists "Heise" with `subscribed` `true` and `paused` `true`
 
 ### Requirement: Data left out of the export
-The export SHALL NOT contain passkeys, app tokens (neither their secrets nor their names), sessions, sign-in links or codes, favicons, background jobs, the state of a scheduled account deletion, feed items without a flag or a listen record of the user, the refresh state of feeds, groups, group memberships, shares, invitations, or any data of other users. A dashboard's `isPublic` value is exported as before.
+The export SHALL NOT contain passkeys, app tokens (neither their secrets nor their names), sessions, sign-in links or codes, favicons, background jobs, the state of a scheduled account deletion, feed items without a flag or a listen record of the user, the refresh state of feeds, groups, group memberships, shares, invitations, widgets that other users added to the user's dashboards, widgets the user added to other users' dashboards, or any data of other users. A dashboard's `isPublic` value is exported as before.
 
 #### Scenario: Passkeys and app tokens
 - **WHEN** Ann has two passkeys and a Karakeep app token and exports her data
@@ -128,6 +126,14 @@ The export SHALL NOT contain passkeys, app tokens (neither their secrets nor the
 #### Scenario: Shares and groups
 - **WHEN** Ann shared "Work" with Bob, belongs to the group "Family" and exports her data
 - **THEN** the document contains nothing about the share or the group, and "Work" is exported with its `isPublic` value
+
+#### Scenario: Widgets added by others
+- **WHEN** Bob added a widget to Ann's dashboard "Work" and Ann exports her data
+- **THEN** "Work" is exported with its sections and Ann's own widgets, and without Bob's widget
+
+#### Scenario: Widgets on others' dashboards
+- **WHEN** Bob exports his data
+- **THEN** the document contains nothing about the widget Bob added to Ann's dashboard
 
 ### Requirement: Export archive
 With `files=true`, the ZIP archive SHALL contain `boardly.json`, the export document with `withFiles` `true`, and the files of the images, attachments and offline copies in the document:
@@ -205,3 +211,4 @@ The button SHALL request the export with `files` `true` when the checkbox is che
 #### Scenario: Limit reached
 - **WHEN** the export fails with `429` and `Retry-After` `1200` at 14:00 local time
 - **THEN** the section shows that the export limit is reached and that the next export is possible at 14:20
+

@@ -3,9 +3,7 @@
 ## Purpose
 
 What a dashboard contains and how it renders: sections as the structural widget, the column grid with its desktop and mobile settings, and the layout data delivered with the dashboard.
-
 ## Requirements
-
 ### Requirement: Sections at the top level
 A dashboard's content SHALL be an ordered list of widgets. Every widget has a kind. At the top level, only sections are allowed. Inside a section, sections and content widgets of any known kind are allowed. A dashboard without any sections is empty. A layout with a widget of an unknown kind, a content widget at the top level or a content widget with children is rejected with 400 and `invalid_layout`.
 
@@ -97,7 +95,7 @@ A section's width SHALL count in page columns at every nesting level. A section'
 - **THEN** it renders 2 columns wide (full width)
 
 ### Requirement: Layout in the dashboard lookup
-`GET /api/u/{userSlug}/{dashboardSlug}` SHALL include the dashboard's desktop and mobile column counts, its mobile breakpoint, its layout version and its sections as a tree. Each widget has its `id`, `kind`, `width` and, in their stored order, its `children` if it is a section. A section also has its `height`, `title` and `border`. A content widget also has its `config`, and it can have read-only `data` that the server resolves for its kind. The same visibility rules as for the dashboard itself apply, so anyone but the owner gets the layout only of dashboards they can see. A widget kind can leave its widgets out of a visitor's response. The layout version and the positions of the remaining widgets don't change because of that.
+`GET /api/u/{userSlug}/{dashboardSlug}` SHALL include the dashboard's desktop and mobile column counts, its mobile breakpoint, its layout version and its sections as a tree. Each widget has its `id`, `kind`, `width` and, in their stored order, its `children` if it is a section. A section also has its `height`, `title` and `border`. A content widget also has `mine`, whether the viewer owns it, and `state`: `ok`, `hidden` for a placeholder or `unavailable` (see the `widget-ownership` capability). With `ok` it has its `config` and can have read-only `data` that the server resolves for its kind. A placeholder and an unavailable widget have neither. Viewers who can edit also get the widget's `owner` (`slug`, `name`) on widgets that aren't theirs. The same visibility rules as for the dashboard itself apply, so anyone but the owner gets the layout only of dashboards they can see. A widget kind can leave its widgets out of a visitor's response. The layout version and the positions of the remaining widgets don't change because of that.
 
 #### Scenario: Visitor loads a public dashboard
 - **WHEN** a visitor opens a public dashboard that has two top-level sections, the second with one child
@@ -114,6 +112,14 @@ A section's width SHALL count in page columns at every nesting level. A section'
 #### Scenario: Viewer loads a shared dashboard
 - **WHEN** Bob opens a dashboard Ann shared with Bob that has two top-level sections
 - **THEN** the response contains both sections in order
+
+#### Scenario: Own and others' widgets for an editor
+- **WHEN** Bob, who can edit Ann's dashboard, loads it and it has one widget of Ann's and one of Bob's
+- **THEN** Bob's widget has `mine` true, and Ann's has `mine` false and Ann's slug and name as `owner`
+
+#### Scenario: No owner for read-only viewers
+- **WHEN** Carol can only view the dashboard
+- **THEN** no widget in Carol's response has an `owner`
 
 ### Requirement: Content widget settings
 A content widget SHALL have a width in columns (an integer from 1 to 12) and a config whose fields are defined by its kind. The server checks the config with the rules of the kind. Values outside the common ranges or a config that the kind doesn't accept are rejected with 400 and `invalid_layout`. Content widgets count towards the limit of 500 widgets per dashboard. A content widget has no height: a `height` of `auto` or a positive number sent for one is ignored, and it isn't stored or returned.
@@ -197,3 +203,4 @@ Outside edit mode, a section with a title SHALL have a toggle button in its head
 #### Scenario: Edit mode
 - **WHEN** the owner collapses the section "News" and then opens edit mode
 - **THEN** "News" is shown expanded without a toggle, and after leaving edit mode it is collapsed again
+
