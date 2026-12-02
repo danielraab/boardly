@@ -357,7 +357,12 @@ function SectionFrame({
 			}}
 		>
 			{(section.title || editor) && (
-				<div className="flex min-w-0 items-center gap-2">
+				// A line under the title shows where the section's content starts
+				// and how wide the section is, also without a border.
+				<div
+					data-section-heading={section.id}
+					className={`flex min-w-0 items-center gap-2 ${section.title && !collapsed ? "border-b border-line pb-2" : ""}`}
+				>
 					{handle}
 					{collapsible && (
 						<button

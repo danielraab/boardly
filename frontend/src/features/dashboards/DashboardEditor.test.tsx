@@ -89,6 +89,16 @@ describe("edit mode", () => {
 });
 
 describe("editing controls", () => {
+	it("draws the heading line for titled sections only", async () => {
+		await openEditor([section("News"), section("Plain", { title: null })]);
+		expect(document.querySelector('[data-section-heading="News"]')).toHaveClass(
+			"border-b",
+		);
+		expect(
+			document.querySelector('[data-section-heading="Plain"]'),
+		).not.toHaveClass("border-b");
+	});
+
 	it("shows the controls on every section, also a borderless one", async () => {
 		await openEditor([section("Plain", { border: false })]);
 		expect(frame("Plain")).toHaveClass("outline-dashed");

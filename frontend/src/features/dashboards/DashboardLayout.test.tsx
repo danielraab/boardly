@@ -69,6 +69,30 @@ describe("dashboard layout", () => {
 		expect(screen.queryByRole("button", { name: "Add section" })).toBeNull();
 	});
 
+	it("draws a line under the heading of an expanded titled section", async () => {
+		mockApi({
+			"GET /api/u/ann/home": {
+				body: viewData(
+					[
+						section("News", { border: false }, section("Inner")),
+						section("Tools", {}, section("Child")),
+						section("Plain", { title: null }, section("Other")),
+					],
+					{ isOwner: false },
+				),
+			},
+		});
+		const { user } = renderApp("/ann/home");
+		await screen.findByRole("heading", { name: "News" });
+		const heading = (id: string) =>
+			document.querySelector(`[data-section-heading="${id}"]`);
+		expect(heading("News")).toHaveClass("border-b", "border-line");
+		expect(heading("Inner")).toHaveClass("border-b");
+		expect(heading("Plain")).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Collapse Tools" }));
+		expect(heading("Tools")).not.toHaveClass("border-b");
+	});
+
 	it("lets only an only-child widget fill a fixed-height section", async () => {
 		mockApi({
 			"GET /api/u/ann/home": {
