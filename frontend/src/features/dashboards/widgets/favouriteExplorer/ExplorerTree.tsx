@@ -28,7 +28,14 @@ const detailsIcon: Record<WidgetSize, string> = {
 };
 
 /** What an explorer shows: its folder's children, or that the folder is gone. */
-export type ExplorerData = { missing: true } | { children: FavouriteNode[] };
+/**
+ * An explorer's data: its folder's contents, with shared set for a folder of
+ * someone else, or why there are none: missing, or "access" when the owner
+ * no longer has access to a folder shared with them.
+ */
+export type ExplorerData =
+	| { missing: true | "access" }
+	| { children: FavouriteNode[]; shared?: boolean };
 
 function folderIds(nodes: FavouriteNode[]): string[] {
 	return nodes.flatMap((n) =>
@@ -197,7 +204,9 @@ export function ExplorerTree({
 	if ("missing" in data) {
 		body = (
 			<p className="text-muted">
-				{t("dashboards.widgets.favouriteExplorer.missing")}
+				{data.missing === "access"
+					? t("dashboards.widgets.folderUnavailable")
+					: t("dashboards.widgets.favouriteExplorer.missing")}
 			</p>
 		);
 	} else if (children.length === 0) {

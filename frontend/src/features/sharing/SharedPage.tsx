@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
-import { Share2 } from "lucide-react";
+import { Folder, LayoutGrid, Share2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryButton } from "#/components/buttonStyles";
 import { widePage } from "#/components/pageWidths";
@@ -43,6 +44,7 @@ export function SharedPage() {
 
 	const open = invitations.data ?? [];
 	const dashboards = shared.data?.dashboards ?? [];
+	const folders = shared.data?.folders ?? [];
 	const loading = invitations.isPending || shared.isPending;
 	const failed = invitations.isError || shared.isError;
 
@@ -83,31 +85,54 @@ export function SharedPage() {
 					<p role="alert" className="text-sm text-red-700">
 						{t("common.genericError")}
 					</p>
-				) : dashboards.length > 0 ? (
-					<ul className="divide-y divide-line rounded-xl border border-line bg-surface">
-						{dashboards.map((d) => (
-							<li
-								key={`${d.ownerSlug}/${d.slug}`}
-								className="flex items-center gap-3 px-4 py-3"
-							>
-								<div className="min-w-0 flex-1">
-									<Link
-										to="/$userSlug/$dashboardSlug"
-										params={{ userSlug: d.ownerSlug, dashboardSlug: d.slug }}
-										className="block truncate font-medium underline-offset-4 hover:underline"
-									>
-										{d.title}
-									</Link>
-									<p className="truncate text-sm text-muted">{d.ownerName}</p>
-								</div>
-								{d.level === "edit" && (
-									<span className="shrink-0 text-sm text-muted">
-										{t("sharing.canEdit")}
-									</span>
-								)}
-							</li>
-						))}
-					</ul>
+				) : dashboards.length > 0 || folders.length > 0 ? (
+					<>
+						{dashboards.length > 0 && (
+							<SharedList title={t("sharing.page.dashboards")}>
+								{dashboards.map((d) => (
+									<SharedRow
+										key={`${d.ownerSlug}/${d.slug}`}
+										icon={<LayoutGrid className="size-4" aria-hidden />}
+										link={
+											<Link
+												to="/$userSlug/$dashboardSlug"
+												params={{
+													userSlug: d.ownerSlug,
+													dashboardSlug: d.slug,
+												}}
+												className="block truncate font-medium underline-offset-4 hover:underline"
+											>
+												{d.title}
+											</Link>
+										}
+										ownerName={d.ownerName}
+										canEdit={d.level === "edit"}
+									/>
+								))}
+							</SharedList>
+						)}
+						{folders.length > 0 && (
+							<SharedList title={t("sharing.page.folders")}>
+								{folders.map((f) => (
+									<SharedRow
+										key={f.id}
+										icon={<Folder className="size-4" aria-hidden />}
+										link={
+											<Link
+												to="/favourites"
+												search={{ shared: f.id }}
+												className="block truncate font-medium underline-offset-4 hover:underline"
+											>
+												{f.name}
+											</Link>
+										}
+										ownerName={f.ownerName}
+										canEdit={f.level === "edit"}
+									/>
+								))}
+							</SharedList>
+						)}
+					</>
 				) : (
 					open.length === 0 && (
 						<div className="rounded-xl border border-dashed border-line bg-surface px-6 py-12 text-center">
@@ -127,6 +152,51 @@ export function SharedPage() {
 				)}
 			</div>
 		</section>
+	);
+}
+
+function SharedList({
+	title,
+	children,
+}: {
+	title: string;
+	children: ReactNode;
+}) {
+	return (
+		<div>
+			<h2 className="text-lg font-semibold">{title}</h2>
+			<ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
+				{children}
+			</ul>
+		</div>
+	);
+}
+
+function SharedRow({
+	icon,
+	link,
+	ownerName,
+	canEdit,
+}: {
+	icon: ReactNode;
+	link: ReactNode;
+	ownerName: string;
+	canEdit: boolean;
+}) {
+	const { t } = useTranslation();
+	return (
+		<li className="flex items-center gap-3 px-4 py-3">
+			<span className="shrink-0 text-muted">{icon}</span>
+			<div className="min-w-0 flex-1">
+				{link}
+				<p className="truncate text-sm text-muted">{ownerName}</p>
+			</div>
+			{canEdit && (
+				<span className="shrink-0 text-sm text-muted">
+					{t("sharing.canEdit")}
+				</span>
+			)}
+		</li>
 	);
 }
 

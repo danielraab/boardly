@@ -1,6 +1,6 @@
 // Package shares stores who a resource is shared with and answers what is
-// shared with a user. For now only dashboards can be shared. The stores of the
-// shared resources stay scoped to their owner.
+// shared with a user. Dashboards and favourite folders can be shared. The
+// stores of the shared resources stay scoped to their owner.
 package shares
 
 import (
@@ -20,6 +20,33 @@ const (
 	LevelEdit = "edit"
 )
 
+// Kind is the type of a shared resource, as it appears in the API's paths.
+type Kind string
+
+// Kinds of shared resources.
+const (
+	KindDashboard Kind = "dashboard"
+	KindFolder    Kind = "folder"
+)
+
+// ParseKind returns the kind with that name, or false for any other.
+func ParseKind(name string) (Kind, bool) {
+	switch k := Kind(name); k {
+	case KindDashboard, KindFolder:
+		return k, true
+	}
+	return "", false
+}
+
+// Column is the column of shares and invitations that refers to the kind's
+// resource. The names are constants, never user input.
+func (k Kind) Column() string {
+	if k == KindFolder {
+		return "favourite_folder_id"
+	}
+	return "dashboard_id"
+}
+
 // ValidLevel reports whether level can be given.
 func ValidLevel(level string) bool {
 	return level == LevelRead || level == LevelEdit
@@ -27,8 +54,10 @@ func ValidLevel(level string) bool {
 
 // Errors returned by the store.
 var (
-	// ErrNotFound means the dashboard isn't the user's, or the share doesn't exist.
+	// ErrNotFound means the resource isn't the user's, or the share doesn't exist.
 	ErrNotFound = errors.New("share not found")
+	// ErrRoot means the folder is the root folder of a tree, which can't be shared.
+	ErrRoot = errors.New("cannot share the root folder")
 	// ErrInvalidLevel is returned for any level other than read and edit.
 	ErrInvalidLevel = errors.New("invalid share level")
 	// ErrGroupNotFound means the group doesn't exist or the owner isn't in it.
@@ -50,12 +79,22 @@ type Group struct {
 	Name string `json:"name"`
 }
 
-// Share is an entry of a dashboard's access list: User or Group is set.
+// Share is an entry of a resource's access list: User or Group is set.
 type Share struct {
 	ID    string `json:"id"`
 	Level string `json:"level"`
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
+}
+
+// SharedFolder is a favourite folder shared with a user.
+type SharedFolder struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	OwnerSlug string `json:"ownerSlug"`
+	// OwnerName is the owner's name, or their slug when they have none.
+	OwnerName string `json:"ownerName"`
+	Level     string `json:"level"`
 }
 
 // SharedDashboard is a dashboard shared with a user.
@@ -79,19 +118,34 @@ func NewStore(database *sql.DB) *Store {
 	return &Store{DB: database, Now: time.Now}
 }
 
-func requireOwner(ctx context.Context, q db.Querier, ownerID, dashboardID string) error {
+// RequireOwner returns ErrNotFound unless the resource of the kind belongs to
+// the owner. A folder has to be one of the owner's folders other than the
+// root, which returns ErrRoot; a link returns ErrNotFound.
+func RequireOwner(ctx context.Context, q db.Querier, kind Kind, ownerID, id string) error {
+	if kind == KindFolder {
+		var root bool
+		err := q.QueryRowContext(ctx,
+			`SELECT parent_id IS NULL FROM favourite_nodes WHERE id = ? AND user_id = ? AND kind = 'folder'`, id, ownerID).Scan(&root)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err == nil && root {
+			return ErrRoot
+		}
+		return err
+	}
 	var one int
-	err := q.QueryRowContext(ctx, `SELECT 1 FROM dashboards WHERE id = ? AND user_id = ?`, dashboardID, ownerID).Scan(&one)
+	err := q.QueryRowContext(ctx, `SELECT 1 FROM dashboards WHERE id = ? AND user_id = ?`, id, ownerID).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
 	return err
 }
 
-// List returns the shares of one of the owner's dashboards: people before
+// List returns the shares of one of the owner's resources: people before
 // groups, each by name, ignoring case.
-func (s *Store) List(ctx context.Context, ownerID, dashboardID string) ([]Share, error) {
-	if err := requireOwner(ctx, s.DB, ownerID, dashboardID); err != nil {
+func (s *Store) List(ctx context.Context, kind Kind, ownerID, id string) ([]Share, error) {
+	if err := RequireOwner(ctx, s.DB, kind, ownerID, id); err != nil {
 		return nil, err
 	}
 	rows, err := s.DB.QueryContext(ctx,
@@ -99,8 +153,8 @@ func (s *Store) List(ctx context.Context, ownerID, dashboardID string) ([]Share,
 		 FROM shares s
 		 LEFT JOIN users u ON u.id = s.user_id
 		 LEFT JOIN user_groups g ON g.id = s.group_id
-		 WHERE s.dashboard_id = ?
-		 ORDER BY s.group_id IS NOT NULL, COALESCE(u.name, u.slug, g.name) COLLATE NOCASE, s.id`, dashboardID)
+		 WHERE s.`+kind.Column()+` = ?
+		 ORDER BY s.group_id IS NOT NULL, COALESCE(u.name, u.slug, g.name) COLLATE NOCASE, s.id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -124,16 +178,16 @@ func (s *Store) List(ctx context.Context, ownerID, dashboardID string) ([]Share,
 	return out, rows.Err()
 }
 
-// ShareWithGroup shares one of the owner's dashboards with a group they
+// ShareWithGroup shares one of the owner's resources with a group they
 // belong to.
-func (s *Store) ShareWithGroup(ctx context.Context, ownerID, dashboardID, groupID, level string) (Share, error) {
+func (s *Store) ShareWithGroup(ctx context.Context, kind Kind, ownerID, id, groupID, level string) (Share, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Share{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := requireOwner(ctx, tx, ownerID, dashboardID); err != nil {
+	if err := RequireOwner(ctx, tx, kind, ownerID, id); err != nil {
 		return Share{}, err
 	}
 	if !ValidLevel(level) {
@@ -149,10 +203,10 @@ func (s *Store) ShareWithGroup(ctx context.Context, ownerID, dashboardID, groupI
 	if err != nil {
 		return Share{}, err
 	}
-	id := uuid.NewString()
+	shareID := uuid.NewString()
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO shares (id, owner_id, dashboard_id, group_id, level, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		id, ownerID, dashboardID, groupID, level, db.FormatTime(s.Now()))
+		`INSERT INTO shares (id, owner_id, `+kind.Column()+`, group_id, level, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		shareID, ownerID, id, groupID, level, db.FormatTime(s.Now()))
 	if db.IsUniqueViolation(err) {
 		return Share{}, ErrAlreadyShared
 	}
@@ -162,19 +216,19 @@ func (s *Store) ShareWithGroup(ctx context.Context, ownerID, dashboardID, groupI
 	if err := tx.Commit(); err != nil {
 		return Share{}, err
 	}
-	return Share{ID: id, Level: level, Group: &Group{ID: groupID, Name: name}}, nil
+	return Share{ID: shareID, Level: level, Group: &Group{ID: groupID, Name: name}}, nil
 }
 
-// SetLevel changes the level of a share of one of the owner's dashboards.
-func (s *Store) SetLevel(ctx context.Context, ownerID, dashboardID, shareID, level string) (Share, error) {
-	if err := requireOwner(ctx, s.DB, ownerID, dashboardID); err != nil {
+// SetLevel changes the level of a share of one of the owner's resources.
+func (s *Store) SetLevel(ctx context.Context, kind Kind, ownerID, id, shareID, level string) (Share, error) {
+	if err := RequireOwner(ctx, s.DB, kind, ownerID, id); err != nil {
 		return Share{}, err
 	}
 	if !ValidLevel(level) {
 		return Share{}, ErrInvalidLevel
 	}
 	res, err := s.DB.ExecContext(ctx,
-		`UPDATE shares SET level = ? WHERE id = ? AND dashboard_id = ? AND owner_id = ?`, level, shareID, dashboardID, ownerID)
+		`UPDATE shares SET level = ? WHERE id = ? AND `+kind.Column()+` = ? AND owner_id = ?`, level, shareID, id, ownerID)
 	if err != nil {
 		return Share{}, err
 	}
@@ -183,7 +237,7 @@ func (s *Store) SetLevel(ctx context.Context, ownerID, dashboardID, shareID, lev
 	} else if n == 0 {
 		return Share{}, ErrNotFound
 	}
-	list, err := s.List(ctx, ownerID, dashboardID)
+	list, err := s.List(ctx, kind, ownerID, id)
 	if err != nil {
 		return Share{}, err
 	}
@@ -195,10 +249,10 @@ func (s *Store) SetLevel(ctx context.Context, ownerID, dashboardID, shareID, lev
 	return Share{}, ErrNotFound
 }
 
-// Remove deletes a share of one of the owner's dashboards.
-func (s *Store) Remove(ctx context.Context, ownerID, dashboardID, shareID string) error {
+// Remove deletes a share of one of the owner's resources.
+func (s *Store) Remove(ctx context.Context, kind Kind, ownerID, id, shareID string) error {
 	res, err := s.DB.ExecContext(ctx,
-		`DELETE FROM shares WHERE id = ? AND dashboard_id = ? AND owner_id = ?`, shareID, dashboardID, ownerID)
+		`DELETE FROM shares WHERE id = ? AND `+kind.Column()+` = ? AND owner_id = ?`, shareID, id, ownerID)
 	if err != nil {
 		return err
 	}
@@ -236,6 +290,50 @@ func (s *Store) SharedWithMe(ctx context.Context, userID string) ([]SharedDashbo
 			return nil, err
 		}
 		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// SharedFolders returns the favourite folders shared with the user, directly
+// or through a group, each once with the user's highest level on it, sorted
+// by name, ignoring case, then by owner slug. A folder below another shared
+// folder is only listed when the user's level on it is higher than on the
+// folders above it. It leaves out the user's own folders and those of
+// accounts scheduled for deletion.
+func (s *Store) SharedFolders(ctx context.Context, userID string) ([]SharedFolder, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`WITH RECURSIVE mine (id, edit) AS (
+			SELECT s.favourite_folder_id, MAX(s.level = 'edit') FROM shares s
+			WHERE s.favourite_folder_id IS NOT NULL
+			  AND (s.user_id = ? OR s.group_id IN (SELECT group_id FROM user_group_members WHERE user_id = ?))
+			GROUP BY s.favourite_folder_id
+		 ),
+		 up (start, id) AS (
+			SELECT n.id, n.parent_id FROM favourite_nodes n JOIN mine ON mine.id = n.id WHERE n.parent_id IS NOT NULL
+			UNION ALL
+			SELECT up.start, n.parent_id FROM favourite_nodes n JOIN up ON n.id = up.id WHERE n.parent_id IS NOT NULL
+		 ),
+		 above (id, edit) AS (
+			SELECT up.start, MAX(mine.edit) FROM up JOIN mine ON mine.id = up.id GROUP BY up.start
+		 )
+		 SELECT f.id, f.title, o.slug, COALESCE(o.name, o.slug), CASE WHEN mine.edit = 1 THEN 'edit' ELSE 'read' END
+		 FROM mine
+		 JOIN favourite_nodes f ON f.id = mine.id
+		 JOIN users o ON o.id = f.user_id
+		 LEFT JOIN above ON above.id = mine.id
+		 WHERE f.user_id <> ? AND o.delete_after IS NULL AND (above.id IS NULL OR (mine.edit = 1 AND above.edit = 0))
+		 ORDER BY f.title COLLATE NOCASE, o.slug`, userID, userID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SharedFolder{}
+	for rows.Next() {
+		var f SharedFolder
+		if err := rows.Scan(&f.ID, &f.Name, &f.OwnerSlug, &f.OwnerName, &f.Level); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
 	}
 	return out, rows.Err()
 }

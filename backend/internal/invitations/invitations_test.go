@@ -16,6 +16,7 @@ import (
 	"boardly/internal/groups"
 	"boardly/internal/jobs"
 	"boardly/internal/mail"
+	"boardly/internal/shares"
 )
 
 const stamp = "2026-03-01T12:00:00.000Z"
@@ -90,7 +91,7 @@ func (f *fixture) count(q string, args ...any) int {
 
 func (f *fixture) inviteDash(email string) Invitation {
 	f.t.Helper()
-	inv, err := f.s.InviteToDashboard(ctx, ann, "work", email, "read", "en")
+	inv, err := f.s.Invite(ctx, shares.KindDashboard, ann, "work", email, "read", "en")
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -127,13 +128,13 @@ func wantErr(t *testing.T, got, want error) {
 
 func TestCreateErrors(t *testing.T) {
 	f := setup(t)
-	_, err := f.s.InviteToDashboard(ctx, bob, "work", "x@example.org", "read", "en")
+	_, err := f.s.Invite(ctx, shares.KindDashboard, bob, "work", "x@example.org", "read", "en")
 	wantErr(t, err, ErrNotFound)
-	_, err = f.s.InviteToDashboard(ctx, ann, "work", "not an address", "read", "en")
+	_, err = f.s.Invite(ctx, shares.KindDashboard, ann, "work", "not an address", "read", "en")
 	wantErr(t, err, ErrInvalidEmail)
-	_, err = f.s.InviteToDashboard(ctx, ann, "work", "x@example.org", "admin", "en")
+	_, err = f.s.Invite(ctx, shares.KindDashboard, ann, "work", "x@example.org", "admin", "en")
 	wantErr(t, err, ErrInvalidLevel)
-	_, err = f.s.InviteToDashboard(ctx, ann, "work", " ANN@example.org ", "read", "en")
+	_, err = f.s.Invite(ctx, shares.KindDashboard, ann, "work", " ANN@example.org ", "read", "en")
 	wantErr(t, err, ErrCannotSelf)
 	_, err = f.s.InviteToGroup(ctx, bob, "family", "x@example.org", "", "en")
 	wantErr(t, err, groups.ErrNotFound)
@@ -155,7 +156,7 @@ func TestCreateAndAlreadyInvited(t *testing.T) {
 	if want := f.now.Add(TTL).UTC().Format("2006-01-02T15:04:05.000Z"); inv.ExpiresAt != want {
 		t.Errorf("expires %s, want %s", inv.ExpiresAt, want)
 	}
-	_, err := f.s.InviteToDashboard(ctx, ann, "work", "bob@example.org", "read", "en")
+	_, err := f.s.Invite(ctx, shares.KindDashboard, ann, "work", "bob@example.org", "read", "en")
 	wantErr(t, err, ErrAlreadyInvited)
 
 	g, err := f.s.InviteToGroup(ctx, ann, "family", "bob@example.org", "", "en")
@@ -270,7 +271,7 @@ func TestOneNoticePerDay(t *testing.T) {
 	}
 
 	// Revoking doesn't reset the limit.
-	if err := f.s.RevokeDashboard(ctx, "ann", "work", first.ID); err != nil {
+	if err := f.s.Revoke(ctx, shares.KindDashboard, "ann", "work", first.ID); err != nil {
 		t.Fatal(err)
 	}
 	f.deliver(f.inviteDash("new@example.org").ID)
@@ -318,7 +319,7 @@ func TestFailedNoticeIsNotCounted(t *testing.T) {
 func TestDeliverSkipsRevoked(t *testing.T) {
 	f := setup(t)
 	inv := f.inviteDash("bob@example.org")
-	if err := f.s.RevokeDashboard(ctx, "ann", "work", inv.ID); err != nil {
+	if err := f.s.Revoke(ctx, shares.KindDashboard, "ann", "work", inv.ID); err != nil {
 		t.Fatal(err)
 	}
 	f.deliver(inv.ID)
@@ -503,7 +504,7 @@ func TestListOpen(t *testing.T) {
 func TestInviterNameFallsBackToSlug(t *testing.T) {
 	f := setup(t)
 	f.exec(`INSERT INTO dashboards (id, user_id, slug, title, created_at, updated_at) VALUES ('bobs', 'bob', 'b', 'Bobs', ?, ?)`, stamp, stamp)
-	inv, err := f.s.InviteToDashboard(ctx, bob, "bobs", "eve@example.org", "read", "en")
+	inv, err := f.s.Invite(ctx, shares.KindDashboard, bob, "bobs", "eve@example.org", "read", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,12 +517,12 @@ func TestInviterNameFallsBackToSlug(t *testing.T) {
 func TestRevoke(t *testing.T) {
 	f := setup(t)
 	inv := f.inviteDash("bob@example.org")
-	wantErr(t, f.s.RevokeDashboard(ctx, "bob", "work", inv.ID), ErrNotFound)
-	wantErr(t, f.s.RevokeDashboard(ctx, "ann", "work", "nope"), ErrNotFound)
-	if err := f.s.RevokeDashboard(ctx, "ann", "work", inv.ID); err != nil {
+	wantErr(t, f.s.Revoke(ctx, shares.KindDashboard, "bob", "work", inv.ID), ErrNotFound)
+	wantErr(t, f.s.Revoke(ctx, shares.KindDashboard, "ann", "work", "nope"), ErrNotFound)
+	if err := f.s.Revoke(ctx, shares.KindDashboard, "ann", "work", inv.ID); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := f.s.ListForDashboard(ctx, "work"); len(list) != 0 {
+	if list, _ := f.s.ListFor(ctx, shares.KindDashboard, "work"); len(list) != 0 {
 		t.Errorf("list %+v", list)
 	}
 
@@ -540,7 +541,7 @@ func TestListForHidesExpired(t *testing.T) {
 	f := setup(t)
 	f.inviteDash("bob@example.org")
 	f.now = f.now.Add(TTL + time.Minute)
-	if list, err := f.s.ListForDashboard(ctx, "work"); err != nil || len(list) != 0 {
+	if list, err := f.s.ListFor(ctx, shares.KindDashboard, "work"); err != nil || len(list) != 0 {
 		t.Fatalf("list %+v %v", list, err)
 	}
 }
@@ -632,7 +633,7 @@ func TestFailedInvitationMailIsRetried(t *testing.T) {
 func TestInviteWhileScheduledForDeletion(t *testing.T) {
 	f := setup(t)
 	f.exec(`UPDATE users SET delete_after = ? WHERE id = 'ann'`, stamp)
-	_, err := f.s.InviteToDashboard(ctx, ann, "work", "bob@example.org", "read", "en")
+	_, err := f.s.Invite(ctx, shares.KindDashboard, ann, "work", "bob@example.org", "read", "en")
 	wantErr(t, err, ErrDeletionScheduled)
 	if n := f.count(`SELECT COUNT(*) FROM invitations`); n != 0 {
 		t.Errorf("invitations = %d", n)
@@ -659,7 +660,7 @@ func TestDeliverDropsInvitationOfOwnerScheduledForDeletion(t *testing.T) {
 func TestAcceptRaisesButNeverLowersTheLevel(t *testing.T) {
 	f := setup(t)
 	f.exec(`INSERT INTO shares (id, owner_id, dashboard_id, user_id, level, created_at) VALUES ('s', 'ann', 'work', 'bob', 'read', ?)`, stamp)
-	inv, err := f.s.InviteToDashboard(ctx, ann, "work", "bob@example.org", "edit", "en")
+	inv, err := f.s.Invite(ctx, shares.KindDashboard, ann, "work", "bob@example.org", "edit", "en")
 	if err != nil || inv.Level != "edit" {
 		t.Fatalf("invite to edit: %+v %v", inv, err)
 	}

@@ -1,6 +1,7 @@
 package dashboards
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -64,6 +65,9 @@ type Widget struct {
 	OwnerID string `json:"-"`
 	// addedVersion is the layout version that added the widget.
 	addedVersion int
+	// storedConfig is the stored config of the saver's own widget in a save,
+	// nil for a new widget.
+	storedConfig json.RawMessage
 	// keepConfig marks someone else's widget in a save, whose stored config
 	// is kept as it is.
 	keepConfig bool
@@ -136,13 +140,21 @@ type Kind struct {
 	// VisitorConfig, if set, returns what anyone but the owner gets of the
 	// stored config.
 	VisitorConfig func(config json.RawMessage) (json.RawMessage, error)
+	// Check, if set, validates a normalized config of userID's widget that is
+	// new (stored is nil) or that userID changed: what they may refer to can
+	// change after a save, and a widget saved earlier mustn't block a save.
+	// It returns an error wrapping ErrInvalidLayout for a config it doesn't
+	// accept.
+	Check func(ctx context.Context, userID string, config, stored json.RawMessage) error
 }
 
 // Viewer is who a content widget is resolved for: OwnerID is the widget's
 // owner, whose data it shows, and IsOwner whether the viewer is that owner.
+// ViewerID is the viewer, "" when signed out.
 type Viewer struct {
-	OwnerID string
-	IsOwner bool
+	OwnerID  string
+	IsOwner  bool
+	ViewerID string
 }
 
 // Height is a section's height in rows; 0 means "auto". In JSON it is the
@@ -214,7 +226,7 @@ func (s *Store) SaveLayout(ctx context.Context, userID, dashboardID string, vers
 	if err != nil {
 		return Layout{}, err
 	}
-	if err := s.normalizeLayout(ctx, userID, sections); err != nil {
+	if err := s.normalizeLayout(ctx, userID, sections, true); err != nil {
 		return Layout{}, err
 	}
 
@@ -254,9 +266,10 @@ func (s *Store) SaveLayout(ctx context.Context, userID, dashboardID string, vers
 }
 
 // normalizeLayout checks the limits and the kinds, trims section titles
-// (empty becomes nil), drops data and lets each kind normalize its config.
-// Only sections count as nesting levels.
-func (s *Store) normalizeLayout(ctx context.Context, userID string, sections []Widget) error {
+// (empty becomes nil), drops data and lets each kind normalize its config,
+// and with check also check what new and changed configs refer to. Only
+// sections count as nesting levels.
+func (s *Store) normalizeLayout(ctx context.Context, userID string, sections []Widget, check bool) error {
 	count := 0
 	var walk func(list []Widget, level int) error
 	walk = func(list []Widget, level int) error {
@@ -278,7 +291,7 @@ func (s *Store) normalizeLayout(ctx context.Context, userID string, sections []W
 				continue
 			}
 			if w.Kind != KindSection {
-				if err := s.normalizeContent(ctx, userID, w, level); err != nil {
+				if err := s.normalizeContent(ctx, userID, w, level, check); err != nil {
 					return err
 				}
 				continue
@@ -313,7 +326,7 @@ func (s *Store) normalizeLayout(ctx context.Context, userID string, sections []W
 }
 
 // normalizeContent checks a content widget at level (1 is the top level).
-func (s *Store) normalizeContent(ctx context.Context, userID string, w *Widget, level int) error {
+func (s *Store) normalizeContent(ctx context.Context, userID string, w *Widget, level int, check bool) error {
 	kind, ok := s.Kinds[w.Kind]
 	if !ok {
 		return fmt.Errorf("%w: unknown widget kind %q", ErrInvalidLayout, w.Kind)
@@ -331,6 +344,11 @@ func (s *Store) normalizeContent(ctx context.Context, userID string, w *Widget, 
 	normalized, err := kind.Normalize(ctx, userID, config)
 	if err != nil {
 		return err
+	}
+	if check && kind.Check != nil && !bytes.Equal(normalized, w.storedConfig) {
+		if err := kind.Check(ctx, userID, normalized, w.storedConfig); err != nil {
+			return err
+		}
 	}
 	w.Config, w.Height = normalized, 0
 	return nil
@@ -395,7 +413,7 @@ func (s *Store) resolveWidgets(ctx context.Context, r *resolver, list []Widget) 
 		}
 		w.State = StateOK
 		if kind.Resolve != nil {
-			data, show, err := kind.Resolve(ctx, Viewer{OwnerID: w.OwnerID, IsOwner: w.Mine}, w.Config)
+			data, show, err := kind.Resolve(ctx, Viewer{OwnerID: w.OwnerID, IsOwner: w.Mine, ViewerID: r.viewerID}, w.Config)
 			if err != nil {
 				return nil, fmt.Errorf("resolving widget %s: %w", w.ID, err)
 			}

@@ -1,14 +1,12 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { textInput } from "#/components/dialogStyles";
 import { dashboardViewQueryKey } from "#/features/dashboards/api";
 import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
-import { favouritesQueryOptions } from "#/features/favourites/api";
 import { FavouriteDetailsDialog } from "#/features/favourites/FavouriteDetails";
 import { FavouritePicker } from "#/features/favourites/FavouritePicker";
-import { findNode } from "#/features/favourites/tree";
 import type {
 	WidgetKind,
 	WidgetSettingsProps,
@@ -16,6 +14,7 @@ import type {
 } from "../registry";
 import { type WidgetSize, widgetSizes } from "../sizes";
 import { maxWidgetTitle, WidgetSettingsForm } from "../WidgetSettingsForm";
+import { useWidgetFolder } from "../widgetFolder";
 import { RecentFavouritesView } from "./RecentFavouritesView";
 import {
 	maxRecentDays,
@@ -45,28 +44,26 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const config = widget.config as RecentFavouritesConfig;
 	const isOwner = useOwnsWidget(widget);
 	const [detailsId, setDetailsId] = useState<string | null>(null);
-	const favourites = useQuery({
-		...favouritesQueryOptions,
-		enabled: editing || isOwner,
-	});
+	const src = useWidgetFolder(config.folderId, editing || isOwner);
 	let data = widget.data as RecentData | undefined;
 	if (editing) {
-		if (!favourites.data) return null;
-		const folder = findNode(favourites.data, config.folderId);
-		data =
-			folder?.kind === "folder"
-				? {
-						links: recentLinks(
-							folder.children ?? [],
-							config.limit,
-							config.days,
-							new Date(),
-						),
-					}
-				: { missing: true };
+		if (!src.loaded) return null;
+		data = src.folder
+			? {
+					links: recentLinks(
+						src.folder.children ?? [],
+						config.limit,
+						config.days,
+						new Date(),
+					),
+					shared: src.shared,
+				}
+			: { missing: true };
 	}
 	if (!data) return null;
-	const canShowDetails = isOwner && !editing && !!favourites.data;
+	// Links of a folder shared with the owner have no details.
+	const shared = "missing" in data || !!data.shared || src.shared;
+	const canShowDetails = isOwner && !editing && !!src.own && !shared;
 	return (
 		<>
 			<RecentFavouritesView
@@ -96,8 +93,8 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 function Settings(props: WidgetSettingsProps) {
 	const { t } = useTranslation();
 	const config = props.widget.config as RecentFavouritesConfig;
-	const favourites = useQuery(favouritesQueryOptions);
 	const [folderId, setFolderId] = useState(config.folderId);
+	const src = useWidgetFolder(folderId);
 	const [title, setTitle] = useState(config.title ?? "");
 	const [limit, setLimit] = useState(String(config.limit));
 	const [days, setDays] = useState(
@@ -105,11 +102,8 @@ function Settings(props: WidgetSettingsProps) {
 	);
 	const [size, setSize] = useState(config.size);
 	const [showIfPublic, setShowIfPublic] = useState(config.showIfPublic);
-	// A deleted folder is no choice; another one has to be picked.
-	const chosen =
-		favourites.data && findNode(favourites.data, folderId)?.kind === "folder"
-			? folderId
-			: "";
+	// A deleted or no longer shared folder is no choice; another one has to be picked.
+	const chosen = src.folder ? folderId : "";
 	const limitValue = parseCount(limit, maxRecentLimit);
 	const daysValue = days.trim() === "" ? null : parseCount(days, maxRecentDays);
 	const daysValid = days.trim() === "" || daysValue !== null;
@@ -164,9 +158,10 @@ function Settings(props: WidgetSettingsProps) {
 					mode="folder"
 					value={chosen}
 					onChange={setFolderId}
+					withShared
 				/>
 				<p className="mt-1 text-sm text-muted">
-					{config.folderId !== "" && favourites.data && chosen === ""
+					{config.folderId !== "" && src.loaded && chosen === ""
 						? t("dashboards.widgets.recentFavourites.missing")
 						: t("dashboards.widgets.recentFavourites.folderHint")}
 				</p>
@@ -253,6 +248,11 @@ function Settings(props: WidgetSettingsProps) {
 					<p id="recent-public-hint" className="text-sm text-muted">
 						{t("dashboards.widgets.recentFavourites.publicHint")}
 					</p>
+					{src.shared && (
+						<p className="mt-1 text-sm text-muted">
+							{t("dashboards.widgets.sharedFolderHint")}
+						</p>
+					)}
 				</div>
 			</div>
 		</WidgetSettingsForm>

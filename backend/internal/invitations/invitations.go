@@ -1,4 +1,5 @@
-// Package invitations invites email addresses to dashboards and groups. The
+// Package invitations invites email addresses to dashboards, favourite
+// folders and groups. The
 // inviter gets the same result for every address: the request never reads the
 // users table, and a background job decides what to send.
 package invitations
@@ -45,20 +46,21 @@ var mailRetryDelays = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Mi
 // Types of an invitation.
 const (
 	TypeDashboard = "dashboard"
+	TypeFolder    = "folder"
 	TypeGroup     = "group"
 )
 
 // Errors returned by the store.
 var (
-	// ErrNotFound means the dashboard isn't the user's, or the group doesn't
-	// exist for them, or the invitation to revoke doesn't exist.
+	// ErrNotFound means the dashboard or folder isn't the user's, or the group
+	// doesn't exist for them, or the invitation to revoke doesn't exist.
 	ErrNotFound       = errors.New("not found")
 	ErrInvalidEmail   = errors.New("invalid email")
 	ErrInvalidLevel   = errors.New("invalid share level")
 	ErrAlreadyInvited = errors.New("already invited")
 	ErrCannotSelf     = errors.New("cannot invite own address")
-	// ErrDeletionScheduled means the dashboard's owner is scheduled for
-	// deletion, so nobody else could see it.
+	// ErrDeletionScheduled means the owner of the dashboard or folder is
+	// scheduled for deletion, so nobody else could see it.
 	ErrDeletionScheduled = errors.New("deletion scheduled")
 	// ErrInvitationNotFound means the token or ID is unknown, expired or used.
 	ErrInvitationNotFound = errors.New("invitation not found")
@@ -86,7 +88,7 @@ type Invitation struct {
 // Preview says who invited someone to what.
 type Preview struct {
 	Type string `json:"type"`
-	// Title is the dashboard's title or the group's name.
+	// Title is the dashboard's title, the folder's name or the group's name.
 	Title string `json:"title"`
 	// InviterName is the inviter's name, or their slug when they have none.
 	InviterName string `json:"inviterName"`
@@ -107,6 +109,7 @@ type Accepted struct {
 	OwnerSlug string `json:"ownerSlug,omitempty"`
 	Slug      string `json:"slug,omitempty"`
 	GroupID   string `json:"groupId,omitempty"`
+	FolderID  string `json:"folderId,omitempty"`
 }
 
 // Store creates, delivers and accepts invitations.
@@ -126,24 +129,24 @@ type Store struct {
 
 var locales = map[string]bool{"en": true, "de": true}
 
-// InviteToDashboard invites an address to one of the inviter's dashboards.
-// While the inviter's account is scheduled for deletion it returns
-// ErrDeletionScheduled.
-func (s *Store) InviteToDashboard(ctx context.Context, inviter Actor, dashboardID, rawEmail, level, locale string) (Invitation, error) {
+// Invite invites an address to one of the inviter's dashboards or folders.
+// A folder has to be one of the inviter's folders other than the root, which
+// returns shares.ErrRoot. While the inviter's account is scheduled for
+// deletion it returns ErrDeletionScheduled.
+func (s *Store) Invite(ctx context.Context, kind shares.Kind, inviter Actor, id, rawEmail, level, locale string) (Invitation, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Invitation{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var deleting bool
-	err = tx.QueryRowContext(ctx,
-		`SELECT o.delete_after IS NOT NULL FROM dashboards d JOIN users o ON o.id = d.user_id WHERE d.id = ? AND d.user_id = ?`,
-		dashboardID, inviter.ID).Scan(&deleting)
-	if errors.Is(err, sql.ErrNoRows) {
+	if err := shares.RequireOwner(ctx, tx, kind, inviter.ID, id); errors.Is(err, shares.ErrNotFound) {
 		return Invitation{}, ErrNotFound
+	} else if err != nil {
+		return Invitation{}, err
 	}
-	if err != nil {
+	var deleting bool
+	if err := tx.QueryRowContext(ctx, `SELECT delete_after IS NOT NULL FROM users WHERE id = ?`, inviter.ID).Scan(&deleting); err != nil {
 		return Invitation{}, err
 	}
 	if deleting {
@@ -152,7 +155,7 @@ func (s *Store) InviteToDashboard(ctx context.Context, inviter Actor, dashboardI
 	if !shares.ValidLevel(level) {
 		return Invitation{}, ErrInvalidLevel
 	}
-	return s.create(ctx, tx, inviter, "dashboard_id", dashboardID, rawEmail, level, "", locale)
+	return s.create(ctx, tx, inviter, kind.Column(), id, rawEmail, level, "", locale)
 }
 
 // InviteToGroup invites an address to a group. Group admins only; errors for
@@ -178,7 +181,7 @@ func (s *Store) InviteToGroup(ctx context.Context, inviter Actor, groupID, rawEm
 
 // create stores the invitation and queues its mail, and commits tx. It does
 // the same for every address and never reads the users table. column is one of
-// the two constant column names of the callers.
+// the constant column names of the callers.
 func (s *Store) create(ctx context.Context, tx *sql.Tx, inviter Actor, column, targetID, rawEmail, level, role, locale string) (Invitation, error) {
 	email, err := auth.NormalizeEmail(rawEmail)
 	if err != nil {
@@ -222,12 +225,16 @@ func (s *Store) create(ctx context.Context, tx *sql.Tx, inviter Actor, column, t
 	return inv, nil
 }
 
-// RevokeDashboard deletes an open invitation to one of the owner's dashboards.
-func (s *Store) RevokeDashboard(ctx context.Context, ownerID, dashboardID, invitationID string) error {
+// Revoke deletes an open invitation to one of the owner's dashboards or
+// folders.
+func (s *Store) Revoke(ctx context.Context, kind shares.Kind, ownerID, id, invitationID string) error {
+	if err := shares.RequireOwner(ctx, s.DB, kind, ownerID, id); errors.Is(err, shares.ErrNotFound) || errors.Is(err, shares.ErrRoot) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
 	res, err := s.DB.ExecContext(ctx,
-		`DELETE FROM invitations WHERE id = ? AND dashboard_id = ?
-		   AND EXISTS (SELECT 1 FROM dashboards WHERE id = ? AND user_id = ?)`,
-		invitationID, dashboardID, dashboardID, ownerID)
+		`DELETE FROM invitations WHERE id = ? AND `+kind.Column()+` = ?`, invitationID, id)
 	if err != nil {
 		return err
 	}
@@ -255,10 +262,10 @@ func oneRow(res sql.Result) error {
 	return nil
 }
 
-// ListForDashboard returns the open invitations to a dashboard. The caller has
-// checked that the user owns it.
-func (s *Store) ListForDashboard(ctx context.Context, dashboardID string) ([]Invitation, error) {
-	return s.listFor(ctx, "dashboard_id", dashboardID)
+// ListFor returns the open invitations to a dashboard or folder. The caller
+// has checked that the user owns it.
+func (s *Store) ListFor(ctx context.Context, kind shares.Kind, id string) ([]Invitation, error) {
+	return s.listFor(ctx, kind.Column(), id)
 }
 
 // ListForGroup returns the open invitations to a group. The caller has checked
@@ -289,26 +296,30 @@ func (s *Store) listFor(ctx context.Context, column, id string) ([]Invitation, e
 // details is an open invitation with everything shown or needed about it.
 type details struct {
 	id, email, locale, expiresAt string
-	dashboardID, groupID         sql.NullString
+	dashboardID, folderID        sql.NullString
+	groupID                      sql.NullString
 	ownerID, ownerSlug, slug     sql.NullString
 	preview                      Preview
 }
 
-// openQuery selects open invitations, leaving out dashboards whose owner's
-// account is scheduled for deletion. Its first argument is the current time.
-const openQuery = `SELECT i.id, i.email, i.locale, i.expires_at, i.dashboard_id, i.group_id, d.user_id, o.slug, d.slug,
-	  COALESCE(d.title, g.name), COALESCE(inviter.name, inviter.slug), COALESCE(i.level, ''), COALESCE(i.role, '')
+// openQuery selects open invitations, leaving out dashboards and folders
+// whose owner's account is scheduled for deletion. Its first argument is the
+// current time.
+const openQuery = `SELECT i.id, i.email, i.locale, i.expires_at, i.dashboard_id, i.favourite_folder_id, i.group_id,
+	  o.id, o.slug, d.slug,
+	  COALESCE(d.title, f.title, g.name), COALESCE(inviter.name, inviter.slug), COALESCE(i.level, ''), COALESCE(i.role, '')
 	FROM invitations i
 	JOIN users inviter ON inviter.id = i.inviter_id
 	LEFT JOIN dashboards d ON d.id = i.dashboard_id
-	LEFT JOIN users o ON o.id = d.user_id
+	LEFT JOIN favourite_nodes f ON f.id = i.favourite_folder_id
+	LEFT JOIN users o ON o.id = COALESCE(d.user_id, f.user_id)
 	LEFT JOIN user_groups g ON g.id = i.group_id
-	WHERE i.expires_at > ? AND (i.dashboard_id IS NULL OR o.delete_after IS NULL)
-	  AND (i.dashboard_id IS NOT NULL OR i.group_id IS NOT NULL) `
+	WHERE i.expires_at > ? AND (o.id IS NULL OR o.delete_after IS NULL)
+	  AND (i.dashboard_id IS NOT NULL OR i.favourite_folder_id IS NOT NULL OR i.group_id IS NOT NULL) `
 
 func scanDetails(row interface{ Scan(...any) error }) (details, error) {
 	var d details
-	err := row.Scan(&d.id, &d.email, &d.locale, &d.expiresAt, &d.dashboardID, &d.groupID, &d.ownerID, &d.ownerSlug, &d.slug,
+	err := row.Scan(&d.id, &d.email, &d.locale, &d.expiresAt, &d.dashboardID, &d.folderID, &d.groupID, &d.ownerID, &d.ownerSlug, &d.slug,
 		&d.preview.Title, &d.preview.InviterName, &d.preview.Level, &d.preview.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return details{}, ErrInvitationNotFound
@@ -316,9 +327,13 @@ func scanDetails(row interface{ Scan(...any) error }) (details, error) {
 	if err != nil {
 		return details{}, err
 	}
-	d.preview.Type = TypeGroup
-	if d.dashboardID.Valid {
+	switch {
+	case d.dashboardID.Valid:
 		d.preview.Type = TypeDashboard
+	case d.folderID.Valid:
+		d.preview.Type = TypeFolder
+	default:
+		d.preview.Type = TypeGroup
 	}
 	return d, nil
 }
@@ -403,22 +418,27 @@ func (s *Store) Accept(ctx context.Context, account Actor, token, invitationID s
 	}
 
 	var result Accepted
-	if d.preview.Type == TypeDashboard {
+	if d.preview.Type == TypeDashboard || d.preview.Type == TypeFolder {
+		kind, id := shares.KindDashboard, d.dashboardID.String
+		result = Accepted{Type: TypeDashboard, OwnerSlug: d.ownerSlug.String, Slug: d.slug.String}
+		if d.preview.Type == TypeFolder {
+			kind, id = shares.KindFolder, d.folderID.String
+			result = Accepted{Type: TypeFolder, FolderID: id}
+		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO shares (id, owner_id, dashboard_id, user_id, level, created_at)
+			`INSERT INTO shares (id, owner_id, `+kind.Column()+`, user_id, level, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-			uuid.NewString(), d.ownerID.String, d.dashboardID.String, account.ID, d.preview.Level, db.FormatTime(now)); err != nil {
+			uuid.NewString(), d.ownerID.String, id, account.ID, d.preview.Level, db.FormatTime(now)); err != nil {
 			return Accepted{}, err
 		}
 		// An invitation to edit raises an existing share; nothing lowers one.
 		if d.preview.Level == shares.LevelEdit {
 			if _, err := tx.ExecContext(ctx,
-				`UPDATE shares SET level = 'edit' WHERE dashboard_id = ? AND user_id = ?`,
-				d.dashboardID.String, account.ID); err != nil {
+				`UPDATE shares SET level = 'edit' WHERE `+kind.Column()+` = ? AND user_id = ?`,
+				id, account.ID); err != nil {
 				return Accepted{}, err
 			}
 		}
-		result = Accepted{Type: TypeDashboard, OwnerSlug: d.ownerSlug.String, Slug: d.slug.String}
 	} else {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO user_group_members (group_id, user_id, role, joined_at)
@@ -452,7 +472,8 @@ func (s *Store) RunMailJob(ctx context.Context, job jobs.Job) error {
 // account, otherwise a notice, at most one per address per NoticeInterval. An
 // invitation that is gone by now sends nothing. One to a dashboard whose
 // owner was scheduled for deletion since it was created is deleted, so it
-// can't reappear unmailed when the deletion is cancelled. The token is only
+// can't reappear unmailed when the deletion is cancelled; so is one to a
+// folder. The token is only
 // created here, so it is never in the job's payload, and a job that runs
 // again creates a new one.
 func (s *Store) Deliver(ctx context.Context, invitationID string) error {
@@ -460,8 +481,10 @@ func (s *Store) Deliver(ctx context.Context, invitationID string) error {
 	d, err := scanDetails(s.DB.QueryRowContext(ctx, openQuery+`AND i.id = ?`, db.FormatTime(now), invitationID))
 	if errors.Is(err, ErrInvitationNotFound) {
 		_, err := s.DB.ExecContext(ctx,
-			`DELETE FROM invitations WHERE id = ? AND dashboard_id IN (
-			   SELECT d.id FROM dashboards d JOIN users o ON o.id = d.user_id WHERE o.delete_after IS NOT NULL)`,
+			`DELETE FROM invitations WHERE id = ? AND (dashboard_id IN (
+			   SELECT d.id FROM dashboards d JOIN users o ON o.id = d.user_id WHERE o.delete_after IS NOT NULL)
+			 OR favourite_folder_id IN (
+			   SELECT f.id FROM favourite_nodes f JOIN users o ON o.id = f.user_id WHERE o.delete_after IS NOT NULL))`,
 			invitationID)
 		return err
 	}
@@ -505,7 +528,7 @@ func (s *Store) mailInvitation(ctx context.Context, d details, token string) err
 	link.RawQuery = url.Values{"token": {token}}.Encode()
 	m, err := mail.RenderInvitation(d.locale, d.email, mail.InvitationData{
 		AppName: s.AppTitle, InviterName: d.preview.InviterName, Title: d.preview.Title,
-		IsGroup: d.preview.Type == TypeGroup, CanEdit: d.preview.Level == shares.LevelEdit, Link: link.String(), ValidDays: ValidDays,
+		IsGroup: d.preview.Type == TypeGroup, IsFolder: d.preview.Type == TypeFolder, CanEdit: d.preview.Level == shares.LevelEdit, Link: link.String(), ValidDays: ValidDays,
 	})
 	if err != nil {
 		return err

@@ -184,6 +184,13 @@ function NodeForm({
 					{t("favourites.dialog.inFolder", { name: target.parentLabel })}
 				</Dialog.Description>
 			)}
+			{editing?.createdBy && (
+				<Dialog.Description className="mt-1 text-sm text-muted">
+					{t("favourites.addedBy", {
+						name: editing.createdBy.name ?? editing.createdBy.slug,
+					})}
+				</Dialog.Description>
+			)}
 			<form className="mt-5 space-y-4" onSubmit={onSubmit} noValidate>
 				{kind === "folder" ? (
 					<div>

@@ -889,3 +889,17 @@ func TestImportWidgetFollowsItsFeed(t *testing.T) {
 		t.Fatalf("config = %s, want %s", config, bobSubID)
 	}
 }
+
+// TestImportedNodesAreCreatedByTheImporter: imported favourites show no
+// "Added by" (openspec change add-folder-sharing).
+func TestImportedNodesAreCreatedByTheImporter(t *testing.T) {
+	f := newFixture(t)
+	f.seed()
+	f.importInto(f.bob, f.exportOf(f.ann, false), Options{Parts: Parts{Favourites: true}, FolderID: f.root(f.bob)})
+	if n := f.count(`SELECT COUNT(*) FROM favourite_nodes WHERE user_id = ?`, f.bob); n < 2 {
+		t.Fatalf("Bob has %d nodes after the import", n)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM favourite_nodes WHERE user_id = ? AND created_by IS NOT ?`, f.bob, f.bob); n != 0 {
+		t.Errorf("%d imported nodes weren't created by the importer", n)
+	}
+}

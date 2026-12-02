@@ -429,6 +429,18 @@
 		"emptyText": "Add a folder to group your links, or add your first link right away.",
 		"expandAll": "Expand all",
 		"collapseAll": "Collapse all",
+		"addedBy": "Added by {{name}}",
+		"sharedMarker": "Shared",
+		"shared": {
+			"by": "Shared by {{name}}",
+			"dropAtEnd": "Drop here to move directly into this folder",
+			"emptyTitle": "This folder is empty",
+			"emptyTextEdit": "Add a link or a folder to it.",
+			"emptyTextRead": "Links added to it appear here.",
+			"unavailableTitle": "This folder isn't available",
+			"unavailableText": "It is no longer shared with you, or it was deleted.",
+			"backToShared": "Go to Shared with me"
+		},
 		"search": {
 			"label": "Search favourites",
 			"placeholder": "Search by title, URL or tag (press /)"
@@ -578,7 +590,9 @@
 			"loading": "Loading favourites…",
 			"noMatches": "Nothing matches your search.",
 			"noLinks": "There are no links in your favourites yet.",
-			"selected": "Selected: {{path}}"
+			"selected": "Selected: {{path}}",
+			"sharedBy": "Shared by {{name}}",
+			"sharedPath": "{{name}} (shared by {{owner}})"
 		},
 		"details": {
 			"button": "Details for {{title}}",
@@ -771,6 +785,8 @@
 		},
 		"widgets": {
 			"sizeLabel": "Size",
+			"sharedFolderHint": "This folder is shared with you. Other viewers only see the widget if the folder is shared with them too.",
+			"folderUnavailable": "This folder is no longer available to you.",
 			"size": {
 				"S": "Small",
 				"M": "Medium",
@@ -1540,19 +1556,23 @@
 			"groupHint": "Group admins decide who is in a group. Anyone they add gets access.",
 			"accessList": "People and groups with access",
 			"levelLabel": "Access",
-			"levelHint": "For the next invitation or group. People who can edit add their own widgets and rearrange the layout."
+			"levelHint": "For the next invitation or group. People who can edit add their own widgets and rearrange the layout.",
+			"folderHint": "Everything in this folder is shared, also what is added later. Only you can rename, move or delete the folder itself.",
+			"folderLevelHint": "For the next invitation or group. People who can edit add, change, move and delete links and folders inside it."
 		},
 		"page": {
 			"title": "Shared with me",
 			"invitations": "Invitations",
 			"emptyTitle": "Nothing shared with you yet",
-			"emptyText": "Dashboards that others share with you, and your invitations, appear here."
+			"emptyText": "Dashboards and favourite folders that others share with you, and your invitations, appear here.",
+			"dashboards": "Dashboards",
+			"folders": "Favourite folders"
 		},
 		"errors": {
 			"invalid_email": "This email address isn't valid.",
 			"already_invited": "This address is already invited.",
 			"cannot_invite_self": "You can't invite your own address.",
-			"deletion_scheduled": "Your account is scheduled for deletion, so you can't invite anyone to your dashboards.",
+			"deletion_scheduled": "Your account is scheduled for deletion, so you can't invite anyone.",
 			"rate_limited": "You sent too many invitations. Try again later.",
 			"already_shared": "It is already shared with this group.",
 			"group_not_found": "This group no longer exists."
@@ -1569,7 +1589,9 @@
 		"text": {
 			"dashboard": "{{name}} invited you to view the dashboard \"{{title}}\".",
 			"group": "{{name}} invited you to join the group \"{{title}}\".",
-			"dashboardEdit": "{{name}} invited you to edit the dashboard \"{{title}}\"."
+			"dashboardEdit": "{{name}} invited you to edit the dashboard \"{{title}}\".",
+			"folder": "{{name}} invited you to view the favourite folder \"{{title}}\".",
+			"folderEdit": "{{name}} invited you to edit the favourite folder \"{{title}}\"."
 		}
 	},
 	"groups": {

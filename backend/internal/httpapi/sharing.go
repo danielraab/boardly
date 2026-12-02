@@ -39,9 +39,13 @@ func sharesError(err error) error {
 		return NewError(http.StatusNotFound, "group_not_found", "Group not found")
 	case errors.Is(err, shares.ErrAlreadyShared):
 		return NewError(http.StatusConflict, "already_shared", "Already shared with this group")
+	case errors.Is(err, shares.ErrRoot):
+		return errCannotShareRoot
 	}
 	return err
 }
+
+var errCannotShareRoot = NewError(http.StatusBadRequest, "cannot_share_root", "The root folder can't be shared")
 
 var errInvalidShareLevel = NewError(http.StatusBadRequest, "invalid_share_level", "The level must be read or edit")
 
@@ -63,6 +67,8 @@ func invitationsError(err error) error {
 		return NewError(http.StatusNotFound, "invitation_not_found", "This invitation is no longer valid")
 	case errors.Is(err, invitations.ErrWrongAccount):
 		return NewError(http.StatusForbidden, "invitation_wrong_account", "This invitation was sent to another address")
+	case errors.Is(err, shares.ErrRoot):
+		return errCannotShareRoot
 	}
 	return groupsError(err)
 }
@@ -167,25 +173,28 @@ func (a *api) removeGroupMember(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// knownShareType answers 404 for resource types that can't be shared yet.
-func knownShareType(r *http.Request) error {
-	if r.PathValue("type") != "dashboard" {
-		return NewError(http.StatusNotFound, "not_found", "Not found")
+// shareKind returns the kind of resource in the path, answering 404 for types
+// that can't be shared.
+func shareKind(r *http.Request) (shares.Kind, error) {
+	kind, ok := shares.ParseKind(r.PathValue("type"))
+	if !ok {
+		return "", NewError(http.StatusNotFound, "not_found", "Not found")
 	}
-	return nil
+	return kind, nil
 }
 
 func (a *api) listShares(w http.ResponseWriter, r *http.Request) error {
-	if err := knownShareType(r); err != nil {
+	kind, err := shareKind(r)
+	if err != nil {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
 	id := r.PathValue("id")
-	list, err := a.shares.List(r.Context(), user.ID, id)
+	list, err := a.shares.List(r.Context(), kind, user.ID, id)
 	if err != nil {
 		return sharesError(err)
 	}
-	open, err := a.invitations.ListForDashboard(r.Context(), id)
+	open, err := a.invitations.ListFor(r.Context(), kind, id)
 	if err != nil {
 		return err
 	}
@@ -194,7 +203,8 @@ func (a *api) listShares(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *api) createShare(w http.ResponseWriter, r *http.Request) error {
-	if err := knownShareType(r); err != nil {
+	kind, err := shareKind(r)
+	if err != nil {
 		return err
 	}
 	var body struct {
@@ -205,7 +215,7 @@ func (a *api) createShare(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	sh, err := a.shares.ShareWithGroup(r.Context(), user.ID, r.PathValue("id"), body.GroupID, body.Level)
+	sh, err := a.shares.ShareWithGroup(r.Context(), kind, user.ID, r.PathValue("id"), body.GroupID, body.Level)
 	if err != nil {
 		return sharesError(err)
 	}
@@ -214,7 +224,8 @@ func (a *api) createShare(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *api) updateShare(w http.ResponseWriter, r *http.Request) error {
-	if err := knownShareType(r); err != nil {
+	kind, err := shareKind(r)
+	if err != nil {
 		return err
 	}
 	var body struct {
@@ -224,7 +235,7 @@ func (a *api) updateShare(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	sh, err := a.shares.SetLevel(r.Context(), user.ID, r.PathValue("id"), r.PathValue("shareId"), body.Level)
+	sh, err := a.shares.SetLevel(r.Context(), kind, user.ID, r.PathValue("id"), r.PathValue("shareId"), body.Level)
 	if err != nil {
 		return sharesError(err)
 	}
@@ -233,11 +244,12 @@ func (a *api) updateShare(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *api) deleteShare(w http.ResponseWriter, r *http.Request) error {
-	if err := knownShareType(r); err != nil {
+	kind, err := shareKind(r)
+	if err != nil {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	if err := a.shares.Remove(r.Context(), user.ID, r.PathValue("id"), r.PathValue("shareId")); err != nil {
+	if err := a.shares.Remove(r.Context(), kind, user.ID, r.PathValue("id"), r.PathValue("shareId")); err != nil {
 		return sharesError(err)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -250,7 +262,11 @@ func (a *api) sharedWithMe(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"dashboards": list})
+	folders, err := a.shares.SharedFolders(r.Context(), user.ID)
+	if err != nil {
+		return err
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"dashboards": list, "folders": folders})
 	return nil
 }
 
@@ -269,7 +285,27 @@ func actor(r *http.Request) invitations.Actor {
 	return invitations.Actor{ID: user.ID, Email: user.Email}
 }
 
-func (a *api) inviteToDashboard(w http.ResponseWriter, r *http.Request) error {
+// inviteToShared answers POST /api/shares/<kind>/{id}/invitations.
+func (a *api) inviteToShared(kind shares.Kind) HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		return a.invite(w, r, kind)
+	}
+}
+
+// revokeSharedInvitation answers DELETE
+// /api/shares/<kind>/{id}/invitations/{invitationId}.
+func (a *api) revokeSharedInvitation(kind shares.Kind) HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		user, _ := CurrentUser(r.Context())
+		if err := a.invitations.Revoke(r.Context(), kind, user.ID, r.PathValue("id"), r.PathValue("invitationId")); err != nil {
+			return invitationsError(err)
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+}
+
+func (a *api) invite(w http.ResponseWriter, r *http.Request, kind shares.Kind) error {
 	var body struct {
 		Email  string `json:"email"`
 		Level  string `json:"level"`
@@ -282,20 +318,11 @@ func (a *api) inviteToDashboard(w http.ResponseWriter, r *http.Request) error {
 	if err := a.allowInvitation(w, inviter.ID); err != nil {
 		return err
 	}
-	inv, err := a.invitations.InviteToDashboard(r.Context(), inviter, r.PathValue("id"), body.Email, body.Level, body.Locale)
+	inv, err := a.invitations.Invite(r.Context(), kind, inviter, r.PathValue("id"), body.Email, body.Level, body.Locale)
 	if err != nil {
 		return invitationsError(err)
 	}
 	WriteJSON(w, http.StatusCreated, inv)
-	return nil
-}
-
-func (a *api) revokeDashboardInvitation(w http.ResponseWriter, r *http.Request) error {
-	user, _ := CurrentUser(r.Context())
-	if err := a.invitations.RevokeDashboard(r.Context(), user.ID, r.PathValue("id"), r.PathValue("invitationId")); err != nil {
-		return invitationsError(err)
-	}
-	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 

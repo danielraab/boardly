@@ -428,6 +428,18 @@
 		"emptyTitle": "Noch keine Favoriten",
 		"emptyText": "Lege einen Ordner an, um deine Links zu gruppieren, oder füge gleich deinen ersten Link hinzu.",
 		"expandAll": "Alle aufklappen",
+		"addedBy": "Hinzugefügt von {{name}}",
+		"sharedMarker": "Geteilt",
+		"shared": {
+			"by": "Geteilt von {{name}}",
+			"dropAtEnd": "Hier ablegen, um direkt in diesen Ordner zu verschieben",
+			"emptyTitle": "Dieser Ordner ist leer",
+			"emptyTextEdit": "Füge einen Link oder einen Ordner hinzu.",
+			"emptyTextRead": "Links, die hinzugefügt werden, erscheinen hier.",
+			"unavailableTitle": "Dieser Ordner ist nicht verfügbar",
+			"unavailableText": "Er ist nicht mehr mit dir geteilt oder wurde gelöscht.",
+			"backToShared": "Zu „Mit mir geteilt“"
+		},
 		"collapseAll": "Alle zuklappen",
 		"search": {
 			"label": "Favoriten durchsuchen",
@@ -578,7 +590,9 @@
 			"loading": "Favoriten werden geladen…",
 			"noMatches": "Nichts passt zu deiner Suche.",
 			"noLinks": "In deinen Favoriten gibt es noch keine Links.",
-			"selected": "Ausgewählt: {{path}}"
+			"selected": "Ausgewählt: {{path}}",
+			"sharedBy": "Geteilt von {{name}}",
+			"sharedPath": "{{name}} (geteilt von {{owner}})"
 		},
 		"details": {
 			"button": "Details zu {{title}}",
@@ -771,6 +785,8 @@
 		},
 		"widgets": {
 			"sizeLabel": "Größe",
+			"sharedFolderHint": "Dieser Ordner ist mit dir geteilt. Andere sehen das Widget nur, wenn der Ordner auch mit ihnen geteilt ist.",
+			"folderUnavailable": "Dieser Ordner ist für dich nicht mehr verfügbar.",
 			"size": {
 				"S": "Klein",
 				"M": "Mittel",
@@ -1540,19 +1556,23 @@
 			"groupHint": "Gruppen-Admins entscheiden, wer in einer Gruppe ist. Alle, die sie hinzufügen, erhalten Zugriff.",
 			"accessList": "Personen und Gruppen mit Zugriff",
 			"levelLabel": "Zugriff",
-			"levelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt eigene Widgets hinzu und ordnet das Layout um."
+			"levelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt eigene Widgets hinzu und ordnet das Layout um.",
+			"folderHint": "Alles in diesem Ordner wird geteilt, auch was später dazukommt. Nur du kannst den Ordner selbst umbenennen, verschieben oder löschen.",
+			"folderLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt Links und Ordner darin hinzu, ändert, verschiebt und löscht sie."
 		},
 		"page": {
 			"title": "Mit mir geteilt",
 			"invitations": "Einladungen",
 			"emptyTitle": "Noch nichts mit dir geteilt",
-			"emptyText": "Dashboards, die andere mit dir teilen, und deine Einladungen erscheinen hier."
+			"emptyText": "Dashboards und Favoritenordner, die andere mit dir teilen, und deine Einladungen erscheinen hier.",
+			"dashboards": "Dashboards",
+			"folders": "Favoritenordner"
 		},
 		"errors": {
 			"invalid_email": "Diese E-Mail-Adresse ist nicht gültig.",
 			"already_invited": "Diese Adresse ist bereits eingeladen.",
 			"cannot_invite_self": "Du kannst deine eigene Adresse nicht einladen.",
-			"deletion_scheduled": "Dein Konto ist zur Löschung vorgemerkt, daher kannst du niemanden zu deinen Dashboards einladen.",
+			"deletion_scheduled": "Dein Konto ist zur Löschung vorgemerkt, daher kannst du niemanden einladen.",
 			"rate_limited": "Du hast zu viele Einladungen verschickt. Versuche es später noch einmal.",
 			"already_shared": "Es ist bereits mit dieser Gruppe geteilt.",
 			"group_not_found": "Diese Gruppe gibt es nicht mehr."
@@ -1569,7 +1589,9 @@
 		"text": {
 			"dashboard": "{{name}} hat dich eingeladen, das Dashboard „{{title}}“ anzusehen.",
 			"group": "{{name}} hat dich eingeladen, der Gruppe „{{title}}“ beizutreten.",
-			"dashboardEdit": "{{name}} hat dich eingeladen, das Dashboard „{{title}}“ zu bearbeiten."
+			"dashboardEdit": "{{name}} hat dich eingeladen, das Dashboard „{{title}}“ zu bearbeiten.",
+			"folder": "{{name}} hat dich eingeladen, den Favoritenordner „{{title}}“ anzusehen.",
+			"folderEdit": "{{name}} hat dich eingeladen, den Favoritenordner „{{title}}“ zu bearbeiten."
 		}
 	},
 	"groups": {

@@ -80,7 +80,7 @@ describe("share dialog", () => {
 		[
 			"deletion_scheduled",
 			409,
-			"Your account is scheduled for deletion, so you can't invite anyone to your dashboards.",
+			"Your account is scheduled for deletion, so you can't invite anyone.",
 		],
 	])("shows the server error %s", async (code, status, text) => {
 		setup({
@@ -402,6 +402,45 @@ describe("shared with me page", () => {
 		expect(await screen.findByText("Can edit")).toBeVisible();
 		expect(
 			screen.getByText('Carol invited you to edit the dashboard "Trips".'),
+		).toBeVisible();
+	});
+
+	it("lists shared folders apart from dashboards", async () => {
+		mockApi({
+			"GET /api/me": signedIn({ id: "u2" }),
+			"GET /api/shared-with-me": {
+				body: {
+					...shared,
+					folders: [
+						{
+							id: "f1",
+							name: "Recipes",
+							ownerSlug: "bob",
+							ownerName: "Bob",
+							level: "edit",
+						},
+					],
+				},
+			},
+			"GET /api/invitations": {
+				body: [{ ...invitation, type: "folder", title: "Trips" }],
+			},
+		});
+		renderApp("/shared");
+		expect(
+			await screen.findByRole("heading", { name: "Favourite folders" }),
+		).toBeVisible();
+		expect(screen.getByRole("heading", { name: "Dashboards" })).toBeVisible();
+		expect(screen.getByRole("link", { name: "Recipes" })).toHaveAttribute(
+			"href",
+			"/favourites?shared=f1",
+		);
+		expect(screen.getByText("Bob")).toBeVisible();
+		expect(screen.getByText("Can edit")).toBeVisible();
+		expect(
+			screen.getByText(
+				'Carol invited you to view the favourite folder "Trips".',
+			),
 		).toBeVisible();
 	});
 

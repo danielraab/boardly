@@ -3,7 +3,7 @@ import type { GroupRole } from "#/features/groups/api";
 import { api } from "#/lib/api";
 
 export type InvitationPreview = {
-	type: "dashboard" | "group";
+	type: "dashboard" | "folder" | "group";
 	title: string;
 	inviterName: string;
 	level?: string;
@@ -13,6 +13,11 @@ export type InvitationPreview = {
 /** The translation key of what an invitation is for. */
 export function invitationTextKey(invitation: InvitationPreview) {
 	if (invitation.type === "group") return "invitations.text.group" as const;
+	if (invitation.type === "folder") {
+		return invitation.level === "edit"
+			? ("invitations.text.folderEdit" as const)
+			: ("invitations.text.folder" as const);
+	}
 	return invitation.level === "edit"
 		? ("invitations.text.dashboardEdit" as const)
 		: ("invitations.text.dashboard" as const);
@@ -24,10 +29,12 @@ export type OpenInvitation = InvitationPreview & {
 };
 
 export type AcceptedInvitation = {
-	type: "dashboard" | "group";
+	type: "dashboard" | "folder" | "group";
 	ownerSlug?: string;
 	slug?: string;
 	groupId?: string;
+	/** For a folder: open it at `/favourites?shared=<folderId>`. */
+	folderId?: string;
 };
 
 export const openInvitationsQueryKey = ["invitations"] as const;

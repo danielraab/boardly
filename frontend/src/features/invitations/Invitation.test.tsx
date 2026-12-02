@@ -97,6 +97,44 @@ describe("invitation page", () => {
 		expect(router.state.location.pathname).toBe("/groups");
 	});
 
+	it("opens the shared folder after accepting a folder invitation", async () => {
+		mockApi({
+			"GET /api/me": signedIn({ id: "u2" }),
+			"POST /api/invitations/preview": {
+				body: {
+					type: "folder",
+					title: "Recipes",
+					inviterName: "Ann",
+					level: "edit",
+				},
+			},
+			"POST /api/invitations/accept": {
+				body: { type: "folder", folderId: "f1" },
+			},
+			"GET /api/favourites": {
+				body: {
+					node: { id: "f1", kind: "folder", title: "Recipes", children: [] },
+					owner: { id: "ann", slug: "ann", name: "Ann" },
+					level: "edit",
+				},
+			},
+		});
+		const { user, router } = renderApp("/invitation?token=abc");
+		expect(
+			await screen.findByText(
+				'Ann invited you to edit the favourite folder "Recipes".',
+			),
+		).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "Accept" }));
+		await waitFor(() =>
+			expect(router.state.location.pathname).toBe("/favourites"),
+		);
+		expect(router.state.location.search).toEqual({ shared: "f1" });
+		expect(
+			await screen.findByRole("heading", { level: 1, name: "Recipes" }),
+		).toBeVisible();
+	});
+
 	it("says when the link is no longer valid", async () => {
 		mockApi({
 			"GET /api/me": signedIn(),

@@ -20,13 +20,15 @@ import {
 	updateDashboard,
 } from "#/features/dashboards/api";
 import { Toggle } from "#/features/dashboards/DashboardDialog";
+import { favouritesQueryKey } from "#/features/favourites/api";
 import { groupsQueryOptions } from "#/features/groups/api";
 import { ApiError } from "#/lib/api";
 import {
-	inviteToDashboard,
+	invite as inviteTo,
 	removeShare,
-	revokeDashboardInvitation,
+	revokeInvitation,
 	type Share,
+	type ShareKind,
 	type ShareLevel,
 	setShareLevel,
 	sharesQueryKey,
@@ -34,8 +36,16 @@ import {
 	shareWithGroup,
 } from "./api";
 
-/** The dashboard the share dialog is for. */
-export type ShareTarget = { id: string; title: string; isPublic: boolean };
+/**
+ * What the share dialog is for: a dashboard (the default kind), which can
+ * also be made public, or a favourite folder with everything inside it.
+ */
+export type ShareTarget = {
+	kind?: ShareKind;
+	id: string;
+	title: string;
+	isPublic?: boolean;
+};
 
 export function ShareDialog({
 	target,
@@ -86,18 +96,24 @@ function ShareForm({ target }: { target: ShareTarget }) {
 	const { t, i18n } = useTranslation();
 	const queryClient = useQueryClient();
 	const errorText = useShareError();
-	const list = useQuery(sharesQueryOptions(target.id));
+	const kind = target.kind ?? "dashboard";
+	const list = useQuery(sharesQueryOptions(kind, target.id));
 	const groups = useQuery(groupsQueryOptions);
-	const [isPublic, setIsPublic] = useState(target.isPublic);
+	const [isPublic, setIsPublic] = useState(target.isPublic ?? false);
 	const [email, setEmail] = useState("");
 	const [groupId, setGroupId] = useState("");
 	// The level of the next invitation or group share.
 	const [level, setLevel] = useState<ShareLevel>("read");
 
-	const refresh = () =>
-		queryClient.invalidateQueries({
-			queryKey: [...sharesQueryKey, target.id],
+	const refresh = () => {
+		void queryClient.invalidateQueries({
+			queryKey: [...sharesQueryKey, kind, target.id],
 		});
+		// The tree marks shared folders.
+		if (kind === "folder") {
+			void queryClient.invalidateQueries({ queryKey: favouritesQueryKey });
+		}
+	};
 
 	const publish = useMutation({
 		mutationFn: (value: boolean) =>
@@ -117,31 +133,31 @@ function ShareForm({ target }: { target: ShareTarget }) {
 	});
 	const invite = useMutation({
 		mutationFn: (address: string) =>
-			inviteToDashboard(target.id, address, level, i18n.resolvedLanguage),
+			inviteTo(kind, target.id, address, level, i18n.resolvedLanguage),
 		onSuccess: () => {
 			setEmail("");
-			void refresh();
+			refresh();
 		},
 	});
 	const share = useMutation({
-		mutationFn: (id: string) => shareWithGroup(target.id, id, level),
+		mutationFn: (id: string) => shareWithGroup(kind, target.id, id, level),
 		onSuccess: () => {
 			setGroupId("");
-			void refresh();
+			refresh();
 		},
 	});
 	const changeLevel = useMutation({
 		mutationFn: (change: { shareId: string; level: ShareLevel }) =>
-			setShareLevel(target.id, change.shareId, change.level),
-		onSuccess: () => void refresh(),
+			setShareLevel(kind, target.id, change.shareId, change.level),
+		onSuccess: () => refresh(),
 	});
 	const remove = useMutation({
-		mutationFn: (shareId: string) => removeShare(target.id, shareId),
-		onSuccess: () => void refresh(),
+		mutationFn: (shareId: string) => removeShare(kind, target.id, shareId),
+		onSuccess: () => refresh(),
 	});
 	const revoke = useMutation({
-		mutationFn: (id: string) => revokeDashboardInvitation(target.id, id),
-		onSuccess: () => void refresh(),
+		mutationFn: (id: string) => revokeInvitation(kind, target.id, id),
+		onSuccess: () => refresh(),
 	});
 
 	function onInvite(event: FormEvent) {
@@ -175,13 +191,17 @@ function ShareForm({ target }: { target: ShareTarget }) {
 				{t("sharing.dialog.title", { title: target.title })}
 			</Dialog.Title>
 			<div className="mt-5 space-y-5">
-				<Toggle
-					id="share-public"
-					label={t("dashboards.dialog.publicLabel")}
-					hint={t("dashboards.dialog.publicHint")}
-					checked={isPublic}
-					onChange={(value) => publish.mutate(value)}
-				/>
+				{kind === "folder" ? (
+					<p className="text-sm text-muted">{t("sharing.dialog.folderHint")}</p>
+				) : (
+					<Toggle
+						id="share-public"
+						label={t("dashboards.dialog.publicLabel")}
+						hint={t("dashboards.dialog.publicHint")}
+						checked={isPublic}
+						onChange={(value) => publish.mutate(value)}
+					/>
+				)}
 
 				<div>
 					<label htmlFor="share-level" className="block text-sm font-medium">
@@ -189,7 +209,9 @@ function ShareForm({ target }: { target: ShareTarget }) {
 					</label>
 					<LevelSelect id="share-level" value={level} onChange={setLevel} />
 					<p className="mt-1 text-sm text-muted">
-						{t("sharing.dialog.levelHint")}
+						{kind === "folder"
+							? t("sharing.dialog.folderLevelHint")
+							: t("sharing.dialog.levelHint")}
 					</p>
 				</div>
 

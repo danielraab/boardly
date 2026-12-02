@@ -5,14 +5,9 @@ import { useTranslation } from "react-i18next";
 import { textInput } from "#/components/dialogStyles";
 import { dashboardViewQueryKey } from "#/features/dashboards/api";
 import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
-import {
-	favouritesQueryOptions,
-	listTags,
-	tagUsageQueryKey,
-} from "#/features/favourites/api";
+import { listTags, tagUsageQueryKey } from "#/features/favourites/api";
 import { FavouriteDetailsDialog } from "#/features/favourites/FavouriteDetails";
 import { FavouritePicker } from "#/features/favourites/FavouritePicker";
-import { findNode } from "#/features/favourites/tree";
 import type {
 	WidgetKind,
 	WidgetSettingsProps,
@@ -20,6 +15,7 @@ import type {
 } from "../registry";
 import { type WidgetSize, widgetSizes } from "../sizes";
 import { maxWidgetTitle, WidgetSettingsForm } from "../WidgetSettingsForm";
+import { useWidgetFolder } from "../widgetFolder";
 import {
 	flattenLinks,
 	type LinkListData,
@@ -44,8 +40,16 @@ export type LinkListConfig = {
 	showIfPublic: boolean;
 };
 
-/** The owner's tags with their IDs, to choose a link list's tag. */
-const tagsQueryOptions = { queryKey: tagUsageQueryKey, queryFn: listTags };
+/**
+ * The owner's tags with their IDs, to choose a link list's tag; for a folder
+ * shared with the owner, only the tags inside it.
+ */
+function tagsQueryOptions(shared?: string) {
+	return {
+		queryKey: shared ? [...tagUsageQueryKey, shared] : tagUsageQueryKey,
+		queryFn: () => listTags(shared),
+	};
+}
 
 /**
  * In view mode the server's data; in edit mode the links of the owner's
@@ -59,21 +63,18 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const tagId = config.tagId ?? null;
 	const isOwner = useOwnsWidget(widget);
 	const [detailsId, setDetailsId] = useState<string | null>(null);
-	const favourites = useQuery({
-		...favouritesQueryOptions,
-		enabled: editing || isOwner,
-	});
+	const src = useWidgetFolder(config.folderId, editing || isOwner);
 	// The tree has tag names only, so the preview looks up the tag's name.
 	const tags = useQuery({
-		...tagsQueryOptions,
-		enabled: editing && tagId !== null,
+		...tagsQueryOptions(src.shared ? config.folderId : undefined),
+		enabled: editing && tagId !== null && src.loaded,
 	});
 	let data = widget.data as LinkListData | undefined;
 	if (editing) {
-		if (!favourites.data || (tagId !== null && !tags.data)) return null;
-		const folder = findNode(favourites.data, config.folderId);
+		if (!src.loaded || (tagId !== null && !tags.data)) return null;
+		const folder = src.folder;
 		const tag = tags.data?.find((t) => t.id === tagId);
-		if (folder?.kind !== "folder") data = { missing: true };
+		if (!folder) data = { missing: true };
 		else if (tagId !== null && !tag) data = { missing: "tag" };
 		else
 			data = {
@@ -83,10 +84,13 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 					tag?.name ?? null,
 					config.sort,
 				),
+				shared: src.shared,
 			};
 	}
 	if (!data) return null;
-	const canShowDetails = isOwner && !editing && !!favourites.data;
+	// Links of a folder shared with the owner have no details.
+	const shared = "missing" in data || !!data.shared || src.shared;
+	const canShowDetails = isOwner && !editing && !!src.own && !shared;
 	return (
 		<>
 			<LinkListView
@@ -117,9 +121,12 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 function Settings(props: WidgetSettingsProps) {
 	const { t } = useTranslation();
 	const config = props.widget.config as LinkListConfig;
-	const favourites = useQuery(favouritesQueryOptions);
-	const tags = useQuery(tagsQueryOptions);
 	const [folderId, setFolderId] = useState(config.folderId);
+	const src = useWidgetFolder(folderId);
+	const tags = useQuery({
+		...tagsQueryOptions(src.shared ? folderId : undefined),
+		enabled: src.loaded,
+	});
 	const [tagId, setTagId] = useState(config.tagId ?? "");
 	const [sort, setSort] = useState<LinkListSort>(config.sort ?? "favourites");
 	const [title, setTitle] = useState(config.title ?? "");
@@ -129,11 +136,8 @@ function Settings(props: WidgetSettingsProps) {
 	const [layout, setLayout] = useState(config.layout);
 	const [size, setSize] = useState(config.size);
 	const [showIfPublic, setShowIfPublic] = useState(config.showIfPublic);
-	// A deleted folder is no choice; another one has to be picked.
-	const chosen =
-		favourites.data && findNode(favourites.data, folderId)?.kind === "folder"
-			? folderId
-			: "";
+	// A deleted or no longer shared folder is no choice; another one has to be picked.
+	const chosen = src.folder ? folderId : "";
 	// Likewise, a deleted tag falls back to no tag filter.
 	const chosenTag = tags.data?.some((t) => t.id === tagId) ? tagId : "";
 
@@ -189,8 +193,9 @@ function Settings(props: WidgetSettingsProps) {
 					mode="folder"
 					value={chosen}
 					onChange={setFolderId}
+					withShared
 				/>
-				{config.folderId !== "" && favourites.data && chosen === "" && (
+				{config.folderId !== "" && src.loaded && chosen === "" && (
 					<p className="mt-1 text-sm text-muted">
 						{t("dashboards.widgets.linkList.missing")}
 					</p>
@@ -305,6 +310,11 @@ function Settings(props: WidgetSettingsProps) {
 					<p id="link-list-public-hint" className="text-sm text-muted">
 						{t("dashboards.widgets.linkList.publicHint")}
 					</p>
+					{src.shared && (
+						<p className="mt-1 text-sm text-muted">
+							{t("dashboards.widgets.sharedFolderHint")}
+						</p>
+					)}
 				</div>
 			</div>
 		</WidgetSettingsForm>

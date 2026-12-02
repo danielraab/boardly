@@ -12,7 +12,10 @@ export type ListLink = {
  * What a link list shows: its links, that its folder is gone (`true`), or that
  * its folder exists but its tag is gone (`"tag"`).
  */
-export type LinkListData = { missing: true | "tag" } | { links: ListLink[] };
+/** As ExplorerData: the links, or why there are none. */
+export type LinkListData =
+	| { missing: true | "tag" | "access" }
+	| { links: ListLink[]; shared?: boolean };
 
 export type LinkListSort = "favourites" | "newest" | "alphabetical";
 

@@ -153,6 +153,8 @@ func (m *merge) list(list []Widget) ([]Widget, error) {
 				return nil, fmt.Errorf("%w: the kind of someone else's widget can't change", ErrInvalidLayout)
 			}
 			w.Config, w.keepConfig = st.Config, true
+		} else if w.Kind == st.Kind {
+			w.storedConfig = st.Config
 		}
 		out = append(out, w)
 	}

@@ -198,19 +198,22 @@ func TestExplorerResolve(t *testing.T) {
 		c, _ := json.Marshal(explorerConfig{RootFolderID: folder, Size: "M", ShowIfPublic: public})
 		return string(c)
 	}
+	// Another user's folder that isn't shared with Ann can't be saved.
+	if err := f.save(explorer(cfg(bobs, true))); !errors.Is(err, dashboards.ErrInvalidLayout) {
+		t.Fatalf("save with Bob's folder: %v, want ErrInvalidLayout", err)
+	}
 	if err := f.save(
 		explorer(cfg(work, false)),
 		explorer(cfg(work, true)),
 		explorer(cfg(empty, true)),
 		explorer(cfg(gone, true)),
-		explorer(cfg(bobs, true)),
 	); err != nil {
 		t.Fatal(err)
 	}
 
 	owner := f.lookup(f.ann)
-	if len(owner) != 5 {
-		t.Fatalf("owner sees %d widgets, want 5", len(owner))
+	if len(owner) != 4 {
+		t.Fatalf("owner sees %d widgets, want 4", len(owner))
 	}
 	data, _ := json.Marshal(owner[0]["data"])
 	want := `{"children":[{"id":"` + tools + `","kind":"folder","title":"Tools","children":[{"id":"%s","kind":"link","title":"GitLab","url":"https://gitlab.example.org/"}]},` +
@@ -222,8 +225,7 @@ func TestExplorerResolve(t *testing.T) {
 	if want := strings.Replace(strings.Replace(want, "%s", sub.Children[0].Children[0].ID, 1), "%s", sub.Children[1].ID, 1); string(data) != canonical(t, want) {
 		t.Fatalf("owner data =\n%s\nwant\n%s", data, want)
 	}
-	// Another user's folder is as good as a missing one.
-	for i, want := range map[int]string{2: `{"children":[]}`, 3: `{"missing":true}`, 4: `{"missing":true}`} {
+	for i, want := range map[int]string{2: `{"children":[]}`, 3: `{"missing":true}`} {
 		if got, _ := json.Marshal(owner[i]["data"]); string(got) != want {
 			t.Errorf("owner widget %d data = %s, want %s", i, got, want)
 		}

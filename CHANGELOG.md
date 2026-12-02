@@ -18,6 +18,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `access` and, per widget, `mine`, `state` and `owner`.
 - Dashboards: when the layout was saved elsewhere while you edited it, **Save anyway** saves your
   version without removing widgets added in the meantime.
+- Sharing: share a favourite folder, with everything in it, with **Can view** or **Can edit**, by
+  invitation or with a group. Folders shared with you are listed on **Shared with me** and open in
+  their own view of the favourites page (`/favourites?shared=<id>`). People who can edit add,
+  change, move and delete what is inside; the folder itself stays with its owner. Links someone
+  else added show **Added by**. Favourite explorer, link list and recent favourites widgets can
+  show a folder shared with you; other viewers only see them when they have access to the folder
+  too. New routes `POST /api/shares/folder/{id}/invitations` and `DELETE
+  /api/shares/folder/{id}/invitations/{invitationId}`, `?shared=<id>` on `GET /api/favourites` and
+  `GET /api/tags`, `folders` in `GET /api/shared-with-me`, and `createdBy`, `level` and `shared` on
+  favourite nodes.
 
 ### Changed
 
@@ -26,6 +36,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   version check. Deleting a widget you may not delete answers 403 `layout_forbidden`.
 - The data export only contains the widgets a dashboard's owner added. Its format version is
   unchanged.
+- Saving a layout refuses a favourites widget on someone else's folder that isn't shared with you
+  (400 `invalid_layout`). The data export leaves out who added a favourite; imported favourites
+  count as added by the importer.
 
 ## [1.5.1] - 2026-12-01
 

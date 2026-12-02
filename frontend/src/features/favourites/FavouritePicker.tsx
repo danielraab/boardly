@@ -3,6 +3,10 @@ import { ChevronRight, Folder, Search } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ImageIcon } from "#/components/ImageIcon";
+import {
+	type SharedFolder,
+	sharedWithMeQueryOptions,
+} from "#/features/sharing/api";
 import { type FavouriteNode, favouritesQueryOptions } from "./api";
 import { label, pathsOf } from "./tree";
 
@@ -57,7 +61,8 @@ function matches(node: FavouriteNode, query: string) {
  * Chooses a folder or a link from the signed-in user's favourites: a tree
  * that can be expanded and collapsed, and searched by name and URL. A value
  * that isn't in the tree selects nothing. The nodes in disabledIds, and
- * everything below them, can't be chosen.
+ * everything below them, can't be chosen. With withShared, folders others
+ * share with the user can be chosen too, below the own tree.
  */
 export function FavouritePicker({
 	id,
@@ -66,6 +71,7 @@ export function FavouritePicker({
 	value,
 	onChange,
 	disabledIds,
+	withShared = false,
 }: {
 	id: string;
 	label: string;
@@ -73,9 +79,16 @@ export function FavouritePicker({
 	value: string;
 	onChange: (id: string) => void;
 	disabledIds?: ReadonlySet<string>;
+	withShared?: boolean;
 }) {
 	const { t } = useTranslation();
 	const favourites = useQuery(favouritesQueryOptions);
+	const sharedWithMe = useQuery({
+		...sharedWithMeQueryOptions,
+		enabled: withShared && mode === "folder",
+	});
+	const sharedFolders: SharedFolder[] =
+		withShared && mode === "folder" ? (sharedWithMe.data?.folders ?? []) : [];
 	const [query, setQuery] = useState("");
 	// Until the viewer toggles a folder, the folders above the value are open.
 	const [expanded, setExpanded] = useState<Set<string> | null>(null);
@@ -226,7 +239,36 @@ export function FavouritePicker({
 		content = tree(root, 0);
 	}
 
-	const selected = paths.get(value);
+	// Folders shared with the user, as options below the own tree.
+	const sharedOption = (folder: SharedFolder) =>
+		option(
+			{ id: folder.id, kind: "folder", title: folder.name },
+			0,
+			t("favourites.picker.sharedBy", { name: folder.ownerName }),
+		);
+	const sharedShown = sharedFolders.filter(
+		(f) => !q || f.name.toLowerCase().includes(q),
+	);
+	if (sharedShown.length > 0) {
+		content = [
+			...content,
+			<p
+				key="shared-heading"
+				className="mt-2 border-t border-line px-2 pt-2 pb-1 text-xs font-medium text-muted"
+			>
+				{t("sharing.page.title")}
+			</p>,
+			...sharedShown.map(sharedOption),
+		];
+	}
+
+	const sharedValue = sharedFolders.find((f) => f.id === value);
+	const selected = sharedValue
+		? t("favourites.picker.sharedPath", {
+				name: sharedValue.name,
+				owner: sharedValue.ownerName,
+			})
+		: paths.get(value);
 	const empty = mode === "link" && !q && !hasLink(root);
 
 	return (

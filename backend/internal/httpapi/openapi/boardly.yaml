@@ -430,18 +430,38 @@ paths:
   /favourites:
     get:
       tags: [Favourites]
-      summary: The user's favourites tree
-      description: The root folder with all folders and links below it.
+      summary: The user's favourites tree, or a folder shared with them
+      description: |
+        Without `shared`, the root folder with all folders and links below it.
+        Folders shared with the user aren't part of it.
+
+        With `shared=<id>`, a folder of another user shared with the user,
+        directly or through a group, with everything below it, its owner and
+        the user's level on it (`SharedFavourites`). Folders whose level is
+        higher than their parent's carry `level`. A folder that isn't shared
+        with the user, also one of their own, answers 404.
+      parameters:
+        - name: shared
+          in: query
+          schema: { type: string }
       responses:
         "200":
-          description: The root folder (it has no title).
+          description: The root folder (it has no title), or with `shared` the shared folder.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/FavouriteNode" }
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/FavouriteNode"
+                  - $ref: "#/components/schemas/SharedFavourites"
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [Favourites]
       summary: Add a folder or link
+      description: |
+        `parentId` may be a folder of another user shared with the user at the
+        level `edit`; the node then belongs to that user's tree and records the
+        user in `createdBy`. Folders shared at the level `read` answer 404.
       requestBody:
         required: true
         content:
@@ -471,7 +491,13 @@ paths:
     patch:
       tags: [Favourites]
       summary: Change a folder or link
-      description: Only the fields that are present change. Folders only take a title.
+      description: |
+        Only the fields that are present change. Folders only take a title.
+
+        In a folder shared with the user, changing, moving and deleting a
+        node needs the level `edit` on its parent folder. The folder a share
+        is on answers 400 `root_immutable`, as the root does; everything else
+        the level doesn't allow answers 404. Moves stay within one tree.
       requestBody:
         required: true
         content:
@@ -539,8 +565,10 @@ paths:
       tags: [Favourites]
       summary: The state of a link's offline copy
       description: |
-        Only for the link's owner, with a session; app tokens can't use it.
-        Folders and other users' links get `not_found`.
+        For the link's owner and for people with at least the level `read`
+        on it through a shared folder, with a session; app tokens can't use
+        it. Folders and other users' links get `not_found`. The same holds for
+        the article and the screenshot.
       responses:
         "200":
           description: The offline copy; `status` `none` when the link never had one.
@@ -555,7 +583,9 @@ paths:
       description: |
         Queues a new capture of the link's current URL. The parts of an earlier
         capture stay until the new one succeeds. A refresh never sets the
-        link's preview. Rate limited per user (30 at once, then one every 2
+        link's preview. For the link's owner and for people with the level
+        `edit` on it through a shared folder; the copy stays the owner's.
+        Rate limited per user who asks (30 at once, then one every 2
         minutes).
       responses:
         "202":
@@ -606,7 +636,9 @@ paths:
       summary: Change many favourites at once
       description: |
         Applies one action to 1 to 1000 different nodes. Tag actions and
-        `delete` only take links; `move` takes folders and links.
+        `delete` only take links; `move` takes folders and links. The nodes
+        may all be in folders shared with the user, of one tree, when the
+        user may change each of them; a mix of trees answers 404.
       requestBody:
         required: true
         content:
@@ -686,8 +718,15 @@ paths:
       description: |
         With `all=true`, all tags with their link counts. Otherwise the tags
         whose name starts with `q`, for autocompletion.
+
+        With `shared=<id>`, only the tags on links inside that folder, which
+        may be a folder shared with the user; 404 for a folder the user can't
+        see.
       parameters:
         - name: q
+          in: query
+          schema: { type: string }
+        - name: shared
           in: query
           schema: { type: string }
         - name: all
@@ -1572,8 +1611,8 @@ paths:
       - $ref: "#/components/parameters/id"
     get:
       tags: [Sharing]
-      summary: List who has access to a dashboard
-      description: Only `dashboard` is a valid type for now; others answer 404. Owners only; a person a dashboard is shared with gets 404. Entries contain no email address of a person with access.
+      summary: List who has access to a dashboard or folder
+      description: The type is `dashboard` or `folder` (a favourite folder); others answer 404. Owners only; a person the resource is shared with gets 404, and so does a link or the ID of someone else's folder. The root folder of a tree answers 400 `cannot_share_root`. Entries contain no email address of a person with access.
       responses:
         "200":
           description: The shares, people before groups, and the open invitations.
@@ -1584,8 +1623,8 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [Sharing]
-      summary: Share a dashboard with a group
-      description: Errors are 400 `invalid_share_level` for any level other than `read` and `edit`, 404 `group_not_found` for a group the owner is not a member of, and 409 `already_shared`.
+      summary: Share a dashboard or folder with a group
+      description: Errors are 400 `invalid_share_level` for any level other than `read` and `edit`, 400 `cannot_share_root` for the root folder of a tree, 404 `group_not_found` for a group the owner is not a member of, and 409 `already_shared`.
       requestBody:
         required: true
         content:
@@ -1669,16 +1708,57 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /shares/folder/{id}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      tags: [Sharing]
+      summary: Invite an email address to a favourite folder
+      description: Owners only, for any of their folders except the root, which answers 400 `cannot_share_root`. Otherwise as for a dashboard.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DashboardInvitationRequest" }
+      responses:
+        "201":
+          description: The invitation. The answer is the same whether or not the address has an account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /shares/folder/{id}/invitations/{invitationId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - { name: invitationId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Sharing]
+      summary: Revoke an invitation to a favourite folder
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /shared-with-me:
     get:
       tags: [Sharing]
-      summary: List the dashboards shared with the user
+      summary: List the dashboards and favourite folders shared with the user
       responses:
         "200":
-          description: The dashboards, each once, sorted by title.
+          description: The dashboards, each once, sorted by title, and the folders, each once, sorted by name. A folder inside another shared folder is only listed when the user's level on it is higher.
           content:
             application/json:
-              schema: { type: object, required: [dashboards], properties: { dashboards: { type: array, items: { $ref: "#/components/schemas/SharedDashboard" } } } }
+              schema:
+                type: object
+                required: [dashboards, folders]
+                properties:
+                  dashboards: { type: array, items: { $ref: "#/components/schemas/SharedDashboard" } }
+                  folders: { type: array, items: { $ref: "#/components/schemas/SharedFolder" } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
 
   /invitations:
@@ -2177,6 +2257,33 @@ components:
         description: { type: string }
         previewImageId: { type: string }
         createdAt: { type: string, format: date-time }
+        createdBy:
+          description: Who added the node, when it isn't the tree's owner and their account still exists. Never in dashboard lookups.
+          $ref: "#/components/schemas/Person"
+        level:
+          type: string
+          enum: [read, edit]
+          description: In a shared folder listing, on the shared folder and on folders where the user's level is higher than on the folder above.
+        shared:
+          type: boolean
+          description: In the user's own tree, on folders shared with someone.
+
+    Person:
+      type: object
+      required: [id, slug, name]
+      description: A user as others see them, without an email address.
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: [string, "null"] }
+
+    SharedFavourites:
+      type: object
+      required: [node, owner, level]
+      properties:
+        node: { $ref: "#/components/schemas/FavouriteNode" }
+        owner: { $ref: "#/components/schemas/Person" }
+        level: { $ref: "#/components/schemas/ShareLevel" }
 
     OfflineCopy:
       type: object
@@ -2669,12 +2776,22 @@ components:
         title: { type: string }
         level: { $ref: "#/components/schemas/ShareLevel" }
 
+    SharedFolder:
+      type: object
+      required: [id, name, ownerSlug, ownerName, level]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        ownerSlug: { type: string }
+        ownerName: { type: string, description: "The owner's name, or their slug when they have none." }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+
     InvitationPreview:
       type: object
       required: [type, title, inviterName]
       properties:
-        type: { type: string, enum: [dashboard, group] }
-        title: { type: string, description: "The dashboard's title or the group's name." }
+        type: { type: string, enum: [dashboard, folder, group] }
+        title: { type: string, description: "The dashboard's title, the folder's name or the group's name." }
         inviterName: { type: string, description: "The inviter's name, or their slug when they have none." }
         level: { $ref: "#/components/schemas/ShareLevel" }
         role: { $ref: "#/components/schemas/GroupRole" }
@@ -2692,7 +2809,8 @@ components:
       type: object
       required: [type]
       properties:
-        type: { type: string, enum: [dashboard, group] }
+        type: { type: string, enum: [dashboard, folder, group] }
         ownerSlug: { type: string, description: "For a dashboard." }
         slug: { type: string, description: "For a dashboard." }
         groupId: { type: string, description: "For a group." }
+        folderId: { type: string, description: "For a folder: open it at `/favourites?shared=<folderId>`." }

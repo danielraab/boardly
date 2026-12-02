@@ -26,8 +26,9 @@ There are no passwords. Users sign in with:
 By default anyone can sign up. Set `BOARDLY_ALLOW_REGISTRATION=false` to close registration once your
 users have accounts (see [Sign-in](#sign-in)).
 
-All data (dashboards, favourites, API tokens) belongs to a single user. Dashboards can be shared with
-other people and groups (see [Sharing dashboards](#sharing-dashboards)).
+All data (dashboards, favourites, API tokens) belongs to a single user. Dashboards and favourite
+folders can be shared with other people and groups (see [Sharing dashboards](#sharing-dashboards)
+and [Sharing favourite folders](#sharing-favourite-folders)).
 
 Users can download all their data on **Settings → Import / Export** (see
 [Exporting your data](#exporting-your-data)), and delete their own account on **Settings → Profile**,
@@ -248,6 +249,31 @@ With **Can edit**, **Edit layout** is in the dashboard's actions menu. Title, ad
 When someone saved the layout while you were editing, saving asks whether to **Save anyway**. That
 keeps your layout, but never removes widgets added in the meantime or brings back ones deleted in
 the meantime.
+
+#### Sharing favourite folders
+
+On the **Favourites** page, **Share** on any of your folders (except the top level) opens the same
+dialog, without **Public**. Sharing a folder shares everything in it, also what is added later, with
+**Can view** or **Can edit**, by invitation or with a group. Shared folders show a share icon in
+your tree.
+
+Folders shared with you are listed under **Favourite folders** on **Shared with me** and open in
+their own view of the **Favourites** page (`/favourites?shared=<id>`), with search and the tag
+filter. They are never mixed into your own tree.
+
+- **Can view**: browse the links and open them.
+- **Can edit**: add, change, move and delete links and folders inside the shared folder. The shared
+  folder itself is renamed, moved or deleted only by its owner, and nothing moves between trees.
+  Everything added stays in the owner's tree; links someone else added show **Added by** with their
+  name.
+- Tags, bulk changes and connected apps stay with the folder's owner. A shared folder inside another
+  one with a higher level is also listed on its own.
+
+A favourite explorer, link list or recent favourites widget can show a folder shared with you; the
+folder picker lists them under **Shared with me**. Such a widget has no details and no adding, and
+other viewers only see it when the folder is shared with them too. It is never shown to visitors
+who aren't signed in. When the folder is no longer shared with you, the widget says it isn't
+available.
 
 #### Layout
 

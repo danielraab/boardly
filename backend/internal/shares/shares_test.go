@@ -56,76 +56,76 @@ func direct(t *testing.T, database *sql.DB, id, owner, dashboard, user string) {
 
 func TestShareWithGroupErrors(t *testing.T) {
 	s, _ := setup(t)
-	_, err := s.ShareWithGroup(ctx, "bob", "work", "family", LevelRead)
+	_, err := s.ShareWithGroup(ctx, KindDashboard, "bob", "work", "family", LevelRead)
 	wantErr(t, err, ErrNotFound)
-	_, err = s.ShareWithGroup(ctx, "ann", "work", "family", "admin")
+	_, err = s.ShareWithGroup(ctx, KindDashboard, "ann", "work", "family", "admin")
 	wantErr(t, err, ErrInvalidLevel)
-	_, err = s.ShareWithGroup(ctx, "ann", "work", "zeta", LevelRead) // not a member
+	_, err = s.ShareWithGroup(ctx, KindDashboard, "ann", "work", "zeta", LevelRead) // not a member
 	wantErr(t, err, ErrGroupNotFound)
-	_, err = s.ShareWithGroup(ctx, "ann", "work", "nope", LevelRead)
+	_, err = s.ShareWithGroup(ctx, KindDashboard, "ann", "work", "nope", LevelRead)
 	wantErr(t, err, ErrGroupNotFound)
 
-	sh, err := s.ShareWithGroup(ctx, "ann", "work", "family", LevelRead)
+	sh, err := s.ShareWithGroup(ctx, KindDashboard, "ann", "work", "family", LevelRead)
 	if err != nil || sh.Group == nil || sh.Group.Name != "Family" || sh.Level != LevelRead {
 		t.Fatalf("share %+v %v", sh, err)
 	}
-	_, err = s.ShareWithGroup(ctx, "ann", "work", "family", LevelRead)
+	_, err = s.ShareWithGroup(ctx, KindDashboard, "ann", "work", "family", LevelRead)
 	wantErr(t, err, ErrAlreadyShared)
 }
 
 func TestShareForEditingAndSetLevel(t *testing.T) {
 	s, database := setup(t)
-	sh, err := s.ShareWithGroup(ctx, "ann", "work", "family", LevelEdit)
+	sh, err := s.ShareWithGroup(ctx, KindDashboard, "ann", "work", "family", LevelEdit)
 	if err != nil || sh.Level != LevelEdit {
 		t.Fatalf("share for editing: %+v %v", sh, err)
 	}
 	direct(t, database, "s1", "ann", "work", "bob")
-	got, err := s.SetLevel(ctx, "ann", "work", "s1", LevelEdit)
+	got, err := s.SetLevel(ctx, KindDashboard, "ann", "work", "s1", LevelEdit)
 	if err != nil || got.Level != LevelEdit || got.User == nil || got.User.Slug != "bob" {
 		t.Fatalf("set level: %+v %v", got, err)
 	}
-	_, err = s.SetLevel(ctx, "ann", "work", "s1", "admin")
+	_, err = s.SetLevel(ctx, KindDashboard, "ann", "work", "s1", "admin")
 	wantErr(t, err, ErrInvalidLevel)
-	_, err = s.SetLevel(ctx, "bob", "work", "s1", LevelRead)
+	_, err = s.SetLevel(ctx, KindDashboard, "bob", "work", "s1", LevelRead)
 	wantErr(t, err, ErrNotFound)
-	_, err = s.SetLevel(ctx, "ann", "apple", "s1", LevelRead)
+	_, err = s.SetLevel(ctx, KindDashboard, "ann", "apple", "s1", LevelRead)
 	wantErr(t, err, ErrNotFound)
-	_, err = s.SetLevel(ctx, "ann", "work", "nope", LevelRead)
+	_, err = s.SetLevel(ctx, KindDashboard, "ann", "work", "nope", LevelRead)
 	wantErr(t, err, ErrNotFound)
-	if got, err := s.SetLevel(ctx, "ann", "work", "s1", LevelRead); err != nil || got.Level != LevelRead {
+	if got, err := s.SetLevel(ctx, KindDashboard, "ann", "work", "s1", LevelRead); err != nil || got.Level != LevelRead {
 		t.Fatalf("lower: %+v %v", got, err)
 	}
 }
 
 func TestListSortsPeopleBeforeGroups(t *testing.T) {
 	s, database := setup(t)
-	if _, err := s.ShareWithGroup(ctx, "ann", "work", "family", LevelRead); err != nil {
+	if _, err := s.ShareWithGroup(ctx, KindDashboard, "ann", "work", "family", LevelRead); err != nil {
 		t.Fatal(err)
 	}
 	direct(t, database, "s1", "ann", "work", "carol")
 	direct(t, database, "s2", "ann", "work", "bob")
 
-	list, err := s.List(ctx, "ann", "work")
+	list, err := s.List(ctx, KindDashboard, "ann", "work")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(list) != 3 || list[0].User.Slug != "bob" || list[1].User.Slug != "carol" || list[2].Group.Name != "Family" {
 		t.Fatalf("list %+v", list)
 	}
-	_, err = s.List(ctx, "bob", "work")
+	_, err = s.List(ctx, KindDashboard, "bob", "work")
 	wantErr(t, err, ErrNotFound)
 }
 
 func TestRemove(t *testing.T) {
 	s, database := setup(t)
 	direct(t, database, "s1", "ann", "work", "bob")
-	wantErr(t, s.Remove(ctx, "bob", "work", "s1"), ErrNotFound)
-	wantErr(t, s.Remove(ctx, "ann", "apple", "s1"), ErrNotFound)
-	wantErr(t, s.Remove(ctx, "ann", "work", "nope"), ErrNotFound)
-	if err := s.Remove(ctx, "ann", "work", "s1"); err != nil {
+	wantErr(t, s.Remove(ctx, KindDashboard, "bob", "work", "s1"), ErrNotFound)
+	wantErr(t, s.Remove(ctx, KindDashboard, "ann", "apple", "s1"), ErrNotFound)
+	wantErr(t, s.Remove(ctx, KindDashboard, "ann", "work", "nope"), ErrNotFound)
+	if err := s.Remove(ctx, KindDashboard, "ann", "work", "s1"); err != nil {
 		t.Fatal(err)
 	}
-	if list, err := s.List(ctx, "ann", "work"); err != nil || len(list) != 0 {
+	if list, err := s.List(ctx, KindDashboard, "ann", "work"); err != nil || len(list) != 0 {
 		t.Fatalf("list %+v %v", list, err)
 	}
 }
@@ -134,11 +134,11 @@ func TestSharedWithMe(t *testing.T) {
 	s, database := setup(t)
 	direct(t, database, "s1", "ann", "work", "bob") // direct
 	for _, d := range []string{"work", "apple"} {   // group, and combined for work
-		if _, err := s.ShareWithGroup(ctx, "ann", d, "family", LevelRead); err != nil {
+		if _, err := s.ShareWithGroup(ctx, KindDashboard, "ann", d, "family", LevelRead); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.ShareWithGroup(ctx, "bob", "bobs", "family", LevelRead); err != nil {
+	if _, err := s.ShareWithGroup(ctx, KindDashboard, "bob", "bobs", "family", LevelRead); err != nil {
 		t.Fatal(err)
 	}
 

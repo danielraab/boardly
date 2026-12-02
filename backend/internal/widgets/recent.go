@@ -44,6 +44,8 @@ type recentLink struct {
 // recentData is the data of a recent favourites widget whose folder exists.
 type recentData struct {
 	Links []recentLink `json:"links"`
+	// Shared marks a folder of someone else: no details.
+	Shared bool `json:"shared,omitempty"`
 }
 
 // RecentFavourites returns the recent favourites kind. Like the link list's,
@@ -78,14 +80,15 @@ func RecentFavourites(fav *favourites.Store, icons *images.Favicons) dashboards.
 			if err := json.Unmarshal(raw, &c); err != nil {
 				return nil, false, err
 			}
-			if !viewer.IsOwner && !c.ShowIfPublic {
-				return nil, false, nil
+			src, err := folderSourceFor(ctx, fav, viewer, c.FolderID, c.ShowIfPublic)
+			if err != nil || !src.show || src.special != nil {
+				return src.special, src.show, err
 			}
 			var since time.Time
 			if c.Days != nil {
 				since = fav.Now().Add(-time.Duration(*c.Days) * 24 * time.Hour)
 			}
-			found, err := fav.RecentLinks(ctx, viewer.OwnerID, c.FolderID, since, c.Limit)
+			found, err := fav.RecentLinks(ctx, src.ownerID, c.FolderID, since, c.Limit)
 			switch {
 			case errors.Is(err, favourites.ErrNotFound) && viewer.IsOwner:
 				return missingFolder, true, nil
@@ -107,7 +110,15 @@ func RecentFavourites(fav *favourites.Store, icons *images.Favicons) dashboards.
 			for i, l := range found {
 				links[i] = recentLink{ID: l.Node.ID, Title: l.Node.Title, URL: l.Node.URL, IconImageID: l.Node.IconImageID, CreatedAt: l.CreatedAt}
 			}
-			return recentData{Links: links}, true, nil
+			return recentData{Links: links, Shared: src.shared}, true, nil
+		},
+		Check: func(ctx context.Context, userID string, raw, stored json.RawMessage) error {
+			var c recentConfig
+			if err := json.Unmarshal(raw, &c); err != nil {
+				return err
+			}
+			folder, _ := storedFields(stored, "folderId")
+			return checkFolder(ctx, fav, userID, c.FolderID, nil, folder, nil)
 		},
 	}
 }

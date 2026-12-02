@@ -13,7 +13,7 @@ import {
 	useSensors,
 } from "@dnd-kit/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Navigate } from "@tanstack/react-router";
+import { Link, Navigate } from "@tanstack/react-router";
 import {
 	Check,
 	ChevronRight,
@@ -27,6 +27,7 @@ import {
 	Plus,
 	Search,
 	SearchX,
+	Share2,
 	Star,
 	Tag as TagIcon,
 	Tags as TagsIcon,
@@ -53,6 +54,7 @@ import { menuItem, menuPopup } from "#/components/menuStyles";
 import { widePage } from "#/components/pageWidths";
 import { Toast, type ToastMessage } from "#/components/Toast";
 import { useMe } from "#/features/auth/session";
+import { ShareDialog, type ShareTarget } from "#/features/sharing/ShareDialog";
 import { usePageTitle } from "#/lib/usePageTitle";
 import { useStoredIdSet } from "#/lib/useStoredIdSet";
 import {
@@ -61,6 +63,9 @@ import {
 	favouritesQueryKey,
 	favouritesQueryOptions,
 	moveFavourite,
+	type SharedFavourites,
+	sharedFavouritesQueryKey,
+	sharedFavouritesQueryOptions,
 } from "./api";
 import {
 	BulkDialog,
@@ -72,6 +77,12 @@ import { DeleteDialog, type DeleteTarget } from "./DeleteDialog";
 import { Highlighted } from "./Highlighted";
 import { ManageTagsDialog, type TagChange } from "./ManageTagsDialog";
 import { NodeDialog, type NodeDialogTarget } from "./NodeDialog";
+import {
+	ownerPermissions,
+	type Permissions,
+	SharedFolderContext,
+	sharedPermissions,
+} from "./shared";
 import {
 	applyMove,
 	type CheckState,
@@ -105,11 +116,13 @@ import {
 	withoutNodes,
 } from "./tree";
 
-type Actions = {
+type Actions = Permissions & {
 	add: (kind: "folder" | "link", parent: FavouriteNode) => void;
 	edit: (node: FavouriteNode) => void;
 	remove: (node: FavouriteNode) => void;
 	filterTag: (tag: string) => void;
+	/** Opens the share dialog of an own folder; not offered in a shared folder. */
+	share?: (folder: FavouriteNode) => void;
 };
 
 export type FavouritesSearch = {
@@ -118,6 +131,8 @@ export type FavouritesSearch = {
 	/** Only links on this domain, normalised with normaliseDomain. */
 	domain?: string;
 	folder?: string;
+	/** A folder of someone else shared with the user, shown instead of their own tree. */
+	shared?: string;
 };
 
 /** Changes the page's search params; replace keeps the change out of the history. */
@@ -136,13 +151,28 @@ export function FavouritesPage({
 	onSearchChange: SearchChange;
 }) {
 	const { t } = useTranslation();
-	usePageTitle(t("favourites.title"));
 	const { data: me } = useMe();
-	const tree = useQuery({ ...favouritesQueryOptions, enabled: !!me });
+	const sharedId = search.shared;
+	const own = useQuery({
+		...favouritesQueryOptions,
+		enabled: !!me && !sharedId,
+	});
+	const shared = useQuery({
+		...sharedFavouritesQueryOptions(sharedId ?? ""),
+		enabled: !!me && !!sharedId,
+	});
+	const tree = sharedId ? shared : own;
+	const treeData = sharedId ? shared.data?.node : own.data;
+	usePageTitle(
+		sharedId
+			? (shared.data?.node.title ?? t("favourites.title"))
+			: t("favourites.title"),
+	);
+	const [sharing, setSharing] = useState<ShareTarget | null>(null);
 	const [editing, setEditing] = useState<NodeDialogTarget | null>(null);
 	const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
 	const [remembered, setRemembered] = useStoredIdSet(
-		`boardly.favourites.collapsed.${me?.id ?? ""}`,
+		`boardly.favourites.collapsed.${me?.id ?? ""}${sharedId ? `.shared.${sharedId}` : ""}`,
 	);
 	const [text, setText] = useState(search.q ?? "");
 	const searchInput = useRef<HTMLInputElement>(null);
@@ -167,8 +197,15 @@ export function FavouritesPage({
 	}, [search.q]);
 
 	const root = useMemo(
-		() => tree.data && withoutNodes(tree.data, pendingIds),
-		[tree.data, pendingIds],
+		() => treeData && withoutNodes(treeData, pendingIds),
+		[treeData, pendingIds],
+	);
+	const permissions = useMemo(
+		() =>
+			shared.data && sharedId
+				? sharedPermissions(shared.data.node, shared.data.level)
+				: ownerPermissions,
+		[shared.data, sharedId],
 	);
 	const tags = useMemo(() => search.tags ?? [], [search.tags]);
 	const domain = search.domain;
@@ -317,8 +354,13 @@ export function FavouritesPage({
 	if (!me) return null;
 
 	const folderLabel = (folder: FavouriteNode) =>
-		folder.id === root?.id ? t("favourites.title") : label(folder);
+		folder.id === root?.id && !sharedId ? t("favourites.title") : label(folder);
 	const actions: Actions = {
+		...permissions,
+		share: sharedId
+			? undefined
+			: (folder) =>
+					setSharing({ kind: "folder", id: folder.id, title: label(folder) }),
 		add: (kind, parent) =>
 			setEditing({ kind, parent, parentLabel: folderLabel(parent) }),
 		edit: (node) => setEditing({ node }),
@@ -426,274 +468,351 @@ export function FavouritesPage({
 	};
 
 	return (
-		<section className={`${widePage} pt-12`}>
-			<div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-				<div>
-					<h1 className="text-3xl font-semibold tracking-tight">
-						{t("favourites.title")}
-					</h1>
-					<p className="mt-2 max-w-[60ch] text-muted">
-						{t("favourites.intro")}
-					</p>
-				</div>
-				{root && (
-					<div className="flex shrink-0 gap-2">
-						<button
-							type="button"
-							className={secondaryButton}
-							onClick={() => actions.add("folder", root)}
-						>
-							<FolderPlus className="size-4" aria-hidden />
-							{t("favourites.addFolder")}
-						</button>
-						<button
-							type="button"
-							className={secondaryButton}
-							onClick={() => actions.add("link", root)}
-						>
-							<Plus className="size-4" aria-hidden />
-							{t("favourites.addLink")}
-						</button>
-					</div>
-				)}
-			</div>
-			{root && !isEmpty && (
-				<div className="mt-8">
-					<div className="flex items-center gap-2">
-						<div className="relative min-w-0 flex-1">
-							<Search
-								className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
-								aria-hidden
-							/>
-							<input
-								ref={searchInput}
-								type="search"
-								value={text}
-								onChange={(event) => changeText(event.target.value)}
-								aria-label={t("favourites.search.label")}
-								placeholder={t("favourites.search.placeholder")}
-								className="w-full rounded-lg border border-line bg-paper/40 py-2 pr-3 pl-9 text-sm outline-none focus:border-ink"
-							/>
+		<SharedFolderContext.Provider value={sharedId}>
+			<section className={`${widePage} pt-12`}>
+				<div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+					{sharedId ? (
+						<SharedHeader data={shared.data} />
+					) : (
+						<div>
+							<h1 className="text-3xl font-semibold tracking-tight">
+								{t("favourites.title")}
+							</h1>
+							<p className="mt-2 max-w-[60ch] text-muted">
+								{t("favourites.intro")}
+							</p>
 						</div>
-						<TagFilter
-							available={tagCounts(root)}
-							chosen={tags}
-							onChange={setTags}
-						/>
-						{shownFolders.length > 0 && (
+					)}
+					{root && permissions.canAdd(root) && (
+						<div className="flex shrink-0 gap-2">
 							<button
 								type="button"
-								className={secondaryIconButton}
-								aria-label={t(
-									anyExpanded
-										? "favourites.collapseAll"
-										: "favourites.expandAll",
-								)}
-								title={t(
-									anyExpanded
-										? "favourites.collapseAll"
-										: "favourites.expandAll",
-								)}
-								onClick={() =>
-									setCollapsed(new Set(anyExpanded ? shownFolders : []))
-								}
+								className={secondaryButton}
+								onClick={() => actions.add("folder", root)}
 							>
-								{anyExpanded ? (
-									<ChevronsDownUp className="size-4" aria-hidden />
-								) : (
-									<ChevronsUpDown className="size-4" aria-hidden />
-								)}
-							</button>
-						)}
-					</div>
-					<div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-						{tags.map((tag) => (
-							<span
-								key={tag}
-								className="inline-flex items-center gap-1 rounded-full bg-paper py-0.5 pr-1 pl-2.5 text-muted"
-							>
-								{tag}
-								<button
-									type="button"
-									className="inline-flex size-5 items-center justify-center rounded-full hover:bg-surface hover:text-ink"
-									aria-label={t("favourites.tagFilter.remove", { tag })}
-									onClick={() =>
-										setTags(tags.filter((chosen) => chosen !== tag))
-									}
-								>
-									<X className="size-3" aria-hidden />
-								</button>
-							</span>
-						))}
-						{domain && (
-							<span className="inline-flex items-center gap-1 rounded-full bg-paper py-0.5 pr-1 pl-2.5 text-muted">
-								{t("favourites.domainFilter.chip", { domain })}
-								<button
-									type="button"
-									className="inline-flex size-5 items-center justify-center rounded-full hover:bg-surface hover:text-ink"
-									aria-label={t("favourites.domainFilter.remove", { domain })}
-									onClick={() => onSearchChange({ domain: undefined })}
-								>
-									<X className="size-3" aria-hidden />
-								</button>
-							</span>
-						)}
-						<div className="ml-auto flex items-center gap-4">
-							{filtering && shown && (
-								<button
-									type="button"
-									className="text-muted underline-offset-2 hover:text-ink hover:underline"
-									onClick={clearFilters}
-								>
-									{t("favourites.clearFilters")}
-								</button>
-							)}
-							{selecting && shown && (
-								<button
-									type="button"
-									className="text-muted underline-offset-2 hover:text-ink hover:underline"
-									onClick={() =>
-										setSelected(
-											(shown.children ?? []).reduce(
-												(acc, node) => toggleSelection(node, acc, true),
-												selected,
-											),
-										)
-									}
-								>
-									{t("favourites.select.all")}
-								</button>
-							)}
-							<button
-								type="button"
-								className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium hover:bg-surface"
-								onClick={() => setManagingTags(true)}
-							>
-								<TagsIcon className="size-4" aria-hidden />
-								{t("favourites.manageTags.button")}
+								<FolderPlus className="size-4" aria-hidden />
+								{t("favourites.addFolder")}
 							</button>
 							<button
 								type="button"
-								aria-pressed={selecting}
-								className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium hover:bg-surface aria-pressed:bg-surface"
-								onClick={() =>
-									selecting ? stopSelecting() : setSelecting(true)
-								}
+								className={secondaryButton}
+								onClick={() => actions.add("link", root)}
 							>
-								{selecting ? (
-									t("favourites.select.done")
-								) : (
+								<Plus className="size-4" aria-hidden />
+								{t("favourites.addLink")}
+							</button>
+						</div>
+					)}
+				</div>
+				{root && !isEmpty && (
+					<div className="mt-8">
+						<div className="flex items-center gap-2">
+							<div className="relative min-w-0 flex-1">
+								<Search
+									className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
+									aria-hidden
+								/>
+								<input
+									ref={searchInput}
+									type="search"
+									value={text}
+									onChange={(event) => changeText(event.target.value)}
+									aria-label={t("favourites.search.label")}
+									placeholder={t("favourites.search.placeholder")}
+									className="w-full rounded-lg border border-line bg-paper/40 py-2 pr-3 pl-9 text-sm outline-none focus:border-ink"
+								/>
+							</div>
+							<TagFilter
+								available={tagCounts(root)}
+								chosen={tags}
+								onChange={setTags}
+							/>
+							{shownFolders.length > 0 && (
+								<button
+									type="button"
+									className={secondaryIconButton}
+									aria-label={t(
+										anyExpanded
+											? "favourites.collapseAll"
+											: "favourites.expandAll",
+									)}
+									title={t(
+										anyExpanded
+											? "favourites.collapseAll"
+											: "favourites.expandAll",
+									)}
+									onClick={() =>
+										setCollapsed(new Set(anyExpanded ? shownFolders : []))
+									}
+								>
+									{anyExpanded ? (
+										<ChevronsDownUp className="size-4" aria-hidden />
+									) : (
+										<ChevronsUpDown className="size-4" aria-hidden />
+									)}
+								</button>
+							)}
+						</div>
+						<div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+							{tags.map((tag) => (
+								<span
+									key={tag}
+									className="inline-flex items-center gap-1 rounded-full bg-paper py-0.5 pr-1 pl-2.5 text-muted"
+								>
+									{tag}
+									<button
+										type="button"
+										className="inline-flex size-5 items-center justify-center rounded-full hover:bg-surface hover:text-ink"
+										aria-label={t("favourites.tagFilter.remove", { tag })}
+										onClick={() =>
+											setTags(tags.filter((chosen) => chosen !== tag))
+										}
+									>
+										<X className="size-3" aria-hidden />
+									</button>
+								</span>
+							))}
+							{domain && (
+								<span className="inline-flex items-center gap-1 rounded-full bg-paper py-0.5 pr-1 pl-2.5 text-muted">
+									{t("favourites.domainFilter.chip", { domain })}
+									<button
+										type="button"
+										className="inline-flex size-5 items-center justify-center rounded-full hover:bg-surface hover:text-ink"
+										aria-label={t("favourites.domainFilter.remove", { domain })}
+										onClick={() => onSearchChange({ domain: undefined })}
+									>
+										<X className="size-3" aria-hidden />
+									</button>
+								</span>
+							)}
+							<div className="ml-auto flex items-center gap-4">
+								{filtering && shown && (
+									<button
+										type="button"
+										className="text-muted underline-offset-2 hover:text-ink hover:underline"
+										onClick={clearFilters}
+									>
+										{t("favourites.clearFilters")}
+									</button>
+								)}
+								{selecting && shown && (
+									<button
+										type="button"
+										className="text-muted underline-offset-2 hover:text-ink hover:underline"
+										onClick={() =>
+											setSelected(
+												(shown.children ?? []).reduce(
+													(acc, node) => toggleSelection(node, acc, true),
+													selected,
+												),
+											)
+										}
+									>
+										{t("favourites.select.all")}
+									</button>
+								)}
+								{/* Tags and bulk changes are the owner's. */}
+								{!sharedId && (
 									<>
-										<ListChecks className="size-4" aria-hidden />
-										{t("favourites.select.start")}
+										<button
+											type="button"
+											className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium hover:bg-surface"
+											onClick={() => setManagingTags(true)}
+										>
+											<TagsIcon className="size-4" aria-hidden />
+											{t("favourites.manageTags.button")}
+										</button>
+										<button
+											type="button"
+											aria-pressed={selecting}
+											className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium hover:bg-surface aria-pressed:bg-surface"
+											onClick={() =>
+												selecting ? stopSelecting() : setSelecting(true)
+											}
+										>
+											{selecting ? (
+												t("favourites.select.done")
+											) : (
+												<>
+													<ListChecks className="size-4" aria-hidden />
+													{t("favourites.select.start")}
+												</>
+											)}
+										</button>
 									</>
 								)}
-							</button>
+							</div>
 						</div>
 					</div>
-				</div>
-			)}
-			<div className="mt-4">
-				{tree.isPending ? (
-					<p className="text-muted">{t("common.loading")}</p>
-				) : tree.isError ? (
-					<p role="alert" className="text-sm text-danger">
-						{t("common.genericError")}
-					</p>
-				) : isEmpty ? (
-					<div className="mt-4 rounded-xl border border-dashed border-line bg-surface px-6 py-12 text-center">
-						<Star
-							className="mx-auto size-8 text-muted"
-							strokeWidth={1.75}
-							aria-hidden
-						/>
-						<h2 className="mt-4 text-lg font-semibold">
-							{t("favourites.emptyTitle")}
-						</h2>
-						<p className="mx-auto mt-1 max-w-[45ch] text-muted">
-							{t("favourites.emptyText")}
-						</p>
-					</div>
-				) : !shown ? (
-					<div className="rounded-xl border border-dashed border-line bg-surface px-6 py-12 text-center">
-						<SearchX
-							className="mx-auto size-8 text-muted"
-							strokeWidth={1.75}
-							aria-hidden
-						/>
-						<h2 className="mt-4 text-lg font-semibold">
-							{t("favourites.noMatch")}
-						</h2>
-						<button
-							type="button"
-							className={`${secondaryButton} mt-4`}
-							onClick={clearFilters}
-						>
-							{t("favourites.clearFilters")}
-						</button>
-					</div>
-				) : (
-					<>
-						{filtering && !selecting && (
-							<p className="mb-3 text-sm text-muted">
-								{t("favourites.reorderHint")}
-							</p>
-						)}
-						{bulkError && (
-							<p role="alert" className="mb-3 text-sm text-danger">
-								{t("favourites.bulk.deleteFailed")}
-							</p>
-						)}
-						{selecting && selected.size > 0 && (
-							<SelectionBar
-								links={counts.links}
-								folders={counts.folders}
-								moveCount={roots.length}
-								onAction={openBulk}
-								onDelete={deleteSelected}
-							/>
-						)}
-						<TreeView
-							root={shown}
-							collapsed={collapsed}
-							onCollapsedChange={setCollapsed}
-							movable={!filtering && !selecting}
-							selection={
-								selecting
-									? {
-											state: (node) => checkState(node, selected),
-											onToggle: toggleRow,
-										}
-									: undefined
-							}
-							terms={filter.terms}
-							highlighted={highlighted}
-							actions={actions}
-							folderLabel={folderLabel}
-						/>
-					</>
 				)}
-			</div>
-			<NodeDialog target={editing} onClose={() => setEditing(null)} />
-			<DeleteDialog target={deleting} onClose={() => setDeleting(null)} />
-			<BulkDialog target={bulkDialog} onClose={() => setBulkDialog(null)} />
-			<ManageTagsDialog
-				open={managingTags}
-				onClose={() => setManagingTags(false)}
-				onFilter={(tag) => {
-					setManagingTags(false);
-					onSearchChange({ tags: [tag] });
-				}}
-				onChange={onTagChange}
-			/>
-			<Toast
-				toast={toast}
-				onClose={() => {
-					setToast(null);
-					commitDelete();
-				}}
-			/>
-		</section>
+				<div className="mt-4">
+					{tree.isPending ? (
+						<p className="text-muted">{t("common.loading")}</p>
+					) : tree.isError && sharedId ? (
+						<div className="mt-4 rounded-xl border border-dashed border-line bg-surface px-6 py-12 text-center">
+							<Folder
+								className="mx-auto size-8 text-muted"
+								strokeWidth={1.75}
+								aria-hidden
+							/>
+							<h2 className="mt-4 text-lg font-semibold">
+								{t("favourites.shared.unavailableTitle")}
+							</h2>
+							<p className="mx-auto mt-1 max-w-[45ch] text-muted">
+								{t("favourites.shared.unavailableText")}
+							</p>
+							<Link to="/shared" className={`${secondaryButton} mt-4`}>
+								{t("favourites.shared.backToShared")}
+							</Link>
+						</div>
+					) : tree.isError ? (
+						<p role="alert" className="text-sm text-danger">
+							{t("common.genericError")}
+						</p>
+					) : isEmpty ? (
+						<div className="mt-4 rounded-xl border border-dashed border-line bg-surface px-6 py-12 text-center">
+							{sharedId ? (
+								<Folder
+									className="mx-auto size-8 text-muted"
+									strokeWidth={1.75}
+									aria-hidden
+								/>
+							) : (
+								<Star
+									className="mx-auto size-8 text-muted"
+									strokeWidth={1.75}
+									aria-hidden
+								/>
+							)}
+							<h2 className="mt-4 text-lg font-semibold">
+								{sharedId
+									? t("favourites.shared.emptyTitle")
+									: t("favourites.emptyTitle")}
+							</h2>
+							<p className="mx-auto mt-1 max-w-[45ch] text-muted">
+								{!sharedId
+									? t("favourites.emptyText")
+									: root && permissions.canAdd(root)
+										? t("favourites.shared.emptyTextEdit")
+										: t("favourites.shared.emptyTextRead")}
+							</p>
+						</div>
+					) : !shown ? (
+						<div className="rounded-xl border border-dashed border-line bg-surface px-6 py-12 text-center">
+							<SearchX
+								className="mx-auto size-8 text-muted"
+								strokeWidth={1.75}
+								aria-hidden
+							/>
+							<h2 className="mt-4 text-lg font-semibold">
+								{t("favourites.noMatch")}
+							</h2>
+							<button
+								type="button"
+								className={`${secondaryButton} mt-4`}
+								onClick={clearFilters}
+							>
+								{t("favourites.clearFilters")}
+							</button>
+						</div>
+					) : (
+						<>
+							{filtering && !selecting && (
+								<p className="mb-3 text-sm text-muted">
+									{t("favourites.reorderHint")}
+								</p>
+							)}
+							{bulkError && (
+								<p role="alert" className="mb-3 text-sm text-danger">
+									{t("favourites.bulk.deleteFailed")}
+								</p>
+							)}
+							{selecting && selected.size > 0 && (
+								<SelectionBar
+									links={counts.links}
+									folders={counts.folders}
+									moveCount={roots.length}
+									onAction={openBulk}
+									onDelete={deleteSelected}
+								/>
+							)}
+							<TreeView
+								root={shown}
+								collapsed={collapsed}
+								onCollapsedChange={setCollapsed}
+								movable={!filtering && !selecting}
+								selection={
+									selecting
+										? {
+												state: (node) => checkState(node, selected),
+												onToggle: toggleRow,
+											}
+										: undefined
+								}
+								terms={filter.terms}
+								highlighted={highlighted}
+								actions={actions}
+								folderLabel={folderLabel}
+								queryKey={
+									sharedId
+										? sharedFavouritesQueryKey(sharedId)
+										: favouritesQueryKey
+								}
+								sharedRoot={!!sharedId}
+							/>
+						</>
+					)}
+				</div>
+				<NodeDialog target={editing} onClose={() => setEditing(null)} />
+				<ShareDialog target={sharing} onClose={() => setSharing(null)} />
+				<DeleteDialog target={deleting} onClose={() => setDeleting(null)} />
+				<BulkDialog target={bulkDialog} onClose={() => setBulkDialog(null)} />
+				<ManageTagsDialog
+					open={managingTags}
+					onClose={() => setManagingTags(false)}
+					onFilter={(tag) => {
+						setManagingTags(false);
+						onSearchChange({ tags: [tag] });
+					}}
+					onChange={onTagChange}
+				/>
+				<Toast
+					toast={toast}
+					onClose={() => {
+						setToast(null);
+						commitDelete();
+					}}
+				/>
+			</section>
+		</SharedFolderContext.Provider>
+	);
+}
+
+/** The name of a shared folder, who shared it and what the user may do. */
+function SharedHeader({ data }: { data: SharedFavourites | undefined }) {
+	const { t } = useTranslation();
+	if (!data) {
+		return (
+			<h1 className="text-3xl font-semibold tracking-tight">
+				{t("favourites.title")}
+			</h1>
+		);
+	}
+	return (
+		<div className="min-w-0">
+			<h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
+				<Folder className="size-7 shrink-0 text-muted" aria-hidden />
+				<span className="truncate">{label(data.node)}</span>
+			</h1>
+			<p className="mt-2 text-muted">
+				{t("favourites.shared.by", {
+					name: data.owner.name ?? data.owner.slug,
+				})}
+				<span className="ml-2 rounded-full bg-paper px-2 py-0.5 text-xs">
+					{data.level === "edit" ? t("sharing.canEdit") : t("sharing.canView")}
+				</span>
+			</p>
+		</div>
 	);
 }
 
@@ -793,6 +912,8 @@ function TreeView({
 	highlighted,
 	actions,
 	folderLabel,
+	queryKey,
+	sharedRoot,
 }: {
 	root: FavouriteNode;
 	collapsed: ReadonlySet<string>;
@@ -808,6 +929,10 @@ function TreeView({
 	highlighted: string | null;
 	actions: Actions;
 	folderLabel: (folder: FavouriteNode) => string;
+	/** The query the tree comes from, the own tree or a shared folder. */
+	queryKey: readonly unknown[];
+	/** Whether the root is a shared folder rather than the own tree's root. */
+	sharedRoot: boolean;
 }) {
 	const { t } = useTranslation();
 	const queryClient = useQueryClient();
@@ -827,19 +952,23 @@ function TreeView({
 		mutationFn: (v: { id: string; parentId: string; position: number }) =>
 			moveFavourite(v.id, v.parentId, v.position),
 		onMutate: async (v) => {
-			await queryClient.cancelQueries({ queryKey: favouritesQueryKey });
-			const previous =
-				queryClient.getQueryData<FavouriteNode>(favouritesQueryKey);
+			await queryClient.cancelQueries({ queryKey });
+			const previous = queryClient.getQueryData<
+				FavouriteNode | SharedFavourites
+			>(queryKey);
 			if (previous) {
-				queryClient.setQueryData(favouritesQueryKey, (tree: FavouriteNode) =>
-					applyMoveSafe(tree, v),
+				queryClient.setQueryData(
+					queryKey,
+					"node" in previous
+						? { ...previous, node: applyMoveSafe(previous.node, v) }
+						: applyMoveSafe(previous, v),
 				);
 			}
 			return { previous };
 		},
 		onError: (_error, _v, context) => {
 			if (context?.previous) {
-				queryClient.setQueryData(favouritesQueryKey, context.previous);
+				queryClient.setQueryData(queryKey, context.previous);
 			}
 		},
 		onSettled: () =>
@@ -862,6 +991,9 @@ function TreeView({
 		if (!slot || sameSlot(currentSlot(root, id), { ...slot, into: false })) {
 			return;
 		}
+		// In a shared folder, only into folders the user may add to.
+		const target = findNode(root, slot.parentId);
+		if (!target || !actions.canAdd(target)) return;
 		move.mutate({ id, parentId: slot.parentId, position: slot.position });
 	}
 
@@ -1005,7 +1137,7 @@ function TreeView({
 								if (!next.delete(node.id)) next.add(node.id);
 								onCollapsedChange(next);
 							}}
-							movable={movable}
+							movable={movable && actions.canChange(node)}
 							check={
 								selection && {
 									state: selection.state(node),
@@ -1028,7 +1160,10 @@ function TreeView({
 					))}
 				</ul>
 			</div>
-			<RootEnd visible={activeId !== null} />
+			<RootEnd
+				visible={activeId !== null && actions.canAdd(root)}
+				shared={sharedRoot}
+			/>
 			<output aria-live="assertive" className="sr-only">
 				{announcement}
 			</output>
@@ -1053,7 +1188,7 @@ function applyMoveSafe(
 	return applyMove(tree, v.id, v.parentId, v.position);
 }
 
-function RootEnd({ visible }: { visible: boolean }) {
+function RootEnd({ visible, shared }: { visible: boolean; shared: boolean }) {
 	const { t } = useTranslation();
 	const { setNodeRef, isOver } = useDroppable({ id: ROOT_END });
 	return (
@@ -1065,7 +1200,8 @@ function RootEnd({ visible }: { visible: boolean }) {
 					: "h-0"
 			}
 		>
-			{visible && t("favourites.dropAtEnd")}
+			{visible &&
+				(shared ? t("favourites.shared.dropAtEnd") : t("favourites.dropAtEnd"))}
 		</div>
 	);
 }
@@ -1121,49 +1257,60 @@ function TreeRow({
 	const name = label(node);
 	const isFolder = node.kind === "folder";
 
-	let actionButtons: ReactNode = (
+	const actionButtons: ReactNode = (
 		<>
-			<button
-				type="button"
-				className={iconButton}
-				aria-label={t("favourites.edit", { name })}
-				onClick={() => actions.edit(node)}
-			>
-				<Pencil className="size-4" aria-hidden />
-			</button>
-			<button
-				type="button"
-				className={`${iconButton} hover:text-danger`}
-				aria-label={t("favourites.delete", { name })}
-				onClick={() => actions.remove(node)}
-			>
-				<Trash2 className="size-4" aria-hidden />
-			</button>
+			{isFolder && actions.canAdd(node) && (
+				<>
+					<button
+						type="button"
+						className={iconButton}
+						aria-label={t("favourites.addFolderTo", { name })}
+						onClick={() => actions.add("folder", node)}
+					>
+						<FolderPlus className="size-4" aria-hidden />
+					</button>
+					<button
+						type="button"
+						className={iconButton}
+						aria-label={t("favourites.addLinkTo", { name })}
+						onClick={() => actions.add("link", node)}
+					>
+						<Plus className="size-4" aria-hidden />
+					</button>
+				</>
+			)}
+			{isFolder && actions.share && (
+				<button
+					type="button"
+					className={iconButton}
+					aria-label={t("sharing.shareNamed", { title: name })}
+					onClick={() => actions.share?.(node)}
+				>
+					<Share2 className="size-4" aria-hidden />
+				</button>
+			)}
+			{actions.canChange(node) && (
+				<>
+					<button
+						type="button"
+						className={iconButton}
+						aria-label={t("favourites.edit", { name })}
+						onClick={() => actions.edit(node)}
+					>
+						<Pencil className="size-4" aria-hidden />
+					</button>
+					<button
+						type="button"
+						className={`${iconButton} hover:text-danger`}
+						aria-label={t("favourites.delete", { name })}
+						onClick={() => actions.remove(node)}
+					>
+						<Trash2 className="size-4" aria-hidden />
+					</button>
+				</>
+			)}
 		</>
 	);
-	if (isFolder) {
-		actionButtons = (
-			<>
-				<button
-					type="button"
-					className={iconButton}
-					aria-label={t("favourites.addFolderTo", { name })}
-					onClick={() => actions.add("folder", node)}
-				>
-					<FolderPlus className="size-4" aria-hidden />
-				</button>
-				<button
-					type="button"
-					className={iconButton}
-					aria-label={t("favourites.addLinkTo", { name })}
-					onClick={() => actions.add("link", node)}
-				>
-					<Plus className="size-4" aria-hidden />
-				</button>
-				{actionButtons}
-			</>
-		);
-	}
 
 	return (
 		<li
@@ -1257,6 +1404,15 @@ function TreeRow({
 								{t("favourites.linkCount", { count: linkCount })}
 							</span>
 						</span>
+						{node.shared && (
+							<span
+								className="inline-flex shrink-0 items-center text-accent"
+								title={t("favourites.sharedMarker")}
+							>
+								<Share2 className="size-3.5" aria-hidden />
+								<span className="sr-only">{t("favourites.sharedMarker")}</span>
+							</span>
+						)}
 					</>
 				) : (
 					<a
@@ -1268,6 +1424,13 @@ function TreeRow({
 					>
 						<Highlighted text={name} terms={terms} />
 					</a>
+				)}
+				{node.createdBy && (
+					<span className="hidden shrink-0 text-xs text-muted md:inline">
+						{t("favourites.addedBy", {
+							name: node.createdBy.name ?? node.createdBy.slug,
+						})}
+					</span>
 				)}
 				{node.tags && node.tags.length > 0 && (
 					// Only takes the room the name leaves; tags that don't fit wrap

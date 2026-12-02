@@ -5,7 +5,10 @@ import { api } from "#/lib/api";
 /** What a share allows. */
 export type ShareLevel = "read" | "edit";
 
-/** An entry of a dashboard's access list: `user` or `group` is set. */
+/** What can be shared: a dashboard or a favourite folder. */
+export type ShareKind = "dashboard" | "folder";
+
+/** An entry of an access list: `user` or `group` is set. */
 export type Share = {
 	id: string;
 	level: ShareLevel;
@@ -23,74 +26,89 @@ export type SharedDashboard = {
 	level: ShareLevel;
 };
 
+/** A favourite folder of someone else shared with the user. */
+export type SharedFolder = {
+	id: string;
+	name: string;
+	ownerSlug: string;
+	ownerName: string;
+	level: ShareLevel;
+};
+
+export type SharedWithMe = {
+	dashboards: SharedDashboard[];
+	folders: SharedFolder[];
+};
+
 export const sharesQueryKey = ["shares"] as const;
 export const sharedWithMeQueryKey = ["shared-with-me"] as const;
 
-export function sharesQueryOptions(dashboardId: string) {
+function sharesPath(kind: ShareKind, id: string) {
+	return `/api/shares/${kind}/${encodeURIComponent(id)}`;
+}
+
+export function sharesQueryOptions(kind: ShareKind, id: string) {
 	return queryOptions({
-		queryKey: [...sharesQueryKey, dashboardId],
-		queryFn: () =>
-			api<ShareList>(
-				`/api/shares/dashboard/${encodeURIComponent(dashboardId)}`,
-			),
+		queryKey: [...sharesQueryKey, kind, id],
+		queryFn: () => api<ShareList>(sharesPath(kind, id)),
 	});
 }
 
 export const sharedWithMeQueryOptions = queryOptions({
 	queryKey: sharedWithMeQueryKey,
-	queryFn: () => api<{ dashboards: SharedDashboard[] }>("/api/shared-with-me"),
+	queryFn: () => api<SharedWithMe>("/api/shared-with-me"),
 });
 
 export function shareWithGroup(
-	dashboardId: string,
+	kind: ShareKind,
+	id: string,
 	groupId: string,
 	level: ShareLevel,
 ) {
-	return api<Share>(
-		`/api/shares/dashboard/${encodeURIComponent(dashboardId)}`,
-		{
-			method: "POST",
-			json: { groupId, level },
-		},
-	);
+	return api<Share>(sharesPath(kind, id), {
+		method: "POST",
+		json: { groupId, level },
+	});
 }
 
 export function setShareLevel(
-	dashboardId: string,
+	kind: ShareKind,
+	id: string,
 	shareId: string,
 	level: ShareLevel,
 ) {
-	return api<Share>(
-		`/api/shares/dashboard/${encodeURIComponent(dashboardId)}/${encodeURIComponent(shareId)}`,
-		{ method: "PATCH", json: { level } },
-	);
+	return api<Share>(`${sharesPath(kind, id)}/${encodeURIComponent(shareId)}`, {
+		method: "PATCH",
+		json: { level },
+	});
 }
 
-export function removeShare(dashboardId: string, shareId: string) {
-	return api<void>(
-		`/api/shares/dashboard/${encodeURIComponent(dashboardId)}/${encodeURIComponent(shareId)}`,
-		{ method: "DELETE" },
-	);
+export function removeShare(kind: ShareKind, id: string, shareId: string) {
+	return api<void>(`${sharesPath(kind, id)}/${encodeURIComponent(shareId)}`, {
+		method: "DELETE",
+	});
 }
 
-export function inviteToDashboard(
-	dashboardId: string,
+export function invite(
+	kind: ShareKind,
+	id: string,
 	email: string,
 	level: ShareLevel,
 	locale: string | undefined,
 ) {
-	return api<SentInvitation>(
-		`/api/shares/dashboard/${encodeURIComponent(dashboardId)}/invitations`,
-		{ method: "POST", json: { email, level, locale } },
-	);
+	return api<SentInvitation>(`${sharesPath(kind, id)}/invitations`, {
+		method: "POST",
+		json: { email, level, locale },
+	});
 }
 
-export function revokeDashboardInvitation(
-	dashboardId: string,
+export function revokeInvitation(
+	kind: ShareKind,
+	id: string,
 	invitationId: string,
 ) {
 	return api<void>(
-		`/api/shares/dashboard/${encodeURIComponent(dashboardId)}/invitations/${encodeURIComponent(invitationId)}`,
+		`${sharesPath(kind, id)}/invitations/${encodeURIComponent(invitationId)}`,
 		{ method: "DELETE" },
 	);
 }

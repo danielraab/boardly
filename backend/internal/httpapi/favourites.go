@@ -48,6 +48,9 @@ func (a *api) withIcons(ctx context.Context, roots ...*favourites.Node) error {
 
 func (a *api) getFavourites(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
+	if id := r.URL.Query().Get("shared"); id != "" {
+		return a.getSharedFavourites(w, r, user.ID, id)
+	}
 	root, err := a.favourites.Tree(r.Context(), user.ID)
 	if err != nil {
 		return err
@@ -71,11 +74,27 @@ func (a *api) createFavourite(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	node, err := a.favourites.Create(r.Context(), user.ID, favourites.NewNode{
-		ParentID: body.ParentID, Kind: body.Kind, Title: body.Title, URL: body.URL, Tags: body.Tags,
+	ownerID, createdBy := user.ID, ""
+	if body.ParentID != "" {
+		acc, err := a.favourites.Access(r.Context(), user.ID, body.ParentID)
+		if err != nil {
+			return favouritesError(err)
+		}
+		if acc.Node != favourites.LevelOwner {
+			if err := acc.CanEdit(); err != nil {
+				return favouritesError(err)
+			}
+			ownerID, createdBy = acc.OwnerID, user.ID
+		}
+	}
+	node, err := a.favourites.Create(r.Context(), ownerID, favourites.NewNode{
+		ParentID: body.ParentID, Kind: body.Kind, Title: body.Title, URL: body.URL, Tags: body.Tags, CreatedBy: createdBy,
 	})
 	if err != nil {
 		return favouritesError(err)
+	}
+	if err := a.favourites.SetCreatedBy(r.Context(), node); err != nil {
+		return err
 	}
 	if err := a.withIcons(r.Context(), node); err != nil {
 		return err
@@ -96,11 +115,18 @@ func (a *api) updateFavourite(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	node, err := a.favourites.Update(r.Context(), user.ID, r.PathValue("id"), favourites.Patch{
+	acc, err := a.changeableFavourite(r.Context(), user.ID, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	node, err := a.favourites.Update(r.Context(), acc.OwnerID, r.PathValue("id"), favourites.Patch{
 		Title: body.Title, URL: body.URL, Tags: body.Tags, Description: body.Description, RemovePreview: body.RemovePreview,
 	})
 	if err != nil {
 		return favouritesError(err)
+	}
+	if err := a.favourites.SetCreatedBy(r.Context(), node); err != nil {
+		return err
 	}
 	if err := a.withIcons(r.Context(), node); err != nil {
 		return err
@@ -118,7 +144,20 @@ func (a *api) moveFavourite(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	if err := a.favourites.Move(r.Context(), user.ID, r.PathValue("id"), body.ParentID, body.Position); err != nil {
+	acc, err := a.favourites.Access(r.Context(), user.ID, r.PathValue("id"))
+	if err != nil {
+		return favouritesError(err)
+	}
+	if acc.Node != favourites.LevelOwner {
+		target, err := a.favourites.Access(r.Context(), user.ID, body.ParentID)
+		if err != nil {
+			return favouritesError(err)
+		}
+		if err := acc.CanMoveInto(target); err != nil {
+			return favouritesError(err)
+		}
+	}
+	if err := a.favourites.Move(r.Context(), acc.OwnerID, r.PathValue("id"), body.ParentID, body.Position); err != nil {
 		return favouritesError(err)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -131,7 +170,11 @@ func (a *api) deleteFavourite(w http.ResponseWriter, r *http.Request) error {
 		return NewError(http.StatusBadRequest, "invalid_request", "children must be delete or move")
 	}
 	user, _ := CurrentUser(r.Context())
-	if err := a.favourites.Delete(r.Context(), user.ID, r.PathValue("id"), mode); err != nil {
+	acc, err := a.changeableFavourite(r.Context(), user.ID, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if err := a.favourites.Delete(r.Context(), acc.OwnerID, r.PathValue("id"), mode); err != nil {
 		return favouritesError(err)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -158,7 +201,11 @@ func (a *api) bulkFavourites(w http.ResponseWriter, r *http.Request) error {
 		op.Tags = *body.Tags
 	}
 	user, _ := CurrentUser(r.Context())
-	err := a.favourites.Bulk(r.Context(), user.ID, op)
+	ownerID, err := a.bulkOwner(r.Context(), user.ID, op)
+	if err != nil {
+		return favouritesError(err)
+	}
+	err = a.favourites.Bulk(r.Context(), ownerID, op)
 	if errors.Is(err, favourites.ErrInvalidField) {
 		return invalid
 	}
@@ -171,6 +218,9 @@ func (a *api) bulkFavourites(w http.ResponseWriter, r *http.Request) error {
 
 func (a *api) suggestTags(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
+	if id := r.URL.Query().Get("shared"); id != "" {
+		return a.suggestSharedTags(w, r, user.ID, id)
+	}
 	if r.URL.Query().Get("all") == "true" {
 		tags, err := a.favourites.ListTags(r.Context(), user.ID)
 		if err != nil {
