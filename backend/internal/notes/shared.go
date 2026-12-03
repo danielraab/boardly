@@ -362,7 +362,7 @@ func (s *Store) OwnSharedCategories(ctx context.Context, userID string) (map[str
 // and who created the note. They take the viewer's ID twice and need
 // sharedCategoriesCTE.
 const viewColumns = `o.id, o.slug, o.name, o.delete_after IS NOT NULL,
-	EXISTS (SELECT 1 FROM shares x WHERE x.note_id = notes.id) OR notes.category_id IN (SELECT id FROM own_shared),
+	EXISTS (SELECT 1 FROM shares x WHERE x.note_id = notes.id) OR EXISTS (SELECT 1 FROM own_shared WHERE own_shared.id = notes.category_id),
 	` + viewerLevel + `,
 	(SELECT shared_cats.edit FROM shared_cats WHERE shared_cats.id = notes.category_id),
 	f.pinned, f.archived, c.title, cb.id, cb.slug, cb.name`

@@ -403,3 +403,32 @@ type shareListed struct {
 	ID    string `json:"id"`
 	Level string `json:"level"`
 }
+
+// The owner's notes list mustn't fail on notes outside any category once one
+// of their categories is shared: NULL IN (...) is NULL, not false.
+func TestOwnerListsUncategorizedNotesAfterSharingACategory(t *testing.T) {
+	s := newServer(t)
+	c := newSharedCategories(t, s)
+	if rec := s.req("POST", "/api/notes", `{"title":"Loose"}`, withCookie(c.ann)); rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	s.shareCategorySQL(t, "ann@example.org", c.errands, "bob@example.org", "edit")
+
+	rec := s.req("GET", "/api/notes?include=shared", "", withCookie(c.ann))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	shared := map[string]bool{}
+	for _, n := range decodeJSONBody[[]struct {
+		Title  string `json:"title"`
+		Shared bool   `json:"shared"`
+	}](t, rec) {
+		shared[n.Title] = n.Shared
+	}
+	want := map[string]bool{"Loose": false, "Groceries": true, "Prescriptions": true}
+	for title, w := range want {
+		if got, ok := shared[title]; !ok || got != w {
+			t.Errorf("%s: shared %v (listed %v), want %v", title, got, ok, w)
+		}
+	}
+}
