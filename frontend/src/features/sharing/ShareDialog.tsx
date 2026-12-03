@@ -22,6 +22,7 @@ import {
 import { Toggle } from "#/features/dashboards/DashboardDialog";
 import { favouritesQueryKey } from "#/features/favourites/api";
 import { groupsQueryOptions } from "#/features/groups/api";
+import { notesQueryKey } from "#/features/notes/api";
 import { ApiError } from "#/lib/api";
 import {
 	invite as inviteTo,
@@ -38,7 +39,8 @@ import {
 
 /**
  * What the share dialog is for: a dashboard (the default kind), which can
- * also be made public, or a favourite folder with everything inside it.
+ * also be made public, a favourite folder with everything inside it, or a
+ * note.
  */
 export type ShareTarget = {
 	kind?: ShareKind;
@@ -112,6 +114,10 @@ function ShareForm({ target }: { target: ShareTarget }) {
 		// The tree marks shared folders.
 		if (kind === "folder") {
 			void queryClient.invalidateQueries({ queryKey: favouritesQueryKey });
+		}
+		// Cards mark shared notes.
+		if (kind === "note") {
+			void queryClient.invalidateQueries({ queryKey: notesQueryKey });
 		}
 	};
 
@@ -193,6 +199,8 @@ function ShareForm({ target }: { target: ShareTarget }) {
 			<div className="mt-5 space-y-5">
 				{kind === "folder" ? (
 					<p className="text-sm text-muted">{t("sharing.dialog.folderHint")}</p>
+				) : kind === "note" ? (
+					<p className="text-sm text-muted">{t("sharing.dialog.noteHint")}</p>
 				) : (
 					<Toggle
 						id="share-public"
@@ -211,7 +219,9 @@ function ShareForm({ target }: { target: ShareTarget }) {
 					<p className="mt-1 text-sm text-muted">
 						{kind === "folder"
 							? t("sharing.dialog.folderLevelHint")
-							: t("sharing.dialog.levelHint")}
+							: kind === "note"
+								? t("sharing.dialog.noteLevelHint")
+								: t("sharing.dialog.levelHint")}
 					</p>
 				</div>
 

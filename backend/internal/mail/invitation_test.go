@@ -34,22 +34,27 @@ func TestRenderInvitationGolden(t *testing.T) {
 	for _, tt := range []struct {
 		locale, golden      string
 		group, edit, folder bool
+		note                bool
 	}{
-		{"en", "invitation_en", false, false, false},
-		{"de", "invitation_de", false, false, false},
-		{"fr", "invitation_en", false, false, false}, // unknown locale falls back to English
-		{"en", "invitation_group_en", true, false, false},
-		{"de", "invitation_group_de", true, false, false},
-		{"en", "invitation_edit_en", false, true, false},
-		{"de", "invitation_edit_de", false, true, false},
-		{"en", "invitation_folder_en", false, false, true},
-		{"de", "invitation_folder_de", false, false, true},
-		{"en", "invitation_folder_edit_en", false, true, true},
-		{"de", "invitation_folder_edit_de", false, true, true},
+		{"en", "invitation_en", false, false, false, false},
+		{"de", "invitation_de", false, false, false, false},
+		{"fr", "invitation_en", false, false, false, false}, // unknown locale falls back to English
+		{"en", "invitation_group_en", true, false, false, false},
+		{"de", "invitation_group_de", true, false, false, false},
+		{"en", "invitation_edit_en", false, true, false, false},
+		{"de", "invitation_edit_de", false, true, false, false},
+		{"en", "invitation_folder_en", false, false, true, false},
+		{"de", "invitation_folder_de", false, false, true, false},
+		{"en", "invitation_folder_edit_en", false, true, true, false},
+		{"de", "invitation_folder_edit_de", false, true, true, false},
+		{"en", "invitation_note_en", false, false, false, true},
+		{"de", "invitation_note_de", false, false, false, true},
+		{"en", "invitation_note_edit_en", false, true, false, true},
+		{"de", "invitation_note_edit_de", false, true, false, true},
 	} {
 		t.Run(tt.golden+"/"+tt.locale, func(t *testing.T) {
 			data := invitationData
-			data.IsGroup, data.CanEdit, data.IsFolder = tt.group, tt.edit, tt.folder
+			data.IsGroup, data.CanEdit, data.IsFolder, data.IsNote = tt.group, tt.edit, tt.folder, tt.note
 			m, err := RenderInvitation(tt.locale, "bob@example.org", data)
 			if err != nil {
 				t.Fatal(err)

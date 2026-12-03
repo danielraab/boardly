@@ -8,31 +8,40 @@ import { fullPage } from "#/components/pageWidths";
 import { Toast, type ToastMessage } from "#/components/Toast";
 import { usePageTitle } from "#/lib/usePageTitle";
 import {
+	isOwnNote,
 	type Note,
 	noteCategoriesQueryOptions,
 	notesQueryKey,
-	notesQueryOptions,
+	notesWithSharedQueryOptions,
 } from "./api";
 import { SidePanel } from "./categories/SidePanel";
 import {
 	type CategoryFilter,
+	filterCategory,
 	filterNotes,
 	pinnedFirst,
 } from "./categories/tree";
 import { type CardSaveError, type EditFocus, NoteCard } from "./NoteCard";
 
-/** The category search param of /notes: a category ID, "none" or "archived". */
-export type NotesSearch = { category?: string };
+/**
+ * The search params of /notes: category is a category ID, "none",
+ * "archived" or "shared"; owner, with "shared", the slug of an owner.
+ */
+export type NotesSearch = { category?: string; owner?: string };
 
 export function filterOf(search: NotesSearch): CategoryFilter {
 	if (search.category === "none" || search.category === "archived")
 		return search.category;
+	if (search.category === "shared")
+		return search.owner ? { owner: search.owner } : "shared";
 	return search.category ? { id: search.category } : "all";
 }
 
 export function searchOf(filter: CategoryFilter): NotesSearch {
-	if (filter === "all") return { category: undefined };
-	return { category: typeof filter === "object" ? filter.id : filter };
+	if (filter === "all") return { category: undefined, owner: undefined };
+	if (typeof filter === "string") return { category: filter, owner: undefined };
+	if ("owner" in filter) return { category: "shared", owner: filter.owner };
+	return { category: filter.id, owner: undefined };
 }
 
 /**
@@ -63,7 +72,7 @@ export function NotesPage({
 	const { t } = useTranslation();
 	usePageTitle(t("notes.title"));
 	const queryClient = useQueryClient();
-	const notes = useQuery(notesQueryOptions);
+	const notes = useQuery(notesWithSharedQueryOptions);
 	const categories = useQuery(noteCategoriesQueryOptions);
 	const [toast, setToast] = useState<ToastMessage | null>(null);
 	const [editing, setEditing] = useState<{
@@ -75,12 +84,25 @@ export function NotesPage({
 	const allCategories = categories.data ?? [];
 	let filter = filterOf(search);
 	// An unknown category shows all notes.
+	const categoryId = filterCategory(filter);
 	if (
-		typeof filter === "object" &&
+		categoryId !== null &&
 		categories.data &&
-		!allCategories.some((c) => c.id === (filter as { id: string }).id)
+		!allCategories.some((c) => c.id === categoryId)
 	) {
 		filter = "all";
+	}
+	// An owner who shares no note with the user shows all shared notes.
+	if (
+		typeof filter === "object" &&
+		"owner" in filter &&
+		notes.data &&
+		!notes.data.some(
+			(n) =>
+				!isOwnNote(n) && n.owner?.slug === (filter as { owner: string }).owner,
+		)
+	) {
+		filter = "shared";
 	}
 	const shown = filterNotes(ordered, allCategories, filter);
 
@@ -101,8 +123,9 @@ export function NotesPage({
 		});
 	};
 
-	const newNoteSearch =
-		typeof filter === "object" ? { category: filter.id } : {};
+	// A new note goes into the chosen category; from shared notes it has none.
+	const newCategory = filterCategory(filter);
+	const newNoteSearch = newCategory ? { category: newCategory } : {};
 
 	return (
 		<section className={`${fullPage} pt-12 pb-16`}>
@@ -158,7 +181,9 @@ export function NotesPage({
 								? t("notes.emptyArchived")
 								: filter === "all"
 									? t("notes.allArchived")
-									: t("notes.emptyCategory")}
+									: filterCategory(filter) === null && filter !== "none"
+										? t("notes.emptyShared")
+										: t("notes.emptyCategory")}
 						</p>
 					)}
 					{shown.length > 0 && (

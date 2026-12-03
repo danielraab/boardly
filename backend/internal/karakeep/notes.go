@@ -283,7 +283,7 @@ func (s *Service) updateNote(ctx context.Context, sc Scope, n notes.Note, in Upd
 		patch.Title = &t
 	}
 	if in.Text != nil && *in.Text != notes.ToMarkdown(n.Content, notes.NoteMarkdownAttachments(s.Origin, n)) {
-		att, err := s.Notes.UserMarkdownAttachments(ctx, sc.UserID, s.Origin)
+		att, err := s.Notes.UserMarkdownAttachments(ctx, sc.Notes.OwnerOf(n), s.Origin)
 		if err != nil {
 			return Bookmark{}, err
 		}
@@ -300,7 +300,10 @@ func (s *Service) updateNote(ctx context.Context, sc Scope, n notes.Note, in Upd
 	if patch.Title == nil && patch.Content == nil && patch.Archived == nil && patch.Pinned == nil {
 		return s.noteBookmark(sc.UserID, n), nil
 	}
-	updated, err := s.Notes.UpdateNote(ctx, sc.UserID, n.ID, n.Version, patch)
+	updated, err := s.Notes.SaveScoped(ctx, sc.Notes, n, n.Version, patch)
+	if errors.Is(err, notes.ErrNotFound) {
+		return Bookmark{}, favourites.ErrNotFound
+	}
 	if err != nil {
 		return Bookmark{}, err
 	}

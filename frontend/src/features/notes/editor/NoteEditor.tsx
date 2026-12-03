@@ -41,7 +41,8 @@ import { noteTransformers } from "./transformers";
  * passed to onAttachmentAdded. toolbarEnd is shown at the end of the toolbar
  * row, which stays in view while the content scrolls. A new replacement
  * replaces the content, e.g. with changes made elsewhere, without reporting
- * it as a change.
+ * it as a change. uploadNoteId is set for a note shared with the user, so
+ * files added to it belong to its owner.
  */
 export function NoteEditor({
 	initial,
@@ -53,6 +54,7 @@ export function NoteEditor({
 	toolbarEnd,
 	autoFocus = false,
 	replacement,
+	uploadNoteId,
 }: {
 	initial: NoteDoc;
 	onChange: (doc: NoteDoc) => void;
@@ -64,6 +66,7 @@ export function NoteEditor({
 	/** Puts the cursor at the end of the content on mount. */
 	autoFocus?: boolean;
 	replacement?: Replacement;
+	uploadNoteId?: string;
 }) {
 	const { t } = useTranslation();
 	const initialRef = useRef(initial);
@@ -129,6 +132,7 @@ export function NoteEditor({
 				</EditorLocations>
 			</EditorAttachmentsContext>
 			<AttachmentsPlugin
+				uploadNoteId={uploadNoteId}
 				onUploaded={(attachment) => {
 					setById((known) => ({ ...known, [attachment.id]: attachment }));
 					onAttachmentAdded?.(attachment);

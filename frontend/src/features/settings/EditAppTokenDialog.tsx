@@ -20,11 +20,11 @@ import {
 	appTokensQueryKey,
 	updateAppToken,
 } from "./appTokens/api";
-import { RootCategoryField } from "./CreateAppTokenDialog";
+import { IncludeSharedField, RootCategoryField } from "./CreateAppTokenDialog";
 
 /**
- * "Edit": changes the root folder and, for Karakeep, the root category of an
- * active token. The app keeps its API key.
+ * "Edit": changes the root folder and, for Karakeep and Memos, the root
+ * category and whether shared notes are included, of an active token. The app keeps its API key.
  */
 export function EditAppTokenDialog({ token }: { token: AppToken }) {
 	const { t } = useTranslation();
@@ -60,12 +60,16 @@ function EditForm({
 	const queryClient = useQueryClient();
 	const [rootId, setRootId] = useState(token.rootId ?? "");
 	const [rootCategoryId, setRootCategoryId] = useState(token.rootCategoryId);
+	const [includeShared, setIncludeShared] = useState(token.includeShared);
 
 	// Only what changed is sent.
 	const patch: AppTokenPatch = {};
 	if (rootId !== "" && rootId !== token.rootId) patch.rootId = rootId;
 	if (appHasNotes(token.app) && rootCategoryId !== token.rootCategoryId) {
 		patch.rootCategoryId = rootCategoryId;
+	}
+	if (appHasNotes(token.app) && includeShared !== token.includeShared) {
+		patch.includeShared = includeShared;
 	}
 	const unchanged = Object.keys(patch).length === 0;
 
@@ -126,6 +130,13 @@ function EditForm({
 						app={token.app}
 						value={rootCategoryId}
 						onChange={setRootCategoryId}
+					/>
+				)}
+				{appHasNotes(token.app) && (
+					<IncludeSharedField
+						id="app-token-edit-include-shared"
+						checked={includeShared}
+						onChange={setIncludeShared}
 					/>
 				)}
 				{error && (

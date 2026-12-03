@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
-import { Folder, LayoutGrid, Share2 } from "lucide-react";
+import { Folder, LayoutGrid, NotebookPen, Share2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryButton } from "#/components/buttonStyles";
@@ -45,6 +45,7 @@ export function SharedPage() {
 	const open = invitations.data ?? [];
 	const dashboards = shared.data?.dashboards ?? [];
 	const folders = shared.data?.folders ?? [];
+	const notes = shared.data?.notes ?? [];
 	const loading = invitations.isPending || shared.isPending;
 	const failed = invitations.isError || shared.isError;
 
@@ -85,7 +86,7 @@ export function SharedPage() {
 					<p role="alert" className="text-sm text-red-700">
 						{t("common.genericError")}
 					</p>
-				) : dashboards.length > 0 || folders.length > 0 ? (
+				) : dashboards.length > 0 || folders.length > 0 || notes.length > 0 ? (
 					<>
 						{dashboards.length > 0 && (
 							<SharedList title={t("sharing.page.dashboards")}>
@@ -128,6 +129,27 @@ export function SharedPage() {
 										}
 										ownerName={f.ownerName}
 										canEdit={f.level === "edit"}
+									/>
+								))}
+							</SharedList>
+						)}
+						{notes.length > 0 && (
+							<SharedList title={t("sharing.page.notes")}>
+								{notes.map((n) => (
+									<SharedRow
+										key={n.id}
+										icon={<NotebookPen className="size-4" aria-hidden />}
+										link={
+											<Link
+												to="/notes/$noteId"
+												params={{ noteId: n.id }}
+												className="block truncate font-medium underline-offset-4 hover:underline"
+											>
+												{n.title || n.firstLine || t("notes.untitled")}
+											</Link>
+										}
+										ownerName={n.ownerName}
+										canEdit={n.level === "edit"}
 									/>
 								))}
 							</SharedList>

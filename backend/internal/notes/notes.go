@@ -57,6 +57,10 @@ type Note struct {
 	// Attachments are the attachments the content contains, each once, in
 	// the order they first appear (see attachments.go).
 	Attachments []NoteAttachment `json:"attachments"`
+	// OwnerID and Level are set by the scoped reads of connected apps: the
+	// note's owner and the token owner's level on it.
+	OwnerID string `json:"-"`
+	Level   Level  `json:"-"`
 }
 
 // NewNote is the input of CreateNote. A nil Content is an empty document. A
@@ -108,11 +112,13 @@ func normalizeNoteTitle(title *string) (*string, error) {
 
 const noteColumns = `id, title, icon_symbol, icon_image_id, color, category_id, content, pinned, archived, version, created_at, updated_at, ` + noteAttachmentsColumn
 
-func scanNote(row interface{ Scan(...any) error }) (Note, error) {
+// scanNote reads noteColumns, followed by the extra columns into extra.
+func scanNote(row interface{ Scan(...any) error }, extra ...any) (Note, error) {
 	var n Note
 	var symbol, imageID *string
 	var content, created, updated, attachments string
-	if err := row.Scan(&n.ID, &n.Title, &symbol, &imageID, &n.Color, &n.CategoryID, &content, &n.Pinned, &n.Archived, &n.Version, &created, &updated, &attachments); err != nil {
+	dst := append([]any{&n.ID, &n.Title, &symbol, &imageID, &n.Color, &n.CategoryID, &content, &n.Pinned, &n.Archived, &n.Version, &created, &updated, &attachments}, extra...)
+	if err := row.Scan(dst...); err != nil {
 		return Note{}, err
 	}
 	if err := scanNoteAttachments(attachments, &n); err != nil {

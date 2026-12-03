@@ -193,7 +193,7 @@ func scoped[In, Out any](h func(context.Context, karakeep.Scope, In) (Out, error
 func karakeepScope(token apptokens.Token) karakeep.Scope {
 	sc := karakeep.Scope{
 		Scope: favourites.Scope{UserID: token.UserID, RootID: *token.RootID},
-		Notes: notes.Scope{UserID: token.UserID, Mode: notes.ScopeMode(token.NoteScope)},
+		Notes: notes.Scope{UserID: token.UserID, Mode: notes.ScopeMode(token.NoteScope), IncludeShared: token.IncludeShared},
 	}
 	if token.RootCategoryID != nil {
 		sc.Notes.CategoryID = *token.RootCategoryID

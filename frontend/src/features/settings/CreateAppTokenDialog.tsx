@@ -120,6 +120,7 @@ function FormStep({
 	const [app, setApp] = useState<AppTokenApp>("karakeep");
 	const [rootId, setRootId] = useState("");
 	const [rootCategoryId, setRootCategoryId] = useState<string | null>(null);
+	const [includeShared, setIncludeShared] = useState(false);
 	const [expiry, setExpiry] = useState<Expiry>("90d");
 	const [customDate, setCustomDate] = useState("");
 
@@ -130,7 +131,7 @@ function FormStep({
 				name,
 				app,
 				...(appHasRoot(app) ? { rootId } : {}),
-				...(appHasNotes(app) ? { rootCategoryId } : {}),
+				...(appHasNotes(app) ? { rootCategoryId, includeShared } : {}),
 				expiresAt: expires ? expires.toISOString() : null,
 			}),
 		onSuccess: (token) => {
@@ -223,6 +224,13 @@ function FormStep({
 						app={app}
 						value={rootCategoryId}
 						onChange={setRootCategoryId}
+					/>
+				)}
+				{appHasNotes(app) && (
+					<IncludeSharedField
+						id="app-token-include-shared"
+						checked={includeShared}
+						onChange={setIncludeShared}
 					/>
 				)}
 				<fieldset>
@@ -330,6 +338,39 @@ export function RootCategoryField({
 						? "settings.apps.form.rootCategoryHintMemos"
 						: "settings.apps.form.rootCategoryHint",
 				)}
+			</p>
+		</div>
+	);
+}
+
+/** The checkbox "Include notes shared with me" of Karakeep and Memos tokens. */
+export function IncludeSharedField({
+	id,
+	checked,
+	onChange,
+}: {
+	id: string;
+	checked: boolean;
+	onChange: (checked: boolean) => void;
+}) {
+	const { t } = useTranslation();
+	return (
+		<div>
+			<div className="flex items-center gap-3">
+				<input
+					id={id}
+					type="checkbox"
+					checked={checked}
+					onChange={(e) => onChange(e.target.checked)}
+					aria-describedby={`${id}-hint`}
+					className="size-4 accent-ink"
+				/>
+				<label htmlFor={id} className="text-sm font-medium">
+					{t("settings.apps.form.includeShared")}
+				</label>
+			</div>
+			<p id={`${id}-hint`} className="mt-1 text-sm text-muted">
+				{t("settings.apps.form.includeSharedHint")}
 			</p>
 		</div>
 	);

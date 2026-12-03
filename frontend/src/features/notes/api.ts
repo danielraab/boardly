@@ -9,6 +9,12 @@ export type NoteIcon =
 	| { type: "symbol"; name: string }
 	| { type: "image"; imageId: string };
 
+/** A person as others see them. */
+export type NoteOwner = { id: string; slug: string; name: string | null };
+
+/** What the signed-in user may do with a note. */
+export type NoteLevel = "owner" | "edit" | "read";
+
 export type Note = {
 	id: string;
 	title: string | null;
@@ -23,7 +29,26 @@ export type Note = {
 	updatedAt: string;
 	/** The attachments the content contains, in the order they appear. */
 	attachments: NoteAttachment[];
+	/** The note's owner. */
+	owner?: NoteOwner;
+	/** The user's level; missing means their own note. */
+	level?: NoteLevel;
+	/** The user's own note has at least one share. */
+	shared?: boolean;
+	/** For a note shared with the user: the title of its category. */
+	categoryTitle?: string | null;
 };
+
+/** Whether the note is the signed-in user's own. */
+export const isOwnNote = (note: Pick<Note, "level">) =>
+	!note.level || note.level === "owner";
+
+/** Whether the user may change the note's title, icon, colour and content. */
+export const canEditNote = (note: Pick<Note, "level">) => note.level !== "read";
+
+/** A person's name, or their slug when they have none. */
+export const personName = (p: { slug: string; name: string | null }) =>
+	p.name?.trim() ? p.name : p.slug;
 
 /** The fields of a note that can be changed. */
 export type NoteFields = Pick<
@@ -54,6 +79,12 @@ const categoryPath = (id: string) =>
 export const notesQueryOptions = queryOptions({
 	queryKey: notesQueryKey,
 	queryFn: () => api<Note[]>("/api/notes"),
+});
+
+/** The user's own notes and the notes shared with them, for /notes. */
+export const notesWithSharedQueryOptions = queryOptions({
+	queryKey: [...notesQueryKey, { include: "shared" }],
+	queryFn: () => api<Note[]>("/api/notes?include=shared"),
 });
 
 export const noteQueryOptions = (id: string) =>

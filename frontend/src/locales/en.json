@@ -187,7 +187,9 @@
 				"rootCategory": "Category for notes",
 				"rootCategoryHint": "Text bookmarks from the app are saved as notes in this category. The app sees the notes of this category and its subcategories.",
 				"rootCategoryHintMemos": "New memos from the app are saved as notes in this category. The app sees the notes of this category and its subcategories.",
-				"rootCategoryInvalid": "Choose one of your categories."
+				"rootCategoryInvalid": "Choose one of your categories.",
+				"includeShared": "Include notes shared with me",
+				"includeSharedHint": "The app can change them as far as the shares allow. They stay in their owner's categories."
 			},
 			"secret": {
 				"title": "App connected",
@@ -208,7 +210,8 @@
 				"save": "Save",
 				"saving": "Saving…",
 				"inactive": "This app is no longer active."
-			}
+			},
+			"sharedIncluded": "Shared notes included"
 		},
 		"import": {
 			"title": "Import",
@@ -1225,7 +1228,8 @@
 			},
 			"picker": {
 				"loading": "Loading categories…"
-			}
+			},
+			"shared": "Shared with me"
 		},
 		"editor": {
 			"back": "Notes",
@@ -1277,7 +1281,9 @@
 			"presence": "Also open elsewhere",
 			"presenceBy": "Open elsewhere by {{names}}",
 			"merged": "This note was also changed elsewhere. Where both changed the same part, both versions are kept.",
-			"dismissMerged": "Dismiss"
+			"dismissMerged": "Dismiss",
+			"share": "Share note",
+			"sharedNote": "Note shared with you"
 		},
 		"locations": {
 			"chip": "Location: {{name}}",
@@ -1311,7 +1317,10 @@
 				"save": "Save"
 			}
 		},
-		"mergedConflicts": "This note was also changed elsewhere. Both versions of the same part are kept."
+		"mergedConflicts": "This note was also changed elsewhere. Both versions of the same part are kept.",
+		"sharedBy": "Shared by {{name}}",
+		"sharedMarker": "Shared",
+		"emptyShared": "No notes shared with you that aren't archived"
 	},
 	"attachments": {
 		"missing": "Attachment missing",
@@ -1571,15 +1580,18 @@
 			"levelLabel": "Access",
 			"levelHint": "For the next invitation or group. People who can edit add their own widgets and rearrange the layout.",
 			"folderHint": "Everything in this folder is shared, also what is added later. Only you can rename, move or delete the folder itself.",
-			"folderLevelHint": "For the next invitation or group. People who can edit add, change, move and delete links and folders inside it."
+			"folderLevelHint": "For the next invitation or group. People who can edit add, change, move and delete links and folders inside it.",
+			"noteHint": "People you share the note with see its category's title, but not your other notes or categories. Only you can delete or share it.",
+			"noteLevelHint": "For the next invitation or group. People who can edit change the title, icon, colour and content and add attachments."
 		},
 		"page": {
 			"title": "Shared with me",
 			"invitations": "Invitations",
 			"emptyTitle": "Nothing shared with you yet",
-			"emptyText": "Dashboards and favourite folders that others share with you, and your invitations, appear here.",
+			"emptyText": "Dashboards, favourite folders and notes that others share with you, and your invitations, appear here.",
 			"dashboards": "Dashboards",
-			"folders": "Favourite folders"
+			"folders": "Favourite folders",
+			"notes": "Notes"
 		},
 		"errors": {
 			"invalid_email": "This email address isn't valid.",
@@ -1604,7 +1616,9 @@
 			"group": "{{name}} invited you to join the group \"{{title}}\".",
 			"dashboardEdit": "{{name}} invited you to edit the dashboard \"{{title}}\".",
 			"folder": "{{name}} invited you to view the favourite folder \"{{title}}\".",
-			"folderEdit": "{{name}} invited you to edit the favourite folder \"{{title}}\"."
+			"folderEdit": "{{name}} invited you to edit the favourite folder \"{{title}}\".",
+			"note": "{{name}} invited you to view the note \"{{title}}\".",
+			"noteEdit": "{{name}} invited you to edit the note \"{{title}}\"."
 		}
 	},
 	"groups": {

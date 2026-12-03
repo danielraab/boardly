@@ -5,8 +5,8 @@ import { api } from "#/lib/api";
 /** What a share allows. */
 export type ShareLevel = "read" | "edit";
 
-/** What can be shared: a dashboard or a favourite folder. */
-export type ShareKind = "dashboard" | "folder";
+/** What can be shared: a dashboard, a favourite folder or a note. */
+export type ShareKind = "dashboard" | "folder" | "note";
 
 /** An entry of an access list: `user` or `group` is set. */
 export type Share = {
@@ -35,9 +35,22 @@ export type SharedFolder = {
 	level: ShareLevel;
 };
 
+/** A note of someone else shared with the user. */
+export type SharedNote = {
+	id: string;
+	title: string | null;
+	/** The first line of text, cut to 80 characters, or null without text. */
+	firstLine: string | null;
+	ownerSlug: string;
+	ownerName: string;
+	level: ShareLevel;
+};
+
 export type SharedWithMe = {
 	dashboards: SharedDashboard[];
 	folders: SharedFolder[];
+	/** Missing from servers before note sharing. */
+	notes?: SharedNote[];
 };
 
 export const sharesQueryKey = ["shares"] as const;

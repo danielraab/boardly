@@ -135,6 +135,33 @@ describe("invitation page", () => {
 		).toBeVisible();
 	});
 
+	it("opens the note after accepting a note invitation", async () => {
+		mockApi({
+			"GET /api/me": signedIn({ id: "u2" }),
+			"POST /api/invitations/preview": {
+				body: {
+					type: "note",
+					title: "Groceries",
+					inviterName: "Ann",
+					level: "read",
+				},
+			},
+			"POST /api/invitations/accept": {
+				body: { type: "note", noteId: "n1" },
+			},
+			"GET /api/note-categories": { body: [] },
+			"GET /api/notes/n1": { status: 404, body: { error: "not_found" } },
+		});
+		const { user, router } = renderApp("/invitation?token=abc");
+		expect(
+			await screen.findByText('Ann invited you to view the note "Groceries".'),
+		).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "Accept" }));
+		await waitFor(() =>
+			expect(router.state.location.pathname).toBe("/notes/n1"),
+		);
+	});
+
 	it("says when the link is no longer valid", async () => {
 		mockApi({
 			"GET /api/me": signedIn(),

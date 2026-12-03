@@ -115,13 +115,17 @@ type InvitationData struct {
 	AppName string
 	// InviterName is the inviter's name, or their slug when they have none.
 	InviterName string
-	// Title is the dashboard's title, the folder's name or the group's name.
+	// Title is the dashboard's title, the folder's name, the note's display
+	// title or the group's name.
 	Title string
 	// IsGroup says that the invitation is to a group.
 	IsGroup bool
 	// IsFolder says that the invitation is to a favourite folder.
 	IsFolder bool
-	// CanEdit says that the invitation to a dashboard or folder is to edit it.
+	// IsNote says that the invitation is to a note.
+	IsNote bool
+	// CanEdit says that the invitation to a dashboard, folder or note is to
+	// edit it.
 	CanEdit bool
 	// Link accepts the invitation.
 	Link      string

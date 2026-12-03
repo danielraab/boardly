@@ -10,6 +10,7 @@ import {
 	Pin,
 	PinOff,
 	RotateCw,
+	Share2,
 	Trash2,
 	Users,
 	X,
@@ -27,18 +28,25 @@ import { menuItem, menuPopup } from "#/components/menuStyles";
 import { narrowPage } from "#/components/pageWidths";
 import type { NoteAttachment } from "#/features/attachments/api";
 import { useImageViewer } from "#/features/attachments/ImageViewer";
+import { ShareDialog } from "#/features/sharing/ShareDialog";
 import { usePageTitle } from "#/lib/usePageTitle";
 import { AttachmentsButton } from "./AttachmentsButton";
 import {
+	canEditNote,
 	deleteNote,
+	isOwnNote,
 	type Note,
 	type NoteFields,
 	noteCategoriesQueryOptions,
 	noteQueryOptions,
 	notesQueryKey,
+	personName,
 } from "./api";
 import { ColourButton } from "./ColourPicker";
-import { CategoryBadge } from "./categories/CategoryBadge";
+import {
+	CategoryBadge,
+	ReadOnlyCategoryBadge,
+} from "./categories/CategoryBadge";
 import { noteBackground } from "./colours";
 import { displayTitle } from "./document/text";
 import { attachmentIds, emptyDoc } from "./document/types";
@@ -90,6 +98,10 @@ export function NoteEditorPage({
 	const [icon, setIcon] = useState<IconChoice>(iconChoice(draft.icon));
 	const [noteId, setNoteId] = useState(note?.id ?? null);
 	const [deleting, setDeleting] = useState(false);
+	const [sharing, setSharing] = useState(false);
+	// A note shared with the user: they change only their own flags, and the
+	// note's fields only with the level edit.
+	const own = !note || isOwnNote(note);
 	// The note's attachments and those added since it was opened.
 	const [known, setKnown] = useState<NoteAttachment[]>(
 		() => note?.attachments ?? [],
@@ -142,7 +154,8 @@ export function NoteEditorPage({
 		onSaved,
 		onTakeOver: show,
 	});
-	const readOnly = status === "conflict";
+	const conflict = status === "conflict";
+	const readOnly = conflict || (note !== null && !canEditNote(note));
 
 	// A newer version reported by presence is loaded while nothing is pending.
 	const others = usePresence(noteId, (version) => {
@@ -205,7 +218,7 @@ export function NoteEditorPage({
 								<Menu.Popup className={menuPopup}>
 									<Menu.Item
 										className={menuItem}
-										disabled={readOnly}
+										disabled={conflict}
 										onClick={() => toggle({ pinned: !draft.pinned })}
 									>
 										{draft.pinned ? (
@@ -219,7 +232,7 @@ export function NoteEditorPage({
 									</Menu.Item>
 									<Menu.Item
 										className={menuItem}
-										disabled={readOnly}
+										disabled={conflict}
 										onClick={() => toggle({ archived: !draft.archived })}
 									>
 										{draft.archived ? (
@@ -233,14 +246,25 @@ export function NoteEditorPage({
 												: "notes.editor.archive",
 										)}
 									</Menu.Item>
-									<Menu.Item
-										className={menuItem}
-										disabled={noteId === null}
-										onClick={() => setDeleting(true)}
-									>
-										<Trash2 className="size-4" aria-hidden />
-										{t("notes.editor.delete")}
-									</Menu.Item>
+									{own && noteId !== null && (
+										<Menu.Item
+											className={menuItem}
+											onClick={() => setSharing(true)}
+										>
+											<Share2 className="size-4" aria-hidden />
+											{t("notes.editor.share")}
+										</Menu.Item>
+									)}
+									{own && (
+										<Menu.Item
+											className={menuItem}
+											disabled={noteId === null}
+											onClick={() => setDeleting(true)}
+										>
+											<Trash2 className="size-4" aria-hidden />
+											{t("notes.editor.delete")}
+										</Menu.Item>
+									)}
 								</Menu.Popup>
 							</Menu.Positioner>
 						</Menu.Portal>
@@ -258,7 +282,19 @@ export function NoteEditorPage({
 				</div>
 			</div>
 
-			{conflictsKept && !readOnly && (
+			{!own && note?.owner && (
+				<p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+					<span className="inline-flex items-center gap-1.5">
+						<Share2 className="size-4 text-accent" aria-hidden />
+						{t("notes.sharedBy", { name: personName(note.owner) })}
+					</span>
+					<span className="rounded-full border border-line px-2 py-0.5 text-xs">
+						{t(note.level === "edit" ? "sharing.canEdit" : "sharing.canView")}
+					</span>
+				</p>
+			)}
+
+			{conflictsKept && !conflict && (
 				<div
 					role="status"
 					className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-sm"
@@ -274,7 +310,7 @@ export function NoteEditorPage({
 				</div>
 			)}
 
-			{readOnly && (
+			{conflict && (
 				<div
 					role="alert"
 					className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm"
@@ -290,6 +326,8 @@ export function NoteEditorPage({
 			<div className="mt-6 flex items-center gap-3">
 				<IconChooser
 					variant="button"
+					symbolsOnly={!own}
+					disabled={readOnly}
 					value={icon}
 					onChange={(choice) => {
 						setIcon(choice);
@@ -310,13 +348,22 @@ export function NoteEditorPage({
 				/>
 			</div>
 			<div className="mt-3 flex flex-wrap items-center gap-2">
-				<CategoryBadge
-					categoryId={draft.categoryId}
-					categories={categories.data ?? []}
-					onChange={(categoryId) => update({ categoryId })}
-					showAdd
-					disabled={readOnly}
-				/>
+				{own ? (
+					<CategoryBadge
+						categoryId={draft.categoryId}
+						categories={categories.data ?? []}
+						onChange={(categoryId) => update({ categoryId })}
+						showAdd
+						disabled={readOnly}
+					/>
+				) : (
+					note?.categoryTitle && (
+						<ReadOnlyCategoryBadge
+							category={{ title: note.categoryTitle, icon: null, color: null }}
+							tooltip={note.categoryTitle}
+						/>
+					)
+				)}
 				<NoteMarks pinned={draft.pinned} archived={draft.archived} />
 			</div>
 			<div className="mt-6 bg-inherit">
@@ -324,6 +371,7 @@ export function NoteEditorPage({
 					initial={draft.content}
 					attachments={known}
 					onAttachmentAdded={(a) => setKnown((list) => [...list, a])}
+					uploadNoteId={own ? undefined : (noteId ?? undefined)}
 					editable={!readOnly}
 					onChange={(content) => update({ content })}
 					replacement={replacement}
@@ -353,6 +401,13 @@ export function NoteEditorPage({
 				/>
 			</div>
 			{images.viewer}
+
+			<ShareDialog
+				target={
+					sharing && noteId ? { kind: "note", id: noteId, title: name } : null
+				}
+				onClose={() => setSharing(false)}
+			/>
 
 			<DeleteNoteDialog
 				open={deleting}

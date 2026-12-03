@@ -26,9 +26,9 @@ There are no passwords. Users sign in with:
 By default anyone can sign up. Set `BOARDLY_ALLOW_REGISTRATION=false` to close registration once your
 users have accounts (see [Sign-in](#sign-in)).
 
-All data (dashboards, favourites, API tokens) belongs to a single user. Dashboards and favourite
-folders can be shared with other people and groups (see [Sharing dashboards](#sharing-dashboards)
-and [Sharing favourite folders](#sharing-favourite-folders)).
+All data (dashboards, favourites, API tokens) belongs to a single user. Dashboards, favourite
+folders and notes can be shared with other people and groups (see [Sharing dashboards](#sharing-dashboards),
+[Sharing favourite folders](#sharing-favourite-folders) and [Sharing notes](#sharing-notes)).
 
 Users can download all their data on **Settings → Import / Export** (see
 [Exporting your data](#exporting-your-data)), and delete their own account on **Settings → Profile**,
@@ -386,6 +386,25 @@ day old and deleted after `BOARDLY_ATTACHMENT_DELETE_AFTER_DAYS` days (30), unle
 again or you choose **Keep**. A file can only be deleted by hand when no note uses it, archived
 notes included.
 
+#### Sharing notes
+
+**Share note** in a note's menu opens the share dialog, without **Public**: share the note with
+**Can view** or **Can edit**, by invitation or with a group. Your own notes that are shared show a
+share icon on their card.
+
+Notes shared with you are listed under **Notes** on **Shared with me**, and they are also on the
+**Notes** page: in "All notes" and "Archived", and under **Shared with me** in the side panel, with
+an entry per person who shares notes with you. Their cards show a share icon; hover it to see who
+shared the note. Of the owner's category you see only its title.
+
+- **Can view**: read the note and open its attachments.
+- **Can edit**: also change its title, a symbol as its icon, its colour and its content, tick its
+  todos and add attachments. Files you add belong to the note's owner. Changes made at the same
+  time are merged, and the editor shows **Also open elsewhere** while someone else has the note open.
+- **Pin note** and **Archive note** are your own: they don't change the note for anyone else.
+- Deleting, sharing and the category stay with the note's owner. Note widgets on dashboards only
+  show your own notes. The data export holds a note only in its owner's export.
+
 ### Media
 
 The **Media** page (`/media`, linked from the user menu) is your library of internet radio
@@ -482,7 +501,10 @@ Apps are connected on **Settings → Connected apps** (`/settings?tab=apps`):
   `<BOARDLY_BASE_URL>/api/karakeep`. Boardly stores only a hash of it. In the app, enter the
   server address and log in with **API key**; email and password login isn't available, because
   Boardly has no passwords.
-- **Edit** changes the folder and the category of an active key. The app keeps its key and sees
+- For Karakeep and Memos, **Include notes shared with me** also gives the app the notes others
+  share with you (see [Sharing notes](#sharing-notes)), with your own pinned and archived state.
+  The app can change them only with **Can edit**, and it can't delete them.
+- **Edit** changes the folder, the category and **Include notes shared with me** of an active key. The app keeps its key and sees
   the new folder and category with its next request. Name, app and expiry can't be changed. An
   active key can be **revoked**, which is final. Only revoked or expired keys can be deleted from
   the list.

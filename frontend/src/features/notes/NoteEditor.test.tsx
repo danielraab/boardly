@@ -496,12 +496,13 @@ describe("pinning and archiving in the editor", () => {
 	const menuItems = async () =>
 		(await screen.findAllByRole("menuitem")).map((item) => item.textContent);
 
-	it("offers pin and archive above delete", async () => {
+	it("offers pin, archive and share above delete", async () => {
 		const { user } = await openNote({ title: "Groceries" });
 		await user.click(screen.getByRole("button", { name: "More actions" }));
 		expect(await menuItems()).toEqual([
 			"Pin note",
 			"Archive note",
+			"Share note",
 			"Delete note",
 		]);
 	});

@@ -8,6 +8,7 @@ import {
 	type NoteFields,
 	noteQueryOptions,
 	notesQueryKey,
+	notesWithSharedQueryOptions,
 	updateNote,
 } from "./api";
 
@@ -128,10 +129,13 @@ export function useAutosave({
 					sent: merged,
 				};
 				queryClient.setQueryData(noteQueryOptions(result.id).queryKey, result);
-				void queryClient.invalidateQueries({
-					queryKey: notesQueryKey,
-					exact: true,
-				});
+				// The lists, with and without shared notes, not each note.
+				for (const queryKey of [
+					notesQueryKey,
+					notesWithSharedQueryOptions.queryKey,
+				]) {
+					void queryClient.invalidateQueries({ queryKey, exact: true });
+				}
 				if (!current) onCreatedRef.current?.(result);
 				onSavedRef.current?.(result);
 				setStatus("saved");

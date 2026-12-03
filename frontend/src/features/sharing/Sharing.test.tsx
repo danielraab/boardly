@@ -444,6 +444,52 @@ describe("shared with me page", () => {
 		).toBeVisible();
 	});
 
+	it("lists shared notes below the folders", async () => {
+		mockApi({
+			"GET /api/me": signedIn({ id: "u2" }),
+			"GET /api/shared-with-me": {
+				body: {
+					dashboards: [],
+					folders: [],
+					notes: [
+						{
+							id: "n1",
+							title: "Groceries",
+							firstLine: "milk",
+							ownerSlug: "ann",
+							ownerName: "Ann",
+							level: "edit",
+						},
+						{
+							id: "n2",
+							title: null,
+							firstLine: "call the plumber",
+							ownerSlug: "carl",
+							ownerName: "carl",
+							level: "read",
+						},
+					],
+				},
+			},
+			"GET /api/invitations": {
+				body: [{ ...invitation, type: "note", title: "Trip" }],
+			},
+		});
+		renderApp("/shared");
+		expect(await screen.findByRole("heading", { name: "Notes" })).toBeVisible();
+		expect(screen.getByRole("link", { name: "Groceries" })).toHaveAttribute(
+			"href",
+			"/notes/n1",
+		);
+		expect(
+			screen.getByRole("link", { name: "call the plumber" }),
+		).toHaveAttribute("href", "/notes/n2");
+		expect(screen.getAllByText("Can edit")).toHaveLength(1);
+		expect(
+			screen.getByText('Carol invited you to view the note "Trip".'),
+		).toBeVisible();
+	});
+
 	it("accepts an open invitation on the page", async () => {
 		let open = [invitation];
 		let list = { dashboards: [] as typeof shared.dashboards };

@@ -8,6 +8,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sharing: share a single note with **Can view** or **Can edit**, by invitation or with a group,
+  from **Share note** in the note's menu. Shared notes are on **Shared with me** and on the Notes
+  page, in "All notes", "Archived" and a **Shared with me** side panel entry with one entry per
+  owner (`/notes?category=shared&owner=<slug>`). Their cards show a share icon naming the owner,
+  and of the owner's category only its title. Pinning and archiving are per person. People who can
+  edit change title, symbol icon, colour and content and add attachments, which belong to the
+  owner; presence and merging work across people. Connected Karakeep and Memos apps reach notes
+  shared with you when **Include notes shared with me** is on. New routes
+  `POST /api/shares/note/{id}/invitations` and `DELETE /api/shares/note/{id}/invitations/{invitationId}`,
+  `include=shared` on `GET /api/notes`, `owner`, `level`, `shared` and `categoryTitle` on notes,
+  `noteId` on `POST /api/attachments`, `includeShared` on app tokens and `notes` in
+  `GET /api/shared-with-me`. The data export format is unchanged.
 - Sharing: share a dashboard with **Can edit** as well as **Can view**, for an invitation or a
   group, and change the level of a share in the share dialog. People who can edit get **Edit
   layout**: they add their own widgets and move and resize all of them. Every widget belongs to

@@ -127,7 +127,7 @@ func (a *api) memosAPI() *routeMux {
 
 // memosScope is the notes a Memos token sees.
 func memosScope(token apptokens.Token) notes.Scope {
-	sc := notes.Scope{UserID: token.UserID, Mode: notes.ScopeMode(token.NoteScope)}
+	sc := notes.Scope{UserID: token.UserID, Mode: notes.ScopeMode(token.NoteScope), IncludeShared: token.IncludeShared}
 	if token.RootCategoryID != nil {
 		sc.CategoryID = *token.RootCategoryID
 	}

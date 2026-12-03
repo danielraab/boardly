@@ -59,7 +59,8 @@ export function shownIcon(choice: IconChoice, faviconId: string | null) {
  * tab per source. Choices apply right away; the chooser stays open until
  * Done, Escape or a click outside. Without favicon, there is no "Website
  * icon" tab. The "field" variant is a labelled full-width button for forms,
- * "button" a square icon button.
+ * "button" a square icon button. With symbolsOnly, only symbols can be
+ * chosen, e.g. for a note of someone else, whose images can't be used.
  */
 export function IconChooser({
 	value,
@@ -67,6 +68,8 @@ export function IconChooser({
 	favicon,
 	host = null,
 	variant = "field",
+	symbolsOnly = false,
+	disabled = false,
 }: {
 	value: IconChoice;
 	onChange: (value: IconChoice) => void;
@@ -75,13 +78,17 @@ export function IconChooser({
 	/** The host of the link's URL, or null without a URL. */
 	host?: string | null;
 	variant?: "field" | "button";
+	symbolsOnly?: boolean;
+	disabled?: boolean;
 }) {
 	const { t } = useTranslation();
 	const withFavicon = favicon !== undefined;
-	const tabs = tabsFor(withFavicon);
+	const tabs: IconSource[] = symbolsOnly ? ["symbol"] : tabsFor(withFavicon);
+	const openingTab = (source: IconSource) =>
+		symbolsOnly ? "symbol" : tabFor(source, withFavicon);
 	const [open, setOpen] = useState(false);
 	const [tabValue, setTabValue] = useState<IconSource>(
-		tabFor(value.source, withFavicon),
+		openingTab(value.source),
 	);
 	const [filter, setFilter] = useState("");
 	const [uploadError, setUploadError] = useState<string | null>(null);
@@ -174,7 +181,7 @@ export function IconChooser({
 				open={open}
 				onOpenChange={(next) => {
 					setOpen(next);
-					if (next) setTabValue(tabFor(value.source, withFavicon));
+					if (next) setTabValue(openingTab(value.source));
 				}}
 			>
 				<Popover.Trigger
@@ -182,6 +189,7 @@ export function IconChooser({
 						name: kindName,
 					})}
 					title={variant === "button" ? kindName : undefined}
+					disabled={disabled}
 					className={
 						variant === "field"
 							? `${secondaryButton} mt-2 w-full justify-start`
@@ -239,45 +247,47 @@ export function IconChooser({
 									</Tabs.Panel>
 								)}
 
-								<Tabs.Panel value="image" className="pt-3">
-									<div className="flex items-center gap-3">
-										{preview(
-											<ChosenIcon
-												imageId={value.imageId}
-												icon={null}
-												className="size-8"
-											/>,
-										)}
-										<p className="text-sm text-muted">
-											{t("iconChooser.image.hint")}
-										</p>
-									</div>
-									<div className="mt-3 flex flex-wrap items-center gap-2">
-										<label
-											className={`${secondaryButton} cursor-pointer ${uploading ? "opacity-50" : ""}`}
-										>
-											{t(
-												value.imageId
-													? "iconChooser.image.replace"
-													: "iconChooser.image.upload",
+								{!symbolsOnly && (
+									<Tabs.Panel value="image" className="pt-3">
+										<div className="flex items-center gap-3">
+											{preview(
+												<ChosenIcon
+													imageId={value.imageId}
+													icon={null}
+													className="size-8"
+												/>,
 											)}
-											<input
-												type="file"
-												accept={imageTypes}
-												disabled={uploading}
-												onChange={(e) => void onUpload(e)}
-												className="sr-only"
-											/>
-										</label>
-										{value.imageId &&
-											chooseButton("image", t("iconChooser.image.use"))}
-									</div>
-									{uploadError && (
-										<p role="alert" className="mt-2 text-sm text-red-700">
-											{uploadError}
-										</p>
-									)}
-								</Tabs.Panel>
+											<p className="text-sm text-muted">
+												{t("iconChooser.image.hint")}
+											</p>
+										</div>
+										<div className="mt-3 flex flex-wrap items-center gap-2">
+											<label
+												className={`${secondaryButton} cursor-pointer ${uploading ? "opacity-50" : ""}`}
+											>
+												{t(
+													value.imageId
+														? "iconChooser.image.replace"
+														: "iconChooser.image.upload",
+												)}
+												<input
+													type="file"
+													accept={imageTypes}
+													disabled={uploading}
+													onChange={(e) => void onUpload(e)}
+													className="sr-only"
+												/>
+											</label>
+											{value.imageId &&
+												chooseButton("image", t("iconChooser.image.use"))}
+										</div>
+										{uploadError && (
+											<p role="alert" className="mt-2 text-sm text-red-700">
+												{uploadError}
+											</p>
+										)}
+									</Tabs.Panel>
+								)}
 
 								<Tabs.Panel value="symbol" className="pt-3">
 									<div className="flex items-center gap-2 rounded-lg border border-line bg-paper/40 px-3">

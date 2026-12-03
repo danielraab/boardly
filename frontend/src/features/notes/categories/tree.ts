@@ -1,4 +1,10 @@
-import type { Note, NoteCategory } from "../api";
+import {
+	isOwnNote,
+	type Note,
+	type NoteCategory,
+	type NoteOwner,
+	personName,
+} from "../api";
 
 /** A category with its subcategories, sorted by title. */
 export type CategoryTreeNode = {
@@ -75,12 +81,53 @@ export function categoryPath(categories: NoteCategory[], id: string): string[] {
 	return path;
 }
 
-/** The side panel's choice: all notes, the uncategorized ones, or a category. */
-export type CategoryFilter = "all" | "none" | "archived" | { id: string };
+/**
+ * The side panel's choice: all notes, the uncategorized ones, the archived
+ * ones, a category, the notes shared with the user, or those of one owner
+ * (by slug).
+ */
+export type CategoryFilter =
+	| "all"
+	| "none"
+	| "archived"
+	| "shared"
+	| { id: string }
+	| { owner: string };
+
+/** Whether two filters are the same choice. */
+export function sameFilter(a: CategoryFilter, b: CategoryFilter): boolean {
+	if (typeof a === "string" || typeof b === "string") return a === b;
+	if ("id" in a && "id" in b) return a.id === b.id;
+	if ("owner" in a && "owner" in b) return a.owner === b.owner;
+	return false;
+}
+
+/** The category ID of a filter, or null when it isn't a category. */
+export const filterCategory = (filter: CategoryFilter) =>
+	typeof filter === "object" && "id" in filter ? filter.id : null;
+
+/**
+ * The owners of the notes shared with the user, each once, sorted by name,
+ * ignoring case, in the given language.
+ */
+export function sharedOwners(notes: Note[], locale: string): NoteOwner[] {
+	const byId = new Map<string, NoteOwner>();
+	for (const n of notes) {
+		if (!isOwnNote(n) && n.owner) byId.set(n.owner.id, n.owner);
+	}
+	const collator = new Intl.Collator(locale, { sensitivity: "base" });
+	return [...byId.values()].sort(
+		(a, b) =>
+			collator.compare(personName(a), personName(b)) ||
+			a.slug.localeCompare(b.slug),
+	);
+}
 
 /**
  * The notes a filter shows, in the order given: "archived" every archived
- * note, the others only notes that aren't archived.
+ * note, the others only notes that aren't archived. For notes shared with the
+ * user, archived is the user's own flag. "none" and categories show only the
+ * user's own notes.
  */
 export function filterNotes(
 	notes: Note[],
@@ -90,7 +137,13 @@ export function filterNotes(
 	if (filter === "archived") return notes.filter((n) => n.archived);
 	const active = notes.filter((n) => !n.archived);
 	if (filter === "all") return active;
-	if (filter === "none") return active.filter((n) => n.categoryId === null);
+	if (filter === "none")
+		return active.filter((n) => isOwnNote(n) && n.categoryId === null);
+	if (filter === "shared") return active.filter((n) => !isOwnNote(n));
+	if ("owner" in filter)
+		return active.filter(
+			(n) => !isOwnNote(n) && n.owner?.slug === filter.owner,
+		);
 	const ids = subtreeIds(categories, filter.id);
 	return active.filter((n) => n.categoryId !== null && ids.has(n.categoryId));
 }

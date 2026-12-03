@@ -25,6 +25,7 @@ import (
 	"boardly/internal/groups"
 	"boardly/internal/jobs"
 	"boardly/internal/mail"
+	"boardly/internal/notes"
 	"boardly/internal/shares"
 )
 
@@ -47,6 +48,7 @@ var mailRetryDelays = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Mi
 const (
 	TypeDashboard = "dashboard"
 	TypeFolder    = "folder"
+	TypeNote      = "note"
 	TypeGroup     = "group"
 )
 
@@ -110,6 +112,7 @@ type Accepted struct {
 	Slug      string `json:"slug,omitempty"`
 	GroupID   string `json:"groupId,omitempty"`
 	FolderID  string `json:"folderId,omitempty"`
+	NoteID    string `json:"noteId,omitempty"`
 }
 
 // Store creates, delivers and accepts invitations.
@@ -297,6 +300,7 @@ func (s *Store) listFor(ctx context.Context, column, id string) ([]Invitation, e
 type details struct {
 	id, email, locale, expiresAt string
 	dashboardID, folderID        sql.NullString
+	noteID, noteContent          sql.NullString
 	groupID                      sql.NullString
 	ownerID, ownerSlug, slug     sql.NullString
 	preview                      Preview
@@ -305,21 +309,22 @@ type details struct {
 // openQuery selects open invitations, leaving out dashboards and folders
 // whose owner's account is scheduled for deletion. Its first argument is the
 // current time.
-const openQuery = `SELECT i.id, i.email, i.locale, i.expires_at, i.dashboard_id, i.favourite_folder_id, i.group_id,
+const openQuery = `SELECT i.id, i.email, i.locale, i.expires_at, i.dashboard_id, i.favourite_folder_id, i.note_id, n.content, i.group_id,
 	  o.id, o.slug, d.slug,
-	  COALESCE(d.title, f.title, g.name), COALESCE(inviter.name, inviter.slug), COALESCE(i.level, ''), COALESCE(i.role, '')
+	  COALESCE(d.title, f.title, n.title, g.name, ''), COALESCE(inviter.name, inviter.slug), COALESCE(i.level, ''), COALESCE(i.role, '')
 	FROM invitations i
 	JOIN users inviter ON inviter.id = i.inviter_id
 	LEFT JOIN dashboards d ON d.id = i.dashboard_id
 	LEFT JOIN favourite_nodes f ON f.id = i.favourite_folder_id
-	LEFT JOIN users o ON o.id = COALESCE(d.user_id, f.user_id)
+	LEFT JOIN notes n ON n.id = i.note_id
+	LEFT JOIN users o ON o.id = COALESCE(d.user_id, f.user_id, n.user_id)
 	LEFT JOIN user_groups g ON g.id = i.group_id
 	WHERE i.expires_at > ? AND (o.id IS NULL OR o.delete_after IS NULL)
-	  AND (i.dashboard_id IS NOT NULL OR i.favourite_folder_id IS NOT NULL OR i.group_id IS NOT NULL) `
+	  AND (i.dashboard_id IS NOT NULL OR i.favourite_folder_id IS NOT NULL OR i.note_id IS NOT NULL OR i.group_id IS NOT NULL) `
 
 func scanDetails(row interface{ Scan(...any) error }) (details, error) {
 	var d details
-	err := row.Scan(&d.id, &d.email, &d.locale, &d.expiresAt, &d.dashboardID, &d.folderID, &d.groupID, &d.ownerID, &d.ownerSlug, &d.slug,
+	err := row.Scan(&d.id, &d.email, &d.locale, &d.expiresAt, &d.dashboardID, &d.folderID, &d.noteID, &d.noteContent, &d.groupID, &d.ownerID, &d.ownerSlug, &d.slug,
 		&d.preview.Title, &d.preview.InviterName, &d.preview.Level, &d.preview.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return details{}, ErrInvitationNotFound
@@ -332,10 +337,30 @@ func scanDetails(row interface{ Scan(...any) error }) (details, error) {
 		d.preview.Type = TypeDashboard
 	case d.folderID.Valid:
 		d.preview.Type = TypeFolder
+	case d.noteID.Valid:
+		d.preview.Type = TypeNote
+		if d.preview.Title == "" {
+			d.preview.Title = noteTitle(d.noteContent.String, d.locale)
+		}
 	default:
 		d.preview.Type = TypeGroup
 	}
 	return d, nil
+}
+
+// noteTitle is the display title of a note without a title: its first line
+// of text, else "Untitled note" in the invitation's language.
+func noteTitle(content, locale string) string {
+	var doc notes.Doc
+	if err := json.Unmarshal([]byte(content), &doc); err == nil {
+		if t := notes.DisplayTitle(notes.Note{Content: doc}); t != nil {
+			return *t
+		}
+	}
+	if locale == "de" {
+		return "Unbenannte Notiz"
+	}
+	return "Untitled note"
 }
 
 // ListOpen returns the open invitations sent to the address, newest first,
@@ -418,12 +443,16 @@ func (s *Store) Accept(ctx context.Context, account Actor, token, invitationID s
 	}
 
 	var result Accepted
-	if d.preview.Type == TypeDashboard || d.preview.Type == TypeFolder {
+	if d.preview.Type != TypeGroup {
 		kind, id := shares.KindDashboard, d.dashboardID.String
 		result = Accepted{Type: TypeDashboard, OwnerSlug: d.ownerSlug.String, Slug: d.slug.String}
-		if d.preview.Type == TypeFolder {
+		switch d.preview.Type {
+		case TypeFolder:
 			kind, id = shares.KindFolder, d.folderID.String
 			result = Accepted{Type: TypeFolder, FolderID: id}
+		case TypeNote:
+			kind, id = shares.KindNote, d.noteID.String
+			result = Accepted{Type: TypeNote, NoteID: id}
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO shares (id, owner_id, `+kind.Column()+`, user_id, level, created_at)
@@ -484,7 +513,9 @@ func (s *Store) Deliver(ctx context.Context, invitationID string) error {
 			`DELETE FROM invitations WHERE id = ? AND (dashboard_id IN (
 			   SELECT d.id FROM dashboards d JOIN users o ON o.id = d.user_id WHERE o.delete_after IS NOT NULL)
 			 OR favourite_folder_id IN (
-			   SELECT f.id FROM favourite_nodes f JOIN users o ON o.id = f.user_id WHERE o.delete_after IS NOT NULL))`,
+			   SELECT f.id FROM favourite_nodes f JOIN users o ON o.id = f.user_id WHERE o.delete_after IS NOT NULL)
+			 OR note_id IN (
+			   SELECT n.id FROM notes n JOIN users o ON o.id = n.user_id WHERE o.delete_after IS NOT NULL))`,
 			invitationID)
 		return err
 	}
@@ -528,7 +559,7 @@ func (s *Store) mailInvitation(ctx context.Context, d details, token string) err
 	link.RawQuery = url.Values{"token": {token}}.Encode()
 	m, err := mail.RenderInvitation(d.locale, d.email, mail.InvitationData{
 		AppName: s.AppTitle, InviterName: d.preview.InviterName, Title: d.preview.Title,
-		IsGroup: d.preview.Type == TypeGroup, IsFolder: d.preview.Type == TypeFolder, CanEdit: d.preview.Level == shares.LevelEdit, Link: link.String(), ValidDays: ValidDays,
+		IsGroup: d.preview.Type == TypeGroup, IsFolder: d.preview.Type == TypeFolder, IsNote: d.preview.Type == TypeNote, CanEdit: d.preview.Level == shares.LevelEdit, Link: link.String(), ValidDays: ValidDays,
 	})
 	if err != nil {
 		return err

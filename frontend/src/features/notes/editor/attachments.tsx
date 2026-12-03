@@ -205,11 +205,15 @@ const isUploading = (n: LexicalNode): n is UploadingNode =>
  * INSERT_ATTACHMENTS_COMMAND: each file is shown as a placeholder where it
  * goes, uploaded, and then becomes an attachment block, or a message says
  * why it couldn't be uploaded. onUploaded gets each uploaded attachment.
+ * uploadNoteId is the ID of a note shared with the user, whose files belong
+ * to its owner.
  */
 export function AttachmentsPlugin({
 	onUploaded,
+	uploadNoteId,
 }: {
 	onUploaded: (attachment: NoteAttachment) => void;
+	uploadNoteId?: string;
 }) {
 	const [editor] = useLexicalComposerContext();
 	const { t, i18n } = useTranslation();
@@ -255,7 +259,7 @@ export function AttachmentsPlugin({
 			for (const { file, uploadId } of uploads) {
 				const isThis = (n: UploadingNode) => n.__uploadId === uploadId;
 				try {
-					const attachment = await uploadAttachment(file);
+					const attachment = await uploadAttachment(file, uploadNoteId);
 					onUploadedRef.current(attachment);
 					editor.update(() => {
 						for (const node of $findTopLevel(isUploading, isThis))
@@ -271,7 +275,7 @@ export function AttachmentsPlugin({
 				}
 			}
 		},
-		[editor, errorMessage, lastSelection],
+		[editor, errorMessage, lastSelection, uploadNoteId],
 	);
 
 	useEffect(

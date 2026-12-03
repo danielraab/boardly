@@ -444,3 +444,32 @@ func TestRevokeAll(t *testing.T) {
 		t.Errorf("other user's token = %+v, want active", list[0])
 	}
 }
+
+func TestIncludeShared(t *testing.T) {
+	f := newFixture(t)
+	tok, _, err := f.s.Create(f.ctx, f.user, NewToken{Name: "Memos", App: AppMemos, IncludeShared: true})
+	if err != nil || !tok.IncludeShared {
+		t.Fatalf("create Memos = %+v, %v", tok, err)
+	}
+	if _, _, err := f.s.Create(f.ctx, f.user, NewToken{Name: "LW", App: AppLinkwarden, RootID: f.folder, IncludeShared: true}); !errors.Is(err, ErrInvalidIncludeShared) {
+		t.Errorf("create Linkwarden = %v", err)
+	}
+	k, _ := f.create(nil)
+	if k.IncludeShared {
+		t.Errorf("default = true")
+	}
+	if k, err = f.s.Update(f.ctx, f.user, k.ID, Patch{IncludeShared: new(bool)}); err != nil || k.IncludeShared {
+		t.Errorf("update off = %+v, %v", k, err)
+	}
+	on := true
+	if k, err = f.s.Update(f.ctx, f.user, k.ID, Patch{IncludeShared: &on}); err != nil || !k.IncludeShared {
+		t.Errorf("update on = %+v, %v", k, err)
+	}
+	lw, _, err := f.s.Create(f.ctx, f.user, NewToken{Name: "LW", App: AppLinkwarden, RootID: f.folder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Update(f.ctx, f.user, lw.ID, Patch{IncludeShared: &on}); !errors.Is(err, ErrInvalidIncludeShared) {
+		t.Errorf("update Linkwarden = %v", err)
+	}
+}

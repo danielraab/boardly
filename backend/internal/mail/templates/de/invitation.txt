@@ -1,8 +1,8 @@
-{{define "subject"}}{{.InviterName}} hat dich zu {{if .IsGroup}}der Gruppe{{else if .IsFolder}}dem Ordner{{else}}dem Dashboard{{end}} „{{.Title}}“ auf {{.AppName}} eingeladen{{end}}
+{{define "subject"}}{{.InviterName}} hat dich zu {{if .IsGroup}}der Gruppe{{else if .IsFolder}}dem Ordner{{else if .IsNote}}der Notiz{{else}}dem Dashboard{{end}} „{{.Title}}“ auf {{.AppName}} eingeladen{{end}}
 {{define "body"}}
 Hallo,
 
-{{.InviterName}} hat dich eingeladen, {{if .IsGroup}}der Gruppe{{else if .IsFolder}}den Ordner{{else}}das Dashboard{{end}} „{{.Title}}“ auf {{.AppName}} {{if .IsGroup}}beizutreten{{else if .CanEdit}}zu bearbeiten{{else}}anzusehen{{end}}.
+{{.InviterName}} hat dich eingeladen, {{if .IsGroup}}der Gruppe{{else if .IsFolder}}den Ordner{{else if .IsNote}}die Notiz{{else}}das Dashboard{{end}} „{{.Title}}“ auf {{.AppName}} {{if .IsGroup}}beizutreten{{else if .CanEdit}}zu bearbeiten{{else}}anzusehen{{end}}.
 
 Öffne diesen Link, um anzunehmen. Die Einladung ist {{.ValidDays}} Tage gültig:
 

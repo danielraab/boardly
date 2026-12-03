@@ -83,7 +83,7 @@ func unknownFields(body map[string]json.RawMessage, code string) error {
 
 func (a *api) listNotes(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
-	list, err := a.notes.Notes(r.Context(), user.ID)
+	list, err := a.notes.ViewedNotes(r.Context(), user.ID, r.URL.Query().Get("include") == "shared")
 	if err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func (a *api) listNotes(w http.ResponseWriter, r *http.Request) error {
 
 func (a *api) getNote(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
-	n, err := a.notes.Note(r.Context(), user.ID, r.PathValue("id"))
+	n, err := a.notes.View(r.Context(), user.ID, r.PathValue("id"))
 	if err != nil {
 		return notesError(err, "invalid_note")
 	}
@@ -196,14 +196,18 @@ func (a *api) createNote(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return notesError(err, "invalid_note")
 	}
-	WriteJSON(w, http.StatusCreated, created)
+	viewed, err := a.notes.View(r.Context(), user.ID, created.ID)
+	if err != nil {
+		return err
+	}
+	WriteJSON(w, http.StatusCreated, viewed)
 	return nil
 }
 
 // savedNote is the answer to a PATCH: the note and how the change was
 // merged, null when it was based on the current version.
 type savedNote struct {
-	notes.Note
+	notes.Viewed
 	Merge *notes.Merge `json:"merge"`
 }
 
@@ -225,12 +229,42 @@ func (a *api) updateNote(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	base := notes.Base{Version: *version, Sent: baseSent != nil && *baseSent}
-	n, merge, err := a.notes.SaveNote(r.Context(), user.ID, r.PathValue("id"), base, p, mergeMarker(r))
+	id := r.PathValue("id")
+	ownerID, level, err := a.notes.Access(r.Context(), user.ID, id)
 	if err != nil {
 		return notesError(err, "invalid_note")
 	}
-	out := savedNote{Note: n}
+	// People a note is shared with have their own flags, which never change
+	// the note. Its category stays the owner's.
+	var pinned, archived *bool
+	save := true
+	if level != notes.LevelOwner {
+		pinned, archived, p.Pinned, p.Archived = p.Pinned, p.Archived, nil, nil
+		hasChanges := p.Title != nil || p.Icon != nil || p.Color != nil || p.CategoryID != nil || p.Content != nil
+		if hasChanges && !level.CanEdit() {
+			return notesError(notes.ErrNotFound, "")
+		}
+		if p.CategoryID != nil {
+			return invalid("invalid_note", "Only the note's owner can change its category")
+		}
+		// Only the flags of someone else need no version.
+		save = hasChanges
+	}
+	merge := notes.MergeNone
+	if save {
+		base := notes.Base{Version: *version, Sent: baseSent != nil && *baseSent}
+		if _, merge, err = a.notes.SaveNote(r.Context(), ownerID, id, base, p, mergeMarker(r)); err != nil {
+			return notesError(err, "invalid_note")
+		}
+	}
+	if err := a.notes.SetFlags(r.Context(), user.ID, id, pinned, archived); err != nil {
+		return err
+	}
+	n, err := a.notes.View(r.Context(), user.ID, id)
+	if err != nil {
+		return notesError(err, "invalid_note")
+	}
+	out := savedNote{Viewed: n}
 	if merge != notes.MergeNone {
 		out.Merge = &merge
 	}
@@ -367,6 +401,10 @@ func (a *api) deleteNoteCategory(w http.ResponseWriter, r *http.Request) error {
 // clientIDRe matches the client ID an editor chooses for presence.
 var clientIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
+// presenceKey keeps the client IDs of people who share a note apart, so
+// nobody can renew or remove another person's record.
+func presenceKey(userID, clientID string) string { return userID + "/" + clientID }
+
 // presenceName is how a user is listed to other editors of a note.
 func presenceName(u users.User) string {
 	if u.Name != nil && strings.TrimSpace(*u.Name) != "" {
@@ -383,12 +421,12 @@ func (a *api) notePresence(w http.ResponseWriter, r *http.Request) error {
 		return invalid("invalid_request", "A client ID of 1 to 64 letters, digits, - or _ is required")
 	}
 	user, _ := CurrentUser(r.Context())
-	n, err := a.notes.Note(r.Context(), user.ID, r.PathValue("id"))
+	n, err := a.notes.View(r.Context(), user.ID, r.PathValue("id"))
 	if err != nil {
 		return notesError(err, "")
 	}
 	others := []map[string]string{}
-	for _, name := range a.presence.Record(n.ID, body.ClientID, presenceName(user)) {
+	for _, name := range a.presence.Record(n.ID, presenceKey(user.ID, body.ClientID), presenceName(user)) {
 		others = append(others, map[string]string{"name": name})
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"version": n.Version, "others": others})
@@ -401,11 +439,10 @@ func (a *api) leaveNote(w http.ResponseWriter, r *http.Request) error {
 		return invalid("invalid_request", "A client ID of 1 to 64 letters, digits, - or _ is required")
 	}
 	user, _ := CurrentUser(r.Context())
-	n, err := a.notes.Note(r.Context(), user.ID, r.PathValue("id"))
-	if err != nil {
+	if _, _, err := a.notes.Access(r.Context(), user.ID, r.PathValue("id")); err != nil {
 		return notesError(err, "")
 	}
-	a.presence.Remove(n.ID, clientID)
+	a.presence.Remove(r.PathValue("id"), presenceKey(user.ID, clientID))
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

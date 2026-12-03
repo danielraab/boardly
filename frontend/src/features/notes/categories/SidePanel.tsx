@@ -9,6 +9,7 @@ import {
 	Notebook,
 	Pencil,
 	Plus,
+	Share2,
 	Tag,
 	Trash2,
 	X,
@@ -19,7 +20,7 @@ import { iconButton, secondaryButton } from "#/components/buttonStyles";
 import { ChosenIcon } from "#/components/icons/ChosenIcon";
 import { menuItem, menuPopup } from "#/components/menuStyles";
 import { useStoredIdSet } from "#/lib/useStoredIdSet";
-import type { Note, NoteCategory } from "../api";
+import { type Note, type NoteCategory, personName } from "../api";
 import { iconProps } from "../noteIcon";
 import { CategoryDialog, type CategoryDialogTarget } from "./CategoryDialog";
 import { DeleteCategoryDialog } from "./DeleteCategoryDialog";
@@ -27,19 +28,23 @@ import {
 	buildTree,
 	type CategoryFilter,
 	type CategoryTreeNode,
+	filterCategory,
 	filterNotes,
+	sameFilter,
+	sharedOwners,
 } from "./tree";
 
-const sameFilter = (a: CategoryFilter, b: CategoryFilter) =>
-	typeof a === "object" && typeof b === "object" ? a.id === b.id : a === b;
+/** The key of "Shared with me" among the collapsed entries. */
+const sharedKey = "@shared";
 
 const entry =
 	"flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface aria-[current=true]:bg-surface aria-[current=true]:font-medium";
 
 /**
- * The categories of /notes: "All notes", "Uncategorized", the category tree
- * and "Archived" with note counts, to filter the grid and to manage categories. At
- * phone width it is a drawer that opens from a button.
+ * The categories of /notes: "All notes", "Uncategorized", the category tree,
+ * "Shared with me" with an entry per owner when notes are shared with the
+ * user, and "Archived", with note counts, to filter the grid and to manage
+ * categories. At phone width it is a drawer that opens from a button.
  */
 export function SidePanel(props: {
 	notes: Note[];
@@ -107,6 +112,14 @@ function Panel({
 	const [deleting, setDeleting] = useState<NoteCategory | null>(null);
 	const tree = buildTree(categories, i18n.language);
 	const count = (f: CategoryFilter) => filterNotes(notes, categories, f).length;
+	const owners = sharedOwners(notes, i18n.language);
+	const sharedOpen = !collapsed.has(sharedKey);
+	const toggleShared = () => {
+		const next = new Set(collapsed);
+		if (sharedOpen) next.add(sharedKey);
+		else next.delete(sharedKey);
+		setCollapsed(next);
+	};
 
 	const item = (
 		f: CategoryFilter,
@@ -244,6 +257,60 @@ function Panel({
 				<span className="w-7 shrink-0" />
 			</div>
 			{tree.length > 0 && <ul className="space-y-0.5">{tree.map(node)}</ul>}
+			{owners.length > 0 && (
+				<div>
+					<div className="flex items-center">
+						<span className="flex w-6 shrink-0 justify-center">
+							<button
+								type="button"
+								className={iconButton}
+								aria-expanded={sharedOpen}
+								aria-label={t(
+									sharedOpen
+										? "notes.categories.collapse"
+										: "notes.categories.expand",
+									{ title: t("notes.categories.shared") },
+								)}
+								onClick={toggleShared}
+							>
+								<ChevronRight
+									className={`size-4 transition-transform ${sharedOpen ? "rotate-90" : ""}`}
+									aria-hidden
+								/>
+							</button>
+						</span>
+						{item(
+							"shared",
+							<Share2 className="size-4 text-accent" aria-hidden />,
+							t("notes.categories.shared"),
+						)}
+						<span className="w-7 shrink-0" />
+					</div>
+					{sharedOpen && (
+						<ul className="space-y-0.5">
+							{owners.map((owner) => (
+								<li key={owner.id} className="flex items-center">
+									<span
+										className="w-6 shrink-0"
+										style={{ marginLeft: "1rem" }}
+									/>
+									{item(
+										{ owner: owner.slug },
+										<span
+											aria-hidden
+											className="flex size-4 shrink-0 items-center justify-center rounded-full bg-accent/15 text-[0.625rem] font-semibold text-ink uppercase"
+										>
+											{[...personName(owner)][0]}
+										</span>,
+										personName(owner),
+									)}
+									<span className="w-7 shrink-0" />
+								</li>
+							))}
+						</ul>
+					)}
+				</div>
+			)}
 			<div className="flex">
 				<span className="w-6 shrink-0" />
 				{item(
@@ -272,8 +339,7 @@ function Panel({
 				notes={notes}
 				onClose={() => setDeleting(null)}
 				onDeleted={(c) => {
-					if (typeof filter === "object" && filter.id === c.id)
-						onFilterChange("all");
+					if (filterCategory(filter) === c.id) onFilterChange("all");
 				}}
 			/>
 		</nav>

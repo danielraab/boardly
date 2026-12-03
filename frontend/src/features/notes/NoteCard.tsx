@@ -4,12 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChosenIcon } from "#/components/icons/ChosenIcon";
 import {
+	canEditNote,
+	isOwnNote,
 	isVersionConflict,
 	type Note,
 	type NoteCategory,
 	type NoteFields,
 } from "./api";
-import { CategoryBadge } from "./categories/CategoryBadge";
+import {
+	CategoryBadge,
+	ReadOnlyCategoryBadge,
+} from "./categories/CategoryBadge";
 import { noteBackground } from "./colours";
 import { displayTitle } from "./document/text";
 import { setTaskChecked } from "./document/types";
@@ -19,6 +24,7 @@ import { NoteMarks } from "./NoteMarks";
 import { NoteRenderer } from "./NoteRenderer";
 import { iconProps } from "./noteIcon";
 import { SaveIndicator } from "./SaveIndicator";
+import { ShareMarker } from "./ShareMarker";
 import { useAutosave } from "./useAutosave";
 
 /** What activating a card puts the cursor into. */
@@ -50,7 +56,8 @@ type NoteCardProps = {
  * A note in the grid of /notes: icon, title and the beginning of its content,
  * on the note's colour, with its category badge. Activating the card edits
  * its title and content in place; checkboxes toggle their task right away.
- * "Open note" opens the editor page.
+ * "Open note" opens the editor page. A note shared with the user at the level
+ * read can't be changed on the card.
  */
 export function NoteCard(props: NoteCardProps) {
 	// A conflict stops the card's saver for good; a new one starts from the
@@ -137,6 +144,8 @@ function CardBody({
 		saver.change(fields);
 	};
 
+	const own = isOwnNote(note);
+	const canEdit = canEditNote(note);
 	const shown = { ...note, ...draft };
 	const name = displayTitle(shown) ?? t("notes.untitled");
 	const openLink = (
@@ -157,9 +166,16 @@ function CardBody({
 			className="absolute top-3.5 right-10 z-[2]"
 		/>
 	);
-	const badge = (draft.categoryId || note.archived) && (
+	const sharedCategory = own ? null : (note.categoryTitle ?? null);
+	const badge = (draft.categoryId || sharedCategory || note.archived) && (
 		<div className="relative z-[2] mt-3 flex items-center gap-2">
-			{draft.categoryId && (
+			{sharedCategory && (
+				<ReadOnlyCategoryBadge
+					category={{ title: sharedCategory, icon: null, color: null }}
+					tooltip={sharedCategory}
+				/>
+			)}
+			{own && draft.categoryId && (
 				<CategoryBadge
 					categoryId={draft.categoryId}
 					categories={categories}
@@ -174,7 +190,7 @@ function CardBody({
 	);
 	const frame = `relative flex flex-col rounded-xl border border-line p-4 shadow-[0_1px_2px_var(--color-shadow)] ${note.color ? "" : "bg-surface"} ${note.archived ? "opacity-70" : ""}`;
 
-	if (editing) {
+	if (editing && canEdit) {
 		return (
 			<article
 				className={`${frame} ring-2 ring-accent`}
@@ -207,11 +223,13 @@ function CardBody({
 						autoFocus={editing === "title"}
 						className="min-w-0 flex-1 bg-transparent font-semibold outline-none placeholder:text-muted"
 					/>
+					<ShareMarker note={note} />
 				</div>
 				<NoteEditor
 					initial={draft.content}
 					attachments={attachments}
 					onAttachmentAdded={(a) => setAttachments((list) => [...list, a])}
+					uploadNoteId={own ? undefined : note.id}
 					toolbar={false}
 					autoFocus={editing === "content"}
 					onChange={(content) => update({ content })}
@@ -232,7 +250,7 @@ function CardBody({
 			className={`${frame} max-h-80 overflow-hidden focus-within:ring-2 focus-within:ring-accent hover:shadow-[0_4px_12px_-4px_var(--color-shadow)]`}
 			style={{ background: noteBackground(note.color) }}
 		>
-			{(note.icon || draft.title) && (
+			{(note.icon || draft.title || !own || note.shared) && (
 				<h2
 					ref={titleRef}
 					className={`mb-2 flex items-center gap-2 font-semibold ${note.pinned ? "pr-14" : "pr-8"}`}
@@ -243,6 +261,8 @@ function CardBody({
 					{draft.title && (
 						<span className="min-w-0 truncate">{draft.title}</span>
 					)}
+					{/* Above the edit button, so its tooltip shows on hover. */}
+					<ShareMarker note={note} className="relative z-[2]" />
 				</h2>
 			)}
 			{/* Above the edit button for the checkboxes; clicks on the rest pass through. */}
@@ -250,29 +270,38 @@ function CardBody({
 				<NoteRenderer
 					doc={draft.content}
 					attachments={attachments}
-					onToggleTask={(id, checked) => {
-						const content = setTaskChecked(draft.content, id, checked);
-						setDraft((d) => ({ ...d, content }));
-						saver.saveNow({ content });
-					}}
+					onToggleTask={
+						canEdit
+							? (id, checked) => {
+									const content = setTaskChecked(draft.content, id, checked);
+									setDraft((d) => ({ ...d, content }));
+									saver.saveNow({ content });
+								}
+							: undefined
+					}
 				/>
 			</div>
 			{/* Covers the card, so a click anywhere but on a checkbox, the badge or "Open note" edits the note. */}
-			<button
-				ref={editButton}
-				type="button"
-				aria-label={t("notes.edit", { title: name })}
-				className="absolute inset-0 cursor-text rounded-xl outline-none"
-				onClick={(e) => {
-					// A click on the title edits it; the keyboard edits the content.
-					const titleBottom = titleRef.current?.getBoundingClientRect().bottom;
-					onEditStart(
-						e.detail > 0 && titleBottom !== undefined && e.clientY < titleBottom
-							? "title"
-							: "content",
-					);
-				}}
-			/>
+			{canEdit && (
+				<button
+					ref={editButton}
+					type="button"
+					aria-label={t("notes.edit", { title: name })}
+					className="absolute inset-0 cursor-text rounded-xl outline-none"
+					onClick={(e) => {
+						// A click on the title edits it; the keyboard edits the content.
+						const titleBottom =
+							titleRef.current?.getBoundingClientRect().bottom;
+						onEditStart(
+							e.detail > 0 &&
+								titleBottom !== undefined &&
+								e.clientY < titleBottom
+								? "title"
+								: "content",
+						);
+					}}
+				/>
+			)}
 			{openLink}
 			{pin}
 			{badge}

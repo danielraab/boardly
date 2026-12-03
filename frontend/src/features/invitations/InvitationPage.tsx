@@ -36,6 +36,11 @@ export function InvitationPage({ token }: { token: string }) {
 					to: "/$userSlug/$dashboardSlug",
 					params: { userSlug: result.ownerSlug, dashboardSlug: result.slug },
 				});
+			} else if (result.type === "note" && result.noteId) {
+				void navigate({
+					to: "/notes/$noteId",
+					params: { noteId: result.noteId },
+				});
 			} else if (result.type === "folder" && result.folderId) {
 				void navigate({
 					to: "/favourites",

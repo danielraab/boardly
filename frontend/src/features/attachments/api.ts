@@ -40,9 +40,14 @@ export const attachmentsQueryOptions = queryOptions({
 });
 
 /** Uploads a file as an attachment named after it. */
-export function uploadAttachment(file: File) {
+/**
+ * Uploads a file. With the ID of a note shared with the user, the file
+ * belongs to the note's owner, so it can be added to that note.
+ */
+export function uploadAttachment(file: File, noteId?: string) {
+	const note = noteId ? `&noteId=${encodeURIComponent(noteId)}` : "";
 	return api<Attachment>(
-		`/api/attachments?name=${encodeURIComponent(file.name)}`,
+		`/api/attachments?name=${encodeURIComponent(file.name)}${note}`,
 		{ method: "POST", file },
 	);
 }

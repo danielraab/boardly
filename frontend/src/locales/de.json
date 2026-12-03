@@ -187,7 +187,9 @@
 				"rootCategory": "Kategorie für Notizen",
 				"rootCategoryHint": "Text-Lesezeichen aus der App werden als Notizen in dieser Kategorie gespeichert. Die App sieht die Notizen dieser Kategorie und ihrer Unterkategorien.",
 				"rootCategoryHintMemos": "Neue Memos aus der App werden als Notizen in dieser Kategorie gespeichert. Die App sieht die Notizen dieser Kategorie und ihrer Unterkategorien.",
-				"rootCategoryInvalid": "Wähle eine deiner Kategorien."
+				"rootCategoryInvalid": "Wähle eine deiner Kategorien.",
+				"includeShared": "Mit mir geteilte Notizen einbeziehen",
+				"includeSharedHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Sie bleiben in den Kategorien ihrer Besitzer."
 			},
 			"secret": {
 				"title": "App verbunden",
@@ -208,7 +210,8 @@
 				"save": "Speichern",
 				"saving": "Wird gespeichert…",
 				"inactive": "Diese App ist nicht mehr aktiv."
-			}
+			},
+			"sharedIncluded": "Inkl. geteilter Notizen"
 		},
 		"import": {
 			"title": "Importieren",
@@ -1225,7 +1228,8 @@
 			},
 			"picker": {
 				"loading": "Kategorien werden geladen…"
-			}
+			},
+			"shared": "Mit mir geteilt"
 		},
 		"editor": {
 			"back": "Notizen",
@@ -1277,7 +1281,9 @@
 			"presence": "Auch anderswo geöffnet",
 			"presenceBy": "Anderswo geöffnet von {{names}}",
 			"merged": "Diese Notiz wurde auch anderswo geändert. Wo beide denselben Teil geändert haben, sind beide Fassungen erhalten.",
-			"dismissMerged": "Ausblenden"
+			"dismissMerged": "Ausblenden",
+			"share": "Notiz teilen",
+			"sharedNote": "Mit dir geteilte Notiz"
 		},
 		"locations": {
 			"chip": "Ort: {{name}}",
@@ -1311,7 +1317,10 @@
 				"save": "Speichern"
 			}
 		},
-		"mergedConflicts": "Diese Notiz wurde auch anderswo geändert. Von demselben Teil sind beide Fassungen erhalten."
+		"mergedConflicts": "Diese Notiz wurde auch anderswo geändert. Von demselben Teil sind beide Fassungen erhalten.",
+		"sharedBy": "Geteilt von {{name}}",
+		"sharedMarker": "Geteilt",
+		"emptyShared": "Keine mit dir geteilten Notizen, die nicht archiviert sind"
 	},
 	"attachments": {
 		"missing": "Anhang fehlt",
@@ -1571,15 +1580,18 @@
 			"levelLabel": "Zugriff",
 			"levelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt eigene Widgets hinzu und ordnet das Layout um.",
 			"folderHint": "Alles in diesem Ordner wird geteilt, auch was später dazukommt. Nur du kannst den Ordner selbst umbenennen, verschieben oder löschen.",
-			"folderLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt Links und Ordner darin hinzu, ändert, verschiebt und löscht sie."
+			"folderLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt Links und Ordner darin hinzu, ändert, verschiebt und löscht sie.",
+			"noteHint": "Wer die Notiz bekommt, sieht den Titel ihrer Kategorie, aber nicht deine anderen Notizen oder Kategorien. Nur du kannst sie löschen oder teilen.",
+			"noteLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, ändert Titel, Symbol, Farbe und Inhalt und fügt Anhänge hinzu."
 		},
 		"page": {
 			"title": "Mit mir geteilt",
 			"invitations": "Einladungen",
 			"emptyTitle": "Noch nichts mit dir geteilt",
-			"emptyText": "Dashboards und Favoritenordner, die andere mit dir teilen, und deine Einladungen erscheinen hier.",
+			"emptyText": "Dashboards, Favoritenordner und Notizen, die andere mit dir teilen, und deine Einladungen erscheinen hier.",
 			"dashboards": "Dashboards",
-			"folders": "Favoritenordner"
+			"folders": "Favoritenordner",
+			"notes": "Notizen"
 		},
 		"errors": {
 			"invalid_email": "Diese E-Mail-Adresse ist nicht gültig.",
@@ -1604,7 +1616,9 @@
 			"group": "{{name}} hat dich eingeladen, der Gruppe „{{title}}“ beizutreten.",
 			"dashboardEdit": "{{name}} hat dich eingeladen, das Dashboard „{{title}}“ zu bearbeiten.",
 			"folder": "{{name}} hat dich eingeladen, den Favoritenordner „{{title}}“ anzusehen.",
-			"folderEdit": "{{name}} hat dich eingeladen, den Favoritenordner „{{title}}“ zu bearbeiten."
+			"folderEdit": "{{name}} hat dich eingeladen, den Favoritenordner „{{title}}“ zu bearbeiten.",
+			"note": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ anzusehen.",
+			"noteEdit": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ zu bearbeiten."
 		}
 	},
 	"groups": {

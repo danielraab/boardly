@@ -1,17 +1,21 @@
 // Package shares stores who a resource is shared with and answers what is
-// shared with a user. Dashboards and favourite folders can be shared. The
+// shared with a user. Dashboards, favourite folders and notes can be shared. The
 // stores of the shared resources stay scoped to their owner.
 package shares
 
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"boardly/internal/db"
+	"boardly/internal/notes"
 )
 
 // Levels of access.
@@ -27,12 +31,13 @@ type Kind string
 const (
 	KindDashboard Kind = "dashboard"
 	KindFolder    Kind = "folder"
+	KindNote      Kind = "note"
 )
 
 // ParseKind returns the kind with that name, or false for any other.
 func ParseKind(name string) (Kind, bool) {
 	switch k := Kind(name); k {
-	case KindDashboard, KindFolder:
+	case KindDashboard, KindFolder, KindNote:
 		return k, true
 	}
 	return "", false
@@ -41,8 +46,11 @@ func ParseKind(name string) (Kind, bool) {
 // Column is the column of shares and invitations that refers to the kind's
 // resource. The names are constants, never user input.
 func (k Kind) Column() string {
-	if k == KindFolder {
+	switch k {
+	case KindFolder:
 		return "favourite_folder_id"
+	case KindNote:
+		return "note_id"
 	}
 	return "dashboard_id"
 }
@@ -97,6 +105,19 @@ type SharedFolder struct {
 	Level     string `json:"level"`
 }
 
+// SharedNote is a note shared with a user.
+type SharedNote struct {
+	ID    string  `json:"id"`
+	Title *string `json:"title"`
+	// FirstLine is the first line of text of its content, cut off after
+	// notes.MaxFirstLine characters, or nil when it has no text.
+	FirstLine *string `json:"firstLine"`
+	OwnerSlug string  `json:"ownerSlug"`
+	// OwnerName is the owner's name, or their slug when they have none.
+	OwnerName string `json:"ownerName"`
+	Level     string `json:"level"`
+}
+
 // SharedDashboard is a dashboard shared with a user.
 type SharedDashboard struct {
 	OwnerSlug string `json:"ownerSlug"`
@@ -134,8 +155,12 @@ func RequireOwner(ctx context.Context, q db.Querier, kind Kind, ownerID, id stri
 		}
 		return err
 	}
+	table := "dashboards"
+	if kind == KindNote {
+		table = "notes"
+	}
 	var one int
-	err := q.QueryRowContext(ctx, `SELECT 1 FROM dashboards WHERE id = ? AND user_id = ?`, id, ownerID).Scan(&one)
+	err := q.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE id = ? AND user_id = ?`, id, ownerID).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -336,4 +361,59 @@ func (s *Store) SharedFolders(ctx context.Context, userID string) ([]SharedFolde
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// SharedNotes returns the notes shared with the user, directly or through a
+// group, each once with the user's highest level on it, sorted by title,
+// else first line, ignoring case, then by owner slug. Notes with neither
+// come last. It leaves out the user's own notes and those of accounts
+// scheduled for deletion.
+func (s *Store) SharedNotes(ctx context.Context, userID string) ([]SharedNote, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT n.id, n.title, n.content, o.slug, COALESCE(o.name, o.slug),
+		   CASE WHEN MAX(sh.level = 'edit') = 1 THEN 'edit' ELSE 'read' END
+		 FROM shares sh
+		 JOIN notes n ON n.id = sh.note_id
+		 JOIN users o ON o.id = n.user_id
+		 WHERE n.user_id <> ? AND o.delete_after IS NULL
+		   AND (sh.user_id = ? OR sh.group_id IN (SELECT group_id FROM user_group_members WHERE user_id = ?))
+		 GROUP BY n.id`, userID, userID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SharedNote{}
+	for rows.Next() {
+		var n SharedNote
+		var content string
+		if err := rows.Scan(&n.ID, &n.Title, &content, &n.OwnerSlug, &n.OwnerName, &n.Level); err != nil {
+			return nil, err
+		}
+		var d notes.Doc
+		if err := json.Unmarshal([]byte(content), &d); err != nil {
+			return nil, err
+		}
+		n.FirstLine = notes.DisplayTitle(notes.Note{Content: d})
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sortKey := func(n SharedNote) string {
+		switch {
+		case n.Title != nil:
+			return strings.ToLower(*n.Title)
+		case n.FirstLine != nil:
+			return strings.ToLower(*n.FirstLine)
+		}
+		return "\uffff"
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := sortKey(out[i]), sortKey(out[j])
+		if a != b {
+			return a < b
+		}
+		return out[i].OwnerSlug < out[j].OwnerSlug
+	})
+	return out, nil
 }
