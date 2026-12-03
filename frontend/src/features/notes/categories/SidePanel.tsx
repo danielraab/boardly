@@ -121,6 +121,35 @@ function Panel({
 	const [deleting, setDeleting] = useState<NoteCategory | null>(null);
 	const [sharing, setSharing] = useState<ShareTarget | null>(null);
 	const own = ownCategories(categories);
+	const byId = new Map(categories.map((c) => [c.id, c]));
+	/**
+	 * Whether the user may rename, move or delete the category: their own, or
+	 * a shared one whose parent they have the level edit on.
+	 */
+	const canChange = (c: NoteCategory) =>
+		isOwnCategory(c) ||
+		(c.parentId !== null && byId.get(c.parentId)?.level === "edit");
+	/** The dialog's target is a category of someone else, or below one. */
+	const dialogCategory =
+		dialog === null
+			? null
+			: "category" in dialog
+				? dialog.category
+				: dialog.parentId !== null
+					? (byId.get(dialog.parentId) ?? null)
+					: null;
+	const dialogShared =
+		dialogCategory !== null && !isOwnCategory(dialogCategory);
+	// Others' categories move only between categories of the same owner they
+	// have the level edit on.
+	const dialogParents = dialogShared
+		? categories.filter(
+				(c) =>
+					!isOwnCategory(c) &&
+					c.level === "edit" &&
+					c.owner?.id === dialogCategory?.owner?.id,
+			)
+		: undefined;
 	const tree = buildTree(own, i18n.language);
 	const count = (f: CategoryFilter) => filterNotes(notes, categories, f).length;
 	const owners = sharedOwners(notes, i18n.language, categories);
@@ -164,13 +193,18 @@ function Panel({
 		);
 	};
 
-	/** A category of the tree; others' categories start at indent and have no menu. */
+	/**
+	 * A category of the tree; others' categories start at indent and have a
+	 * menu only when the user has the level edit on them.
+	 */
 	const node = (
 		{ category, children, depth: treeDepth }: CategoryTreeNode,
 		indent = 0,
 	): ReactNode => {
 		const depth = treeDepth + indent;
 		const mine = isOwnCategory(category);
+		const changeable = canChange(category);
+		const hasMenu = mine || category.level === "edit";
 		const open = !collapsed.has(category.id);
 		const toggle = () => {
 			const next = new Set(collapsed);
@@ -222,7 +256,7 @@ function Panel({
 							/>
 						) : null,
 					)}
-					{!mine ? (
+					{!hasMenu ? (
 						<span className="w-7 shrink-0" />
 					) : (
 						<Menu.Root>
@@ -237,13 +271,15 @@ function Panel({
 							<Menu.Portal>
 								<Menu.Positioner align="end" sideOffset={4} className="z-50">
 									<Menu.Popup className={menuPopup}>
-										<Menu.Item
-											className={menuItem}
-											onClick={() => setDialog({ category })}
-										>
-											<Pencil className="size-4" aria-hidden />
-											{t("notes.categories.edit")}
-										</Menu.Item>
+										{changeable && (
+											<Menu.Item
+												className={menuItem}
+												onClick={() => setDialog({ category })}
+											>
+												<Pencil className="size-4" aria-hidden />
+												{t("notes.categories.edit")}
+											</Menu.Item>
+										)}
 										<Menu.Item
 											className={menuItem}
 											onClick={() => setDialog({ parentId: category.id })}
@@ -251,26 +287,30 @@ function Panel({
 											<FolderPlus className="size-4" aria-hidden />
 											{t("notes.categories.newSub")}
 										</Menu.Item>
-										<Menu.Item
-											className={menuItem}
-											onClick={() =>
-												setSharing({
-													kind: "category",
-													id: category.id,
-													title: category.title,
-												})
-											}
-										>
-											<Share2 className="size-4" aria-hidden />
-											{t("notes.categories.share")}
-										</Menu.Item>
-										<Menu.Item
-											className={menuItem}
-											onClick={() => setDeleting(category)}
-										>
-											<Trash2 className="size-4" aria-hidden />
-											{t("notes.categories.delete")}
-										</Menu.Item>
+										{mine && (
+											<Menu.Item
+												className={menuItem}
+												onClick={() =>
+													setSharing({
+														kind: "category",
+														id: category.id,
+														title: category.title,
+													})
+												}
+											>
+												<Share2 className="size-4" aria-hidden />
+												{t("notes.categories.share")}
+											</Menu.Item>
+										)}
+										{changeable && (
+											<Menu.Item
+												className={menuItem}
+												onClick={() => setDeleting(category)}
+											>
+												<Trash2 className="size-4" aria-hidden />
+												{t("notes.categories.delete")}
+											</Menu.Item>
+										)}
 									</Menu.Popup>
 								</Menu.Positioner>
 							</Menu.Portal>
@@ -393,13 +433,15 @@ function Panel({
 			</button>
 			<CategoryDialog
 				target={dialog}
-				categories={own}
+				categories={dialogShared ? categories : own}
+				parentChoices={dialogParents}
+				symbolsOnly={dialogShared}
 				onClose={() => setDialog(null)}
 			/>
 			<ShareDialog target={sharing} onClose={() => setSharing(null)} />
 			<DeleteCategoryDialog
 				category={deleting}
-				categories={own}
+				categories={categories}
 				notes={notes}
 				onClose={() => setDeleting(null)}
 				onDeleted={(c) => {

@@ -359,7 +359,8 @@ click it to open the note.
   colour, and can be nested. They are listed in the side panel of the Notes page (a drawer on
   phones), with the number of notes in each, including their subcategories. Choose one to show its
   notes; create, edit, move and delete categories from there. A category stays when it has no
-  notes. Deleting one makes its notes uncategorized and moves its subcategories up a level. The
+  notes. Deleting one moves its notes and subcategories up to its parent category; the notes of a
+  top-level category become uncategorized. The
   category of a note is shown as a badge; click the badge to change it.
 - **Pinning and archiving**: the menu of a note has **Pin note** and **Archive note**. Pinned
   notes come first and show a pin, on the Notes page within the chosen category and in the note
@@ -415,10 +416,14 @@ above a shared one. Your level on a note is the highest of its own shares and it
 - **Can view**: see the categories and their notes, and pin and archive them for yourself.
 - **Can edit**: also add notes, which belong to the category's owner and show **Added by** with your
   name, change and delete notes, and move them between the categories you can edit there. A new
-  note started from such a category is created in it.
-- Creating, renaming, moving, deleting and sharing the categories themselves stay with their owner,
-  and so do moving notes out of the shared category, your default category for new notes and the
-  root category of connected apps. Deleting a shared category ends its sharing.
+  note started from such a category is created in it. Add subcategories with **New subcategory**;
+  they belong to the category's owner. Below a category you can edit, **Edit** and **Delete**
+  rename, recolour (with a symbol as icon), move and delete subcategories. They move only within
+  the shared category, and deleting one moves its notes to its parent. A subcategory that is
+  shared on its own or used by a connected app of its owner can only be deleted by its owner.
+- The shared category itself, sharing categories, moving notes out of the shared category, your
+  default category for new notes and the root category of connected apps stay with the owner.
+  Deleting a shared category ends its sharing.
 
 ### Media
 

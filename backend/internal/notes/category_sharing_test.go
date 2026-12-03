@@ -32,7 +32,7 @@ func TestCategoryAccess(t *testing.T) {
 	errands := f.category("Errands", &home)
 	pharmacy := f.category("Pharmacy", &errands)
 	work := f.category("Work", nil)
-	check := func(name, viewer, id string, want Level, wantRoot string) {
+	check := func(name, viewer, id string, want, wantParent Level, wantRoot string) {
 		t.Helper()
 		acc, err := f.s.CategoryAccess(f.ctx, viewer, id)
 		if want == "" {
@@ -41,28 +41,35 @@ func TestCategoryAccess(t *testing.T) {
 			}
 			return
 		}
-		if err != nil || acc.Level != want || acc.OwnerID != f.user || acc.RootID != wantRoot {
-			t.Errorf("%s: %+v %v, want %q root %q", name, acc, err, want, wantRoot)
+		if err != nil || acc.Level != want || acc.Parent != wantParent || acc.OwnerID != f.user || acc.RootID != wantRoot {
+			t.Errorf("%s: %+v %v, want %q parent %q root %q", name, acc, err, want, wantParent, wantRoot)
 		}
 	}
-	check("owner", f.user, errands, LevelOwner, "")
-	check("no share", f.other, errands, "", "")
-	check("signed out", "", errands, "", "")
-	check("unknown", f.other, "doesnotexist", "", "")
+	check("owner", f.user, errands, LevelOwner, LevelOwner, "")
+	check("owner, top level", f.user, home, LevelOwner, "", "")
+	check("no share", f.other, errands, "", "", "")
+	check("signed out", "", errands, "", "", "")
+	check("unknown", f.other, "doesnotexist", "", "", "")
 
 	f.shareCategory(errands, f.other, nil, "read")
-	check("direct", f.other, errands, LevelRead, errands)
-	check("inherited", f.other, pharmacy, LevelRead, errands)
-	check("above the shared category", f.other, home, "", "")
-	check("outside", f.other, work, "", "")
+	check("direct", f.other, errands, LevelRead, "", errands)
+	check("inherited", f.other, pharmacy, LevelRead, LevelRead, errands)
+	check("above the shared category", f.other, home, "", "", "")
+	check("outside", f.other, work, "", "", "")
 
 	f.shareCategory(pharmacy, nil, f.group(f.other), "edit")
-	check("higher level further down, through a group", f.other, pharmacy, LevelEdit, errands)
-	check("level above stays", f.other, errands, LevelRead, errands)
+	check("higher level further down, through a group", f.other, pharmacy, LevelEdit, LevelRead, errands)
+	check("level above stays", f.other, errands, LevelRead, "", errands)
+
+	if _, err := f.db.Exec(`UPDATE shares SET level = 'edit' WHERE note_category_id = ?`, errands); err != nil {
+		t.Fatal(err)
+	}
+	check("edit on the shared category itself", f.other, errands, LevelEdit, "", errands)
+	check("subcategory of an edit share", f.other, pharmacy, LevelEdit, LevelEdit, errands)
 
 	f.scheduleDeletion(f.user)
-	check("owner scheduled for deletion", f.other, pharmacy, "", "")
-	check("owner while scheduled", f.user, pharmacy, LevelOwner, "")
+	check("owner scheduled for deletion", f.other, pharmacy, "", "", "")
+	check("owner while scheduled", f.user, pharmacy, LevelOwner, LevelOwner, "")
 }
 
 func TestAccessThroughCategory(t *testing.T) {

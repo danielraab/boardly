@@ -211,9 +211,9 @@ func parentError(err error) error {
 	return err
 }
 
-// DeleteCategory deletes a category. Its subcategories move to its parent,
-// and its notes become uncategorized without changing their time of last
-// change. Active app tokens rooted at it are revoked; their root category
+// DeleteCategory deletes a category. Its subcategories and notes move to its
+// parent, or become top-level and uncategorized without one, without changing
+// the notes' time of last change or version. Active app tokens rooted at it are revoked; their root category
 // is cleared by the foreign key.
 func (s *Store) DeleteCategory(ctx context.Context, userID, id string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -230,6 +230,11 @@ func (s *Store) DeleteCategory(ctx context.Context, userID, id string) error {
 	); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE notes SET category_id = ? WHERE category_id = ?`, c.ParentID, id,
+	); err != nil {
+		return err
+	}
 	now := db.FormatTime(s.Now())
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE app_tokens SET revoked_at = ?
@@ -242,4 +247,20 @@ func (s *Store) DeleteCategory(ctx context.Context, userID, id string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// CategoryInUse reports whether the category has shares or open invitations
+// of its own, or is the root category of an active app token. Only its owner
+// may delete such a category.
+func (s *Store) CategoryInUse(ctx context.Context, id string) (bool, error) {
+	now := db.FormatTime(s.Now())
+	var used bool
+	err := s.DB.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM shares WHERE note_category_id = ?)
+		     OR EXISTS (SELECT 1 FROM invitations WHERE note_category_id = ? AND expires_at > ?)
+		     OR EXISTS (SELECT 1 FROM app_tokens WHERE root_category_id = ? AND revoked_at IS NULL
+		                AND (expires_at IS NULL OR expires_at > ?))`,
+		id, id, now, id, now,
+	).Scan(&used)
+	return used, err
 }

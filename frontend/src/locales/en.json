@@ -1219,7 +1219,10 @@
 				"cancel": "Cancel",
 				"appsWarning_one": "1 connected app uses this category. It will be revoked and stop working.",
 				"appsWarning_other": "{{count}} connected apps use this category. They will be revoked and stop working.",
-				"sharingEnds": "Sharing “{{title}}” ends, also for open invitations."
+				"sharingEnds": "Sharing “{{title}}” ends, also for open invitations.",
+				"notesToParent_one": "Its note moves to “{{parent}}”.",
+				"notesToParent_other": "Its {{count}} notes move to “{{parent}}”.",
+				"inUse": "This category can't be deleted: it is shared on its own or used by a connected app. Only its owner can delete it."
 			},
 			"badge": {
 				"change": "Category: {{path}}. Change category",

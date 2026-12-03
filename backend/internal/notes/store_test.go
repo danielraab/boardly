@@ -203,11 +203,18 @@ func TestDeleteCategory(t *testing.T) {
 		t.Errorf("categories = %d, want 2", len(all))
 	}
 
-	// A subcategory of a nested category moves to its grandparent.
+	// A subcategory of a nested category, and its notes, move to its
+	// grandparent.
 	beds := f.category("Beds", &garden)
 	mid := f.category("Mid", &beds)
+	inBeds := f.note("Tulips", &beds)
+	f.tick()
 	if err := f.s.DeleteCategory(f.ctx, f.user, beds); err != nil {
 		t.Fatal(err)
+	}
+	n, err = f.s.Note(f.ctx, f.user, inBeds.ID)
+	if err != nil || n.CategoryID == nil || *n.CategoryID != garden || !n.UpdatedAt.Equal(inBeds.UpdatedAt) || n.Version != 1 {
+		t.Errorf("note of deleted subcategory = %+v, %v; want in Garden and unchanged", n, err)
 	}
 	all, _ = f.s.Categories(f.ctx, f.user)
 	for _, c := range all {

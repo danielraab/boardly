@@ -11,8 +11,10 @@ import {
 	sharedWithMeQueryKey,
 	sharesQueryOptions,
 } from "#/features/sharing/api";
+import { ApiError } from "#/lib/api";
 import {
 	deleteCategory,
+	isOwnCategory,
 	type Note,
 	type NoteCategory,
 	noteCategoriesQueryKey,
@@ -20,10 +22,13 @@ import {
 } from "../api";
 
 /**
- * Confirms deleting a category, saying how many of its notes become
- * uncategorized, that its subcategories move up, how many connected apps
- * rooted at it are revoked and, when it has shares or open invitations, that
- * sharing it ends. onDeleted runs after the category is gone.
+ * Confirms deleting a category, saying how many of its notes move to its
+ * parent category, or become uncategorized without one, that its
+ * subcategories move up, how many connected apps rooted at it are revoked
+ * and, when it has shares or open invitations, that sharing it ends. For a
+ * category of someone else, a refusal because it is in use is explained.
+ * categories holds the user's own and the shared ones. onDeleted runs after
+ * the category is gone.
  */
 export function DeleteCategoryDialog({
 	category,
@@ -40,15 +45,18 @@ export function DeleteCategoryDialog({
 }) {
 	const { t } = useTranslation();
 	const queryClient = useQueryClient();
+	// Only the owner sees the tokens and shares; others can't delete a
+	// category that has them.
+	const own = category !== null && isOwnCategory(category);
 	// Active app tokens rooted at the category are revoked by the delete.
 	const tokens = useQuery({
 		...appTokensQueryOptions,
-		enabled: category !== null,
+		enabled: own,
 	});
 	// Its shares and open invitations end with it.
 	const shares = useQuery({
 		...sharesQueryOptions("category", category?.id ?? ""),
-		enabled: category !== null,
+		enabled: own,
 	});
 	const remove = useMutation({
 		mutationFn: (c: NoteCategory) => deleteCategory(c.id),
@@ -64,14 +72,20 @@ export function DeleteCategoryDialog({
 	const noteCount = category
 		? notes.filter((n) => n.categoryId === category.id).length
 		: 0;
+	const parent = category?.parentId
+		? categories.find((c) => c.id === category.parentId)
+		: undefined;
+	const inUse =
+		remove.error instanceof ApiError && remove.error.code === "category_in_use";
 	const subcategories = category
 		? categories.filter((c) => c.parentId === category.id).length
 		: 0;
 	const sharingEnds =
-		category?.shared === true ||
-		(shares.data?.shares.length ?? 0) > 0 ||
-		(shares.data?.invitations.length ?? 0) > 0;
-	const affectedApps = (tokens.data ?? []).filter(
+		own &&
+		(category.shared === true ||
+			(shares.data?.shares.length ?? 0) > 0 ||
+			(shares.data?.invitations.length ?? 0) > 0);
+	const affectedApps = (own ? (tokens.data ?? []) : []).filter(
 		(token) =>
 			token.status === "active" &&
 			token.noteScope === "category" &&
@@ -104,9 +118,14 @@ export function DeleteCategoryDialog({
 								</span>
 								{noteCount > 0 && (
 									<span className="block">
-										{t("notes.categories.deleteDialog.notes", {
-											count: noteCount,
-										})}
+										{parent
+											? t("notes.categories.deleteDialog.notesToParent", {
+													count: noteCount,
+													parent: parent.title,
+												})
+											: t("notes.categories.deleteDialog.notes", {
+													count: noteCount,
+												})}
 									</span>
 								)}
 								{subcategories > 0 && (
@@ -133,7 +152,9 @@ export function DeleteCategoryDialog({
 							)}
 							{remove.isError && (
 								<p role="alert" className="mt-3 text-sm text-danger">
-									{t("common.genericError")}
+									{inUse
+										? t("notes.categories.deleteDialog.inUse")
+										: t("common.genericError")}
 								</p>
 							)}
 							<div className="mt-6 flex justify-end gap-3">
@@ -143,7 +164,7 @@ export function DeleteCategoryDialog({
 								<button
 									type="button"
 									className={dangerButton}
-									disabled={remove.isPending}
+									disabled={remove.isPending || inUse}
 									onClick={() => remove.mutate(category)}
 								>
 									{t("notes.categories.deleteDialog.confirm")}

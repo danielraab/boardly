@@ -259,15 +259,15 @@ func TestNoteCategoriesIncludeShared(t *testing.T) {
 		}
 	}
 
-	// Others' categories stay the owner's, whatever the level.
+	// The shared category itself stays fixed, whatever the level.
 	if rec := s.req("PATCH", "/api/note-categories/"+c.errands, `{"title":"Mine"}`, withCookie(c.bob)); rec.Code != http.StatusNotFound {
 		t.Errorf("PATCH shared category: %d", rec.Code)
 	}
 	if rec := s.req("DELETE", "/api/note-categories/"+c.errands, "", withCookie(c.bob)); rec.Code != http.StatusNotFound {
 		t.Errorf("DELETE shared category: %d", rec.Code)
 	}
-	if rec := s.req("POST", "/api/note-categories", `{"title":"Sub","parentId":"`+c.errands+`"}`, withCookie(c.bob)); rec.Code != http.StatusBadRequest {
-		t.Errorf("subcategory in shared category: %d", rec.Code)
+	if rec := s.req("POST", "/api/note-categories", `{"title":"Sub","parentId":"`+c.errands+`"}`, withCookie(c.bob)); rec.Code != http.StatusCreated {
+		t.Errorf("subcategory in shared category with edit: %d", rec.Code)
 	}
 }
 

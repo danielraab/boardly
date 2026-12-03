@@ -8,6 +8,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sharing: people who can edit a shared note category add subcategories to it with **New
+  subcategory**, which belong to the category's owner, and rename, recolour, move and delete the
+  subcategories below a category they can edit, within the shared category. The shared category
+  itself stays fixed. They can't delete a category that is shared on its own or the root category
+  of a connected app of its owner: `DELETE /api/note-categories/{id}` answers 409
+  `category_in_use`. `POST`, `PATCH` and `DELETE /api/note-categories` accept people with access,
+  and answer with `owner` and `level` for a category of someone else. The data export format is
+  unchanged.
 - Sharing: share a note category, with its subcategories and every note in them, with **Can view**
   or **Can edit**, by invitation or with a group, from **Share** in the category's menu on the
   Notes page. Categories shared with you are on **Shared with me** and in the Notes side panel below
@@ -55,6 +63,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Notes: deleting a category moves its notes to its parent category, as its subcategories already
+  were; only the notes of a top-level category become uncategorized. The confirmation names the
+  category they move to.
 - `PUT /api/dashboards/{id}/layout` merges with the stored layout: new widgets are sent without an
   `id`, an unknown widget `id` is no longer turned into a new widget, and `override` skips the
   version check. Deleting a widget you may not delete answers 403 `layout_forbidden`.

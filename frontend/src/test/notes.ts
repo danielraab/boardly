@@ -112,7 +112,8 @@ export function fakeNotesServer(
 			const [gone] = categories.splice(i, 1);
 			for (const c of categories)
 				if (c.parentId === id) c.parentId = gone.parentId;
-			for (const n of notes) if (n.categoryId === id) n.categoryId = null;
+			for (const n of notes)
+				if (n.categoryId === id) n.categoryId = gone.parentId;
 			return { status: 204 };
 		},
 	});

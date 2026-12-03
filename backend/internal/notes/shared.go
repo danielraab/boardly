@@ -216,6 +216,10 @@ type CategoryAccess struct {
 	// Level is LevelOwner for the owner, else the highest level of the shares
 	// with the viewer on the category and on every category above it.
 	Level Level
+	// Parent is the viewer's level on the category's parent: LevelOwner for
+	// the owner, else the highest level of the shares on the categories above
+	// it. It is "" for a top-level category.
+	Parent Level
 	// RootID is the topmost category above or at this one with a share that
 	// matches the viewer: the root of what is shared with them. It is empty
 	// for the owner.
@@ -234,10 +238,11 @@ func categoryAccess(ctx context.Context, q db.Querier, viewerID, id string) (Cat
 		return CategoryAccess{}, ErrNotFound
 	}
 	var a CategoryAccess
+	var parentID sql.NullString
 	var deleting bool
 	err := q.QueryRowContext(ctx,
-		`SELECT c.user_id, u.delete_after IS NOT NULL FROM note_categories c JOIN users u ON u.id = c.user_id WHERE c.id = ?`, id,
-	).Scan(&a.OwnerID, &deleting)
+		`SELECT c.user_id, c.parent_id, u.delete_after IS NOT NULL FROM note_categories c JOIN users u ON u.id = c.user_id WHERE c.id = ?`, id,
+	).Scan(&a.OwnerID, &parentID, &deleting)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CategoryAccess{}, ErrNotFound
 	}
@@ -246,6 +251,9 @@ func categoryAccess(ctx context.Context, q db.Querier, viewerID, id string) (Cat
 	}
 	if a.OwnerID == viewerID {
 		a.Level = LevelOwner
+		if parentID.Valid {
+			a.Parent = LevelOwner
+		}
 		return a, nil
 	}
 	if deleting {
@@ -274,6 +282,9 @@ func categoryAccess(ctx context.Context, q db.Querier, viewerID, id string) (Cat
 			return CategoryAccess{}, err
 		}
 		a.Level = maxLevel(a.Level, editLevel(edit))
+		if depth > 0 {
+			a.Parent = maxLevel(a.Parent, editLevel(edit))
+		}
 		if depth > top {
 			top, a.RootID = depth, categoryID
 		}

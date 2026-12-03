@@ -1219,7 +1219,10 @@
 				"cancel": "Abbrechen",
 				"appsWarning_one": "1 verbundene App verwendet diese Kategorie. Sie wird widerrufen und funktioniert nicht mehr.",
 				"appsWarning_other": "{{count}} verbundene Apps verwenden diese Kategorie. Sie werden widerrufen und funktionieren nicht mehr.",
-				"sharingEnds": "Das Teilen von „{{title}}“ endet, auch für offene Einladungen."
+				"sharingEnds": "Das Teilen von „{{title}}“ endet, auch für offene Einladungen.",
+				"notesToParent_one": "Ihre Notiz wird nach „{{parent}}“ verschoben.",
+				"notesToParent_other": "Ihre {{count}} Notizen werden nach „{{parent}}“ verschoben.",
+				"inUse": "Diese Kategorie kann nicht gelöscht werden: Sie ist eigens geteilt oder wird von einer verbundenen App verwendet. Nur wer sie besitzt, kann sie löschen."
 			},
 			"badge": {
 				"change": "Kategorie: {{path}}. Kategorie ändern",

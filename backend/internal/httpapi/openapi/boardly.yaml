@@ -1183,6 +1183,13 @@ paths:
     post:
       tags: [Notes]
       summary: Create a note category
+      description: |
+        With a `parentId` of a category shared with the user at the level
+        `edit`, directly or through a category above it, the category is
+        created in that tree and belongs to its owner; the answer then has
+        `owner` and the user's `level`, and the icon has to be a symbol or
+        null (`invalid_category`). A parent the user may not add to answers
+        `invalid_parent`.
       requestBody:
         required: true
         content:
@@ -1206,7 +1213,14 @@ paths:
     patch:
       tags: [Notes]
       summary: Change a note category
-      description: Only the fields that are present change.
+      description: |
+        Only the fields that are present change. Others than the owner need
+        the level `edit` on the category's parent, so the category a share
+        is on stays fixed; everything else answers 404. They may set only a
+        symbol or null as icon (`invalid_category`), and move the category
+        only below a category of the same owner on which they have the level
+        `edit`, never to the top level (`invalid_parent`). The answer to them
+        has `owner` and their `level`.
       requestBody:
         required: true
         content:
@@ -1224,11 +1238,17 @@ paths:
     delete:
       tags: [Notes]
       summary: Delete a note category
-      description: Its subcategories move to its parent, and its notes become uncategorized.
+      description: |
+        Its subcategories and notes move to its parent category, or become
+        top-level and uncategorized when it has none. Others than the owner
+        need the level `edit` on the category's parent, and get 409
+        `category_in_use` when the category has shares or open invitations of
+        its own, or is the root category of an active app token.
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
 
   # --- Feeds ----------------------------------------------------------------
 
@@ -2759,13 +2779,13 @@ components:
         parentId: { type: [string, "null"] }
         owner:
           type: object
-          description: With `include=shared` only.
+          description: With `include=shared`, and in answers about a category of someone else.
           required: [id, slug, name]
           properties:
             id: { type: string }
             slug: { type: string }
             name: { type: [string, "null"] }
-        level: { type: string, enum: [owner, edit, read], description: "With `include=shared` only: the user's level on the category." }
+        level: { type: string, enum: [owner, edit, read], description: "With `include=shared`, and in answers about a category of someone else: the user's level on the category." }
         shared: { type: boolean, description: "With `include=shared` only, for the user's own categories: it has at least one share." }
 
     FeedSubscription:

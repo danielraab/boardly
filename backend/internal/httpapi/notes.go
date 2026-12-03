@@ -453,12 +453,81 @@ func (a *api) createNoteCategory(w http.ResponseWriter, r *http.Request) error {
 		n.ParentID = *p.ParentID
 	}
 	user, _ := CurrentUser(r.Context())
-	c, err := a.notes.CreateCategory(r.Context(), user.ID, n)
+	// A subcategory of a category shared with the user at the level edit
+	// belongs to that category's owner.
+	ownerID := user.ID
+	if n.ParentID != nil {
+		acc, err := a.notes.CategoryAccess(r.Context(), user.ID, *n.ParentID)
+		if err != nil {
+			return notesError(parentErr(err), "invalid_category")
+		}
+		if acc.Level != notes.LevelOwner {
+			if acc.Level != notes.LevelEdit {
+				return notesError(notes.ErrInvalidParent, "invalid_category")
+			}
+			if err := checkSharedCategoryIcon(p); err != nil {
+				return err
+			}
+			ownerID = acc.OwnerID
+		}
+	}
+	c, err := a.notes.CreateCategory(r.Context(), ownerID, n)
 	if err != nil {
 		return notesError(err, "invalid_category")
 	}
-	WriteJSON(w, http.StatusCreated, c)
+	return a.writeCategory(w, r, http.StatusCreated, user.ID, ownerID, c)
+}
+
+// parentErr turns ErrNotFound for a parent category into ErrInvalidParent.
+func parentErr(err error) error {
+	if errors.Is(err, notes.ErrNotFound) {
+		return notes.ErrInvalidParent
+	}
+	return err
+}
+
+// checkSharedCategoryIcon refuses image icons on others' categories: only
+// symbols or no icon.
+func checkSharedCategoryIcon(p notes.CategoryPatch) error {
+	if p.Icon != nil && *p.Icon != nil && (*p.Icon).Type == notes.IconImage {
+		return notesError(notes.ErrInvalidIcon, "invalid_category")
+	}
 	return nil
+}
+
+// writeCategory answers with the category c of ownerID. A category of
+// someone else is answered with its owner and the viewer's level, as in the
+// list with include=shared.
+func (a *api) writeCategory(w http.ResponseWriter, r *http.Request, status int, viewerID, ownerID string, c notes.Category) error {
+	if ownerID == viewerID {
+		WriteJSON(w, status, c)
+		return nil
+	}
+	others, err := a.notes.SharedCategories(r.Context(), viewerID)
+	if err != nil {
+		return err
+	}
+	for _, s := range others {
+		if s.ID == c.ID {
+			WriteJSON(w, status, listedCategory{Category: s.Category, Owner: s.Owner, Level: s.Level})
+			return nil
+		}
+	}
+	return notesError(notes.ErrNotFound, "invalid_category")
+}
+
+// changeableCategory resolves the viewer's access to the category id and
+// returns its owner, when the viewer may change it: they own it, or have the
+// level edit on its parent. Everything else answers 404.
+func (a *api) changeableCategory(r *http.Request, viewerID, id string) (notes.CategoryAccess, error) {
+	acc, err := a.notes.CategoryAccess(r.Context(), viewerID, id)
+	if err != nil {
+		return acc, notesError(err, "invalid_category")
+	}
+	if acc.Level != notes.LevelOwner && !acc.Parent.CanEdit() {
+		return acc, notesError(notes.ErrNotFound, "invalid_category")
+	}
+	return acc, nil
 }
 
 func (a *api) updateNoteCategory(w http.ResponseWriter, r *http.Request) error {
@@ -471,17 +540,57 @@ func (a *api) updateNoteCategory(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	c, err := a.notes.UpdateCategory(r.Context(), user.ID, r.PathValue("id"), p)
+	id := r.PathValue("id")
+	acc, err := a.changeableCategory(r, user.ID, id)
+	if err != nil {
+		return err
+	}
+	if acc.Level != notes.LevelOwner {
+		if err := checkSharedCategoryIcon(p); err != nil {
+			return err
+		}
+		// Others move categories only to a parent of the same owner on which
+		// they have the level edit, never to the top level.
+		if p.ParentID != nil {
+			target := *p.ParentID
+			if target == nil {
+				return notesError(notes.ErrInvalidParent, "invalid_category")
+			}
+			to, err := a.notes.CategoryAccess(r.Context(), user.ID, *target)
+			if err != nil {
+				return notesError(parentErr(err), "invalid_category")
+			}
+			if to.OwnerID != acc.OwnerID || to.Level != notes.LevelEdit {
+				return notesError(notes.ErrInvalidParent, "invalid_category")
+			}
+		}
+	}
+	c, err := a.notes.UpdateCategory(r.Context(), acc.OwnerID, id, p)
 	if err != nil {
 		return notesError(err, "invalid_category")
 	}
-	WriteJSON(w, http.StatusOK, c)
-	return nil
+	return a.writeCategory(w, r, http.StatusOK, user.ID, acc.OwnerID, c)
 }
 
 func (a *api) deleteNoteCategory(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
-	if err := a.notes.DeleteCategory(r.Context(), user.ID, r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	acc, err := a.changeableCategory(r, user.ID, id)
+	if err != nil {
+		return err
+	}
+	// Others may not end the owner's shares or revoke the owner's app tokens
+	// by deleting a category.
+	if acc.Level != notes.LevelOwner {
+		used, err := a.notes.CategoryInUse(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		if used {
+			return NewError(http.StatusConflict, "category_in_use", "The category is shared on its own or used by a connected app of its owner")
+		}
+	}
+	if err := a.notes.DeleteCategory(r.Context(), acc.OwnerID, id); err != nil {
 		return notesError(err, "invalid_category")
 	}
 	w.WriteHeader(http.StatusNoContent)

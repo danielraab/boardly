@@ -431,6 +431,28 @@ describe("managing categories", () => {
 	});
 });
 
+describe("deleting a subcategory", () => {
+	it("says that its notes move to the parent category", async () => {
+		const { notes } = fakeNotesServer(
+			[note("Seeds", { categoryId: "garden" })],
+			[category("home", "Home"), category("garden", "Garden", "home")],
+		);
+		const { user } = renderApp("/notes");
+		await screen.findByRole("link", { name: "Open Seeds" });
+		await user.click(
+			within(panel()).getByRole("button", { name: "Actions for Garden" }),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Delete category?",
+		});
+		expect(dialog).toHaveTextContent("Its note moves to “Home”.");
+		await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(notes[0].categoryId).toBe("home");
+	});
+});
+
 describe("deleting a category used by connected apps", () => {
 	const token = (id: string, fields: Partial<AppToken>): AppToken => ({
 		id,

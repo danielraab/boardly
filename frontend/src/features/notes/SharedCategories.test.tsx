@@ -86,10 +86,7 @@ describe("shared categories on /notes", () => {
 		expect(
 			side.getByRole("button", { name: "Pharmacy, 1 note" }),
 		).toBeInTheDocument();
-		// Others' categories have no menu; the user's own shared one has the icon.
-		expect(
-			side.queryByRole("button", { name: "Actions for Errands" }),
-		).toBeNull();
+		// The user's own shared category has the icon.
 		expect(
 			side.getByRole("button", { name: "Actions for Home" }),
 		).toBeInTheDocument();
@@ -281,5 +278,155 @@ describe("sharing a category", () => {
 				"Sharing “Home” ends, also for open invitations.",
 			),
 		).toBeVisible();
+	});
+});
+
+describe("editing shared categories", () => {
+	/** Opens the category's menu and returns its items' names. */
+	async function menuOf(
+		user: ReturnType<typeof renderApp>["user"],
+		title: string,
+	) {
+		await user.click(
+			within(panel()).getByRole("button", { name: `Actions for ${title}` }),
+		);
+		const items = await screen.findAllByRole("menuitem");
+		return items.map((i) => i.textContent);
+	}
+
+	it("offers New subcategory on the shared category, and Edit and Delete below it", async () => {
+		bobsServer("edit");
+		const { user } = renderApp("/notes");
+		await waitFor(() => expect(cardNames()).toHaveLength(4));
+		expect(await menuOf(user, "Errands")).toEqual(["New subcategory"]);
+		await user.keyboard("{Escape}");
+		expect(await menuOf(user, "Pharmacy")).toEqual([
+			"Edit",
+			"New subcategory",
+			"Delete",
+		]);
+	});
+
+	it("has no menu with the level read", async () => {
+		bobsServer("read");
+		renderApp("/notes");
+		await waitFor(() => expect(cardNames()).toHaveLength(4));
+		expect(
+			within(panel()).queryByRole("button", { name: "Actions for Errands" }),
+		).toBeNull();
+		expect(
+			within(panel()).queryByRole("button", { name: "Actions for Pharmacy" }),
+		).toBeNull();
+	});
+
+	it("edits a subcategory with symbols only and the parents of the shared tree", async () => {
+		const server = bobsServer("edit");
+		server.categories.push(
+			category("drugstore", "Drugstore", "errands", {
+				owner: ann,
+				level: "edit",
+			}),
+		);
+		const { user } = renderApp("/notes");
+		await waitFor(() => expect(cardNames()).toHaveLength(4));
+		await menuOf(user, "Pharmacy");
+		await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+		const dialog = await screen.findByRole("dialog", { name: "Edit category" });
+		const parent = within(dialog).getByRole("combobox", {
+			name: "Parent category",
+		});
+		expect(
+			within(parent)
+				.getAllByRole("option")
+				.map((o) => o.textContent?.trim()),
+		).toEqual(["Errands", "Drugstore"]);
+		await user.click(within(dialog).getByRole("button", { name: /^Icon:/ }));
+		const tabs = await screen.findAllByRole("tab");
+		expect(tabs.map((t) => t.textContent)).toEqual(["Symbol"]);
+		await user.keyboard("{Escape}");
+
+		const title = within(dialog).getByRole("textbox", { name: "Title" });
+		await user.clear(title);
+		await user.type(title, "Chemist");
+		await user.selectOptions(parent, "drugstore");
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() =>
+			expect(
+				server.api.callsTo("PATCH", "/api/note-categories/pharmacy")[0]?.body,
+			).toEqual({ title: "Chemist", color: "green", parentId: "drugstore" }),
+		);
+	});
+
+	it("creates a subcategory in the shared category", async () => {
+		const server = bobsServer("edit");
+		const { user } = renderApp("/notes");
+		await waitFor(() => expect(cardNames()).toHaveLength(4));
+		await menuOf(user, "Errands");
+		await user.click(screen.getByRole("menuitem", { name: "New subcategory" }));
+		const dialog = await screen.findByRole("dialog", { name: "New category" });
+		const parent = within(dialog).getByRole("combobox", {
+			name: "Parent category",
+		});
+		expect(parent).toHaveValue("errands");
+		expect(within(parent).queryByRole("option", { name: "None" })).toBeNull();
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Title" }),
+			"Hardware store",
+		);
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() =>
+			expect(
+				server.api.callsTo("POST", "/api/note-categories")[0]?.body,
+			).toMatchObject({ title: "Hardware store", parentId: "errands" }),
+		);
+	});
+
+	it(
+		"says that the notes of a deleted subcategory move to its parent",
+		slow,
+		async () => {
+			const server = bobsServer("edit");
+			const { user } = renderApp("/notes");
+			await waitFor(() => expect(cardNames()).toHaveLength(4));
+			await menuOf(user, "Pharmacy");
+			await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+			const dialog = await screen.findByRole("alertdialog", {
+				name: "Delete category?",
+			});
+			expect(dialog).toHaveTextContent("Its note moves to “Errands”.");
+			expect(dialog).not.toHaveTextContent(/Sharing .* ends/);
+			await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+			expect(
+				server.notes.find((n) => n.id === "prescriptions")?.categoryId,
+			).toBe("errands");
+			// Only the owner's tokens and shares are looked at.
+			expect(server.api.callsTo("GET", "/api/app-tokens")).toHaveLength(0);
+			expect(
+				server.api.callsTo("GET", "/api/shares/category/pharmacy"),
+			).toHaveLength(0);
+		},
+	);
+
+	it("explains a refused delete of a category in use", async () => {
+		const server = bobsServer("edit", {
+			"DELETE /api/note-categories/pharmacy": {
+				status: 409,
+				body: { error: { code: "category_in_use", message: "In use" } },
+			},
+		});
+		const { user } = renderApp("/notes");
+		await waitFor(() => expect(cardNames()).toHaveLength(4));
+		await menuOf(user, "Pharmacy");
+		await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+		const dialog = await screen.findByRole("alertdialog");
+		await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+			"This category can't be deleted: it is shared on its own or used by a connected app. Only its owner can delete it.",
+		);
+		expect(
+			within(dialog).getByRole("button", { name: "Delete" }),
+		).toBeDisabled();
+		expect(server.categories.some((c) => c.id === "pharmacy")).toBe(true);
 	});
 });
