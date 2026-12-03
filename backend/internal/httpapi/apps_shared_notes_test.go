@@ -101,3 +101,69 @@ func TestKarakeepSharedNotes(t *testing.T) {
 		t.Errorf("Linkwarden with shared notes: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestMemosNotesOfSharedCategories(t *testing.T) {
+	s := newServer(t)
+	c := newSharedCategories(t, s)
+	s.shareCategorySQL(t, "ann@example.org", c.errands, "bob@example.org", "edit")
+	m := s.memosToken(t, c.bob, "")
+	var tokenID string
+	for _, tok := range decodeJSONBody[[]struct{ ID string }](t, s.req("GET", "/api/app-tokens", "", withCookie(c.bob))) {
+		tokenID = tok.ID
+	}
+	if rec := s.req("PATCH", "/api/app-tokens/"+tokenID, `{"includeShared":true}`, withCookie(c.bob)); rec.Code != http.StatusOK {
+		t.Fatalf("include shared: %d %s", rec.Code, rec.Body)
+	}
+	if got := m.list(t, ""); len(got.Memos) != 2 {
+		t.Fatalf("notes of the shared category: %+v", got.Memos)
+	}
+	name := "memos/" + c.groceries.ID
+	rec := m.do("PATCH", memosV1+"/"+name, `{"pinned":true}`)
+	if rec.Code != http.StatusOK || !decodeJSONBody[memos.Memo](t, rec).Pinned {
+		t.Fatalf("pin: %d %s", rec.Code, rec.Body)
+	}
+	if ann := decodeJSONBody[notes.Viewed](t, s.req("GET", "/api/notes/"+c.groceries.ID, "", withCookie(c.ann))); ann.Pinned {
+		t.Error("Bob's pin changed Ann's flag")
+	}
+	wantMemosError(t, m.do("DELETE", memosV1+"/"+name, ""), http.StatusNotFound, memos.CodeNotFound)
+	if rec := s.req("GET", "/api/notes/"+c.groceries.ID, "", withCookie(c.ann)); rec.Code != http.StatusOK {
+		t.Errorf("note after the refused delete: %d", rec.Code)
+	}
+	created := m.create(t, map[string]any{"content": "mine"})
+	v := decodeJSONBody[notes.Viewed](t, s.req("GET", "/api/notes/"+created.Name[len("memos/"):], "", withCookie(c.bob)))
+	if v.Level != notes.LevelOwner || v.CategoryID != nil {
+		t.Errorf("created memo: level %q category %v", v.Level, v.CategoryID)
+	}
+}
+
+func TestKarakeepNotesOfSharedCategories(t *testing.T) {
+	s := newServer(t)
+	c := newSharedCategories(t, s)
+	s.shareCategorySQL(t, "ann@example.org", c.errands, "bob@example.org", "edit")
+	folder := s.create(t, c.bob, map[string]any{"kind": "folder", "title": "Reading"})
+	rec := s.req("POST", "/api/app-tokens", mustJSON(map[string]any{
+		"name": "Phone", "app": "karakeep", "rootId": folder.ID, "includeShared": true,
+	}), withCookie(c.bob))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("token: %d %s", rec.Code, rec.Body)
+	}
+	bearer := withBearer(decodeJSONBody[createdToken](t, rec).Secret)
+	id := c.prescriptions.ID
+	if rec := s.trpcQuery("bookmarks.getBookmark", input(map[string]string{"bookmarkId": id}), bearer); rec.Code != http.StatusOK {
+		t.Fatalf("get note of a shared category: %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.trpcMutation("bookmarks.updateBookmark", input(map[string]any{"bookmarkId": id, "favourited": true}), bearer); rec.Code != http.StatusOK {
+		t.Fatalf("favourite: %d %s", rec.Code, rec.Body)
+	}
+	bob := decodeJSONBody[notes.Viewed](t, s.req("GET", "/api/notes/"+id, "", withCookie(c.bob)))
+	ann := decodeJSONBody[notes.Viewed](t, s.req("GET", "/api/notes/"+id, "", withCookie(c.ann)))
+	if !bob.Pinned || ann.Pinned {
+		t.Errorf("after favouriting: Bob pinned %v, Ann pinned %v", bob.Pinned, ann.Pinned)
+	}
+	if rec := s.trpcMutation("bookmarks.deleteBookmark", input(map[string]string{"bookmarkId": id}), bearer); trpcErrorCode(t, rec) != "NOT_FOUND" {
+		t.Errorf("editor deletes through the app: %s", rec.Body)
+	}
+	if rec := s.req("GET", "/api/notes/"+id, "", withCookie(c.ann)); rec.Code != http.StatusOK {
+		t.Errorf("note after the refused delete: %d", rec.Code)
+	}
+}

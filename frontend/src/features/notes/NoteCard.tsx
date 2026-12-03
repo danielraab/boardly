@@ -11,10 +11,7 @@ import {
 	type NoteCategory,
 	type NoteFields,
 } from "./api";
-import {
-	CategoryBadge,
-	ReadOnlyCategoryBadge,
-} from "./categories/CategoryBadge";
+import { NoteCategoryBadge } from "./categories/CategoryBadge";
 import { noteBackground } from "./colours";
 import { displayTitle } from "./document/text";
 import { setTaskChecked } from "./document/types";
@@ -169,22 +166,16 @@ function CardBody({
 	const sharedCategory = own ? null : (note.categoryTitle ?? null);
 	const badge = (draft.categoryId || sharedCategory || note.archived) && (
 		<div className="relative z-[2] mt-3 flex items-center gap-2">
-			{sharedCategory && (
-				<ReadOnlyCategoryBadge
-					category={{ title: sharedCategory, icon: null, color: null }}
-					tooltip={sharedCategory}
-				/>
-			)}
-			{own && draft.categoryId && (
-				<CategoryBadge
-					categoryId={draft.categoryId}
-					categories={categories}
-					onChange={(categoryId) => {
-						setDraft((d) => ({ ...d, categoryId }));
-						saver.saveNow({ categoryId });
-					}}
-				/>
-			)}
+			<NoteCategoryBadge
+				own={own}
+				categoryId={draft.categoryId}
+				categoryTitle={note.categoryTitle}
+				categories={categories}
+				onChange={(categoryId) => {
+					setDraft((d) => ({ ...d, categoryId }));
+					saver.saveNow({ categoryId });
+				}}
+			/>
 			<NoteMarks pinned={false} archived={note.archived} />
 		</div>
 	);

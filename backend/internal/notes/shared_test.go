@@ -40,15 +40,15 @@ func TestAccess(t *testing.T) {
 	n := f.note("Groceries", nil)
 	check := func(name, viewer string, want Level) {
 		t.Helper()
-		owner, level, err := f.s.Access(f.ctx, viewer, n.ID)
+		acc, err := f.s.Access(f.ctx, viewer, n.ID)
 		if want == "" {
 			if !errors.Is(err, ErrNotFound) {
-				t.Errorf("%s: %v %q, want ErrNotFound", name, err, level)
+				t.Errorf("%s: %v %q, want ErrNotFound", name, err, acc.Level)
 			}
 			return
 		}
-		if err != nil || level != want || owner != f.user {
-			t.Errorf("%s: %q %q %v, want %q", name, owner, level, err, want)
+		if err != nil || acc.Level != want || acc.OwnerID != f.user {
+			t.Errorf("%s: %+v %v, want %q", name, acc, err, want)
 		}
 	}
 	check("owner", f.user, LevelOwner)
@@ -67,7 +67,7 @@ func TestAccess(t *testing.T) {
 	check("owner scheduled for deletion", f.other, "")
 	check("owner while scheduled", f.user, LevelOwner)
 
-	if _, _, err := f.s.Access(f.ctx, f.other, "doesnotexist"); !errors.Is(err, ErrNotFound) {
+	if _, err := f.s.Access(f.ctx, f.other, "doesnotexist"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown note: %v", err)
 	}
 }

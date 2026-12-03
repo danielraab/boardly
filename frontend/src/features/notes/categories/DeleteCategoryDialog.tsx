@@ -8,6 +8,10 @@ import {
 	appTokensQueryOptions,
 } from "#/features/settings/appTokens/api";
 import {
+	sharedWithMeQueryKey,
+	sharesQueryOptions,
+} from "#/features/sharing/api";
+import {
 	deleteCategory,
 	type Note,
 	type NoteCategory,
@@ -17,8 +21,9 @@ import {
 
 /**
  * Confirms deleting a category, saying how many of its notes become
- * uncategorized, that its subcategories move up and how many connected apps
- * rooted at it are revoked. onDeleted runs after the category is gone.
+ * uncategorized, that its subcategories move up, how many connected apps
+ * rooted at it are revoked and, when it has shares or open invitations, that
+ * sharing it ends. onDeleted runs after the category is gone.
  */
 export function DeleteCategoryDialog({
 	category,
@@ -40,12 +45,18 @@ export function DeleteCategoryDialog({
 		...appTokensQueryOptions,
 		enabled: category !== null,
 	});
+	// Its shares and open invitations end with it.
+	const shares = useQuery({
+		...sharesQueryOptions("category", category?.id ?? ""),
+		enabled: category !== null,
+	});
 	const remove = useMutation({
 		mutationFn: (c: NoteCategory) => deleteCategory(c.id),
 		onSuccess: (_, c) => {
 			void queryClient.invalidateQueries({ queryKey: noteCategoriesQueryKey });
 			void queryClient.invalidateQueries({ queryKey: notesQueryKey });
 			void queryClient.invalidateQueries({ queryKey: appTokensQueryKey });
+			void queryClient.invalidateQueries({ queryKey: sharedWithMeQueryKey });
 			onDeleted(c);
 			onClose();
 		},
@@ -56,6 +67,10 @@ export function DeleteCategoryDialog({
 	const subcategories = category
 		? categories.filter((c) => c.parentId === category.id).length
 		: 0;
+	const sharingEnds =
+		category?.shared === true ||
+		(shares.data?.shares.length ?? 0) > 0 ||
+		(shares.data?.invitations.length ?? 0) > 0;
 	const affectedApps = (tokens.data ?? []).filter(
 		(token) =>
 			token.status === "active" &&
@@ -98,6 +113,13 @@ export function DeleteCategoryDialog({
 									<span className="block">
 										{t("notes.categories.deleteDialog.subcategories", {
 											count: subcategories,
+										})}
+									</span>
+								)}
+								{sharingEnds && (
+									<span className="block">
+										{t("notes.categories.deleteDialog.sharingEnds", {
+											title: category.title,
 										})}
 									</span>
 								)}

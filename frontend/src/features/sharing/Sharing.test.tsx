@@ -490,6 +490,75 @@ describe("shared with me page", () => {
 		).toBeVisible();
 	});
 
+	it("lists shared categories between the folders and the notes", async () => {
+		mockApi({
+			"GET /api/me": signedIn({ id: "u2" }),
+			"GET /api/shared-with-me": {
+				body: {
+					dashboards: [],
+					folders: [],
+					categories: [
+						{
+							id: "c1",
+							title: "Errands",
+							icon: { type: "symbol", name: "pill" },
+							color: "green",
+							ownerSlug: "ann",
+							ownerName: "Ann",
+							level: "edit",
+						},
+					],
+					notes: [
+						{
+							id: "n1",
+							title: "Groceries",
+							firstLine: null,
+							ownerSlug: "ann",
+							ownerName: "Ann",
+							level: "read",
+						},
+					],
+				},
+			},
+			"GET /api/invitations": {
+				body: [
+					{ ...invitation, type: "category", title: "Meetings", level: "edit" },
+				],
+			},
+		});
+		renderApp("/shared");
+		expect(
+			await screen.findByRole("heading", { name: "Categories" }),
+		).toBeVisible();
+		expect(
+			screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+		).toEqual(["Invitations", "Categories", "Notes"]);
+		expect(screen.getByRole("link", { name: "Errands" })).toHaveAttribute(
+			"href",
+			"/notes?category=c1",
+		);
+		expect(screen.getAllByText("Can edit")).toHaveLength(1);
+		expect(
+			screen.getByText(
+				'Carol invited you to edit the notes in the category "Meetings".',
+			),
+		).toBeVisible();
+	});
+
+	it("names categories in the empty state", async () => {
+		mockApi({
+			"GET /api/me": signedIn(),
+			"GET /api/shared-with-me": {
+				body: { dashboards: [], folders: [], categories: [], notes: [] },
+			},
+			"GET /api/invitations": { body: [] },
+		});
+		renderApp("/shared");
+		expect(
+			await screen.findByText(/note categories and notes that others share/),
+		).toBeVisible();
+	});
+
 	it("accepts an open invitation on the page", async () => {
 		let open = [invitation];
 		let list = { dashboards: [] as typeof shared.dashboards };

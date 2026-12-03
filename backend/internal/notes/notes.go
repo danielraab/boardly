@@ -75,6 +75,8 @@ type NewNote struct {
 	Pinned     bool
 	Archived   bool
 	CreatedAt  time.Time
+	// CreatedBy is who creates the note; empty is its owner.
+	CreatedBy string
 }
 
 // NotePatch lists the fields to change; nil fields stay as they are, and a
@@ -262,10 +264,14 @@ func (s *Store) CreateNote(ctx context.Context, userID string, n NewNote) (Note,
 		createdAt = nowTime
 	}
 	now := db.FormatTime(nowTime)
+	createdBy := n.CreatedBy
+	if createdBy == "" {
+		createdBy = userID
+	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO notes (id, user_id, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, version, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-		id, userID, n.CategoryID, title, symbol, imageID, n.Color, content, n.Pinned, n.Archived, db.FormatTime(createdAt), now,
+		`INSERT INTO notes (id, user_id, created_by, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, version, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+		id, userID, createdBy, n.CategoryID, title, symbol, imageID, n.Color, content, n.Pinned, n.Archived, db.FormatTime(createdAt), now,
 	); err != nil {
 		return Note{}, err
 	}

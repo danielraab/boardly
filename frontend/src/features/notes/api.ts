@@ -35,8 +35,13 @@ export type Note = {
 	level?: NoteLevel;
 	/** The user's own note has at least one share. */
 	shared?: boolean;
-	/** For a note shared with the user: the title of its category. */
+	/**
+	 * For a note shared with the user in a category they have no access to:
+	 * the title of its category.
+	 */
 	categoryTitle?: string | null;
+	/** Who created the note, when that isn't its owner. */
+	createdBy?: NoteOwner;
 };
 
 /** Whether the note is the signed-in user's own. */
@@ -61,10 +66,44 @@ export type NoteCategory = {
 	title: string;
 	icon: NoteIcon | null;
 	color: NoteColour | null;
+	/**
+	 * The parent; for a category shared with the user, null when the parent
+	 * isn't shared with them.
+	 */
 	parentId: string | null;
+	/** With include=shared: the category's owner. */
+	owner?: NoteOwner;
+	/** With include=shared: the user's level; missing means their own. */
+	level?: NoteLevel;
+	/** With include=shared, for the user's own categories: it has a share. */
+	shared?: boolean;
 };
 
-export type CategoryFields = Omit<NoteCategory, "id">;
+export type CategoryFields = Pick<
+	NoteCategory,
+	"title" | "icon" | "color" | "parentId"
+>;
+
+/** Whether the category is the signed-in user's own. */
+export const isOwnCategory = (category: Pick<NoteCategory, "level">) =>
+	!category.level || category.level === "owner";
+
+/** The user's own categories among categories. */
+export const ownCategories = (categories: NoteCategory[]) =>
+	categories.filter(isOwnCategory);
+
+/**
+ * Whether the user may delete the note or move it to another category: it is
+ * their own, or they may edit its category.
+ */
+export function canChangeNoteCategory(
+	note: Pick<Note, "level" | "categoryId">,
+	categories: NoteCategory[],
+): boolean {
+	if (isOwnNote(note)) return true;
+	const category = categories.find((c) => c.id === note.categoryId);
+	return category?.level === "edit";
+}
 
 /** The longest note title, in characters. */
 export const MAX_NOTE_TITLE = 200;
@@ -96,6 +135,15 @@ export const noteQueryOptions = (id: string) =>
 export const noteCategoriesQueryOptions = queryOptions({
 	queryKey: noteCategoriesQueryKey,
 	queryFn: () => api<NoteCategory[]>("/api/note-categories"),
+});
+
+/**
+ * The user's own categories and the categories shared with them, each with
+ * owner and level, for /notes and its editor.
+ */
+export const noteCategoriesWithSharedQueryOptions = queryOptions({
+	queryKey: [...noteCategoriesQueryKey, { include: "shared" }],
+	queryFn: () => api<NoteCategory[]>("/api/note-categories?include=shared"),
 });
 
 export function createNote(fields: Partial<NoteFields>) {

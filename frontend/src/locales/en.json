@@ -1218,7 +1218,8 @@
 				"confirm": "Delete",
 				"cancel": "Cancel",
 				"appsWarning_one": "1 connected app uses this category. It will be revoked and stop working.",
-				"appsWarning_other": "{{count}} connected apps use this category. They will be revoked and stop working."
+				"appsWarning_other": "{{count}} connected apps use this category. They will be revoked and stop working.",
+				"sharingEnds": "Sharing “{{title}}” ends, also for open invitations."
 			},
 			"badge": {
 				"change": "Category: {{path}}. Change category",
@@ -1229,7 +1230,9 @@
 			"picker": {
 				"loading": "Loading categories…"
 			},
-			"shared": "Shared with me"
+			"shared": "Shared with me",
+			"share": "Share",
+			"sharedMarker": "Shared"
 		},
 		"editor": {
 			"back": "Notes",
@@ -1320,7 +1323,8 @@
 		"mergedConflicts": "This note was also changed elsewhere. Both versions of the same part are kept.",
 		"sharedBy": "Shared by {{name}}",
 		"sharedMarker": "Shared",
-		"emptyShared": "No notes shared with you that aren't archived"
+		"emptyShared": "No notes shared with you that aren't archived",
+		"addedBy": "Added by {{name}}"
 	},
 	"attachments": {
 		"missing": "Attachment missing",
@@ -1582,16 +1586,19 @@
 			"folderHint": "Everything in this folder is shared, also what is added later. Only you can rename, move or delete the folder itself.",
 			"folderLevelHint": "For the next invitation or group. People who can edit add, change, move and delete links and folders inside it.",
 			"noteHint": "People you share the note with see its category's title, but not your other notes or categories. Only you can delete or share it.",
-			"noteLevelHint": "For the next invitation or group. People who can edit change the title, icon, colour and content and add attachments."
+			"noteLevelHint": "For the next invitation or group. People who can edit change the title, icon, colour and content and add attachments.",
+			"categoryHint": "Its subcategories and every note in them are shared, also what is added later. Categories above it stay hidden. Only you can change, delete or share the category itself.",
+			"categoryLevelHint": "For the next invitation or group. People who can edit add, change and delete notes in it and move them between its subcategories."
 		},
 		"page": {
 			"title": "Shared with me",
 			"invitations": "Invitations",
 			"emptyTitle": "Nothing shared with you yet",
-			"emptyText": "Dashboards, favourite folders and notes that others share with you, and your invitations, appear here.",
+			"emptyText": "Dashboards, favourite folders, note categories and notes that others share with you, and your invitations, appear here.",
 			"dashboards": "Dashboards",
 			"folders": "Favourite folders",
-			"notes": "Notes"
+			"notes": "Notes",
+			"categories": "Categories"
 		},
 		"errors": {
 			"invalid_email": "This email address isn't valid.",
@@ -1618,7 +1625,9 @@
 			"folder": "{{name}} invited you to view the favourite folder \"{{title}}\".",
 			"folderEdit": "{{name}} invited you to edit the favourite folder \"{{title}}\".",
 			"note": "{{name}} invited you to view the note \"{{title}}\".",
-			"noteEdit": "{{name}} invited you to edit the note \"{{title}}\"."
+			"noteEdit": "{{name}} invited you to edit the note \"{{title}}\".",
+			"category": "{{name}} invited you to view the notes in the category \"{{title}}\".",
+			"categoryEdit": "{{name}} invited you to edit the notes in the category \"{{title}}\"."
 		}
 	},
 	"groups": {

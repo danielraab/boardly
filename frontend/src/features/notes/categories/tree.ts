@@ -1,4 +1,5 @@
 import {
+	isOwnCategory,
 	isOwnNote,
 	type Note,
 	type NoteCategory,
@@ -107,13 +108,20 @@ export const filterCategory = (filter: CategoryFilter) =>
 	typeof filter === "object" && "id" in filter ? filter.id : null;
 
 /**
- * The owners of the notes shared with the user, each once, sorted by name,
- * ignoring case, in the given language.
+ * The owners of the notes and categories shared with the user, each once,
+ * sorted by name, ignoring case, in the given language.
  */
-export function sharedOwners(notes: Note[], locale: string): NoteOwner[] {
+export function sharedOwners(
+	notes: Note[],
+	locale: string,
+	categories: NoteCategory[] = [],
+): NoteOwner[] {
 	const byId = new Map<string, NoteOwner>();
 	for (const n of notes) {
 		if (!isOwnNote(n) && n.owner) byId.set(n.owner.id, n.owner);
+	}
+	for (const c of categories) {
+		if (!isOwnCategory(c) && c.owner) byId.set(c.owner.id, c.owner);
 	}
 	const collator = new Intl.Collator(locale, { sensitivity: "base" });
 	return [...byId.values()].sort(
@@ -126,8 +134,9 @@ export function sharedOwners(notes: Note[], locale: string): NoteOwner[] {
 /**
  * The notes a filter shows, in the order given: "archived" every archived
  * note, the others only notes that aren't archived. For notes shared with the
- * user, archived is the user's own flag. "none" and categories show only the
- * user's own notes.
+ * user, archived is the user's own flag. "none" shows only the user's own
+ * notes; a category, own or shared with the user, the notes in it and its
+ * subcategories.
  */
 export function filterNotes(
 	notes: Note[],
@@ -151,4 +160,47 @@ export function filterNotes(
 /** Notes with pinned ones first, otherwise in the order given. */
 export function pinnedFirst(notes: Note[]): Note[] {
 	return [...notes.filter((n) => n.pinned), ...notes.filter((n) => !n.pinned)];
+}
+
+/** A category shared with the user, with what the badge picker may offer. */
+export type SharedCategoryScope = {
+	category: NoteCategory;
+	/** The owner's categories shared with the user, for paths. */
+	scope: NoteCategory[];
+	/**
+	 * The categories a note in category may move to: those the user may edit
+	 * below the topmost shared category above it.
+	 */
+	options: NoteCategory[];
+	/** The user may move notes out of category. */
+	canMove: boolean;
+};
+
+/**
+ * The scope of the category id when it is shared with the user, or null
+ * when it is their own or unknown.
+ */
+export function sharedCategoryScope(
+	categories: NoteCategory[],
+	id: string | null,
+): SharedCategoryScope | null {
+	const category = categories.find((c) => c.id === id);
+	if (!category || isOwnCategory(category)) return null;
+	const scope = categories.filter(
+		(c) => !isOwnCategory(c) && c.owner?.id === category.owner?.id,
+	);
+	const byId = new Map(scope.map((c) => [c.id, c]));
+	let root = category;
+	const seen = new Set<string>();
+	while (root.parentId && byId.has(root.parentId) && !seen.has(root.id)) {
+		seen.add(root.id);
+		root = byId.get(root.parentId) ?? root;
+	}
+	const ids = subtreeIds(scope, root.id);
+	return {
+		category,
+		scope,
+		options: scope.filter((c) => ids.has(c.id) && c.level === "edit"),
+		canMove: category.level === "edit",
+	};
 }

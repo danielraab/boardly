@@ -1218,7 +1218,8 @@
 				"confirm": "Löschen",
 				"cancel": "Abbrechen",
 				"appsWarning_one": "1 verbundene App verwendet diese Kategorie. Sie wird widerrufen und funktioniert nicht mehr.",
-				"appsWarning_other": "{{count}} verbundene Apps verwenden diese Kategorie. Sie werden widerrufen und funktionieren nicht mehr."
+				"appsWarning_other": "{{count}} verbundene Apps verwenden diese Kategorie. Sie werden widerrufen und funktionieren nicht mehr.",
+				"sharingEnds": "Das Teilen von „{{title}}“ endet, auch für offene Einladungen."
 			},
 			"badge": {
 				"change": "Kategorie: {{path}}. Kategorie ändern",
@@ -1229,7 +1230,9 @@
 			"picker": {
 				"loading": "Kategorien werden geladen…"
 			},
-			"shared": "Mit mir geteilt"
+			"shared": "Mit mir geteilt",
+			"share": "Teilen",
+			"sharedMarker": "Geteilt"
 		},
 		"editor": {
 			"back": "Notizen",
@@ -1320,7 +1323,8 @@
 		"mergedConflicts": "Diese Notiz wurde auch anderswo geändert. Von demselben Teil sind beide Fassungen erhalten.",
 		"sharedBy": "Geteilt von {{name}}",
 		"sharedMarker": "Geteilt",
-		"emptyShared": "Keine mit dir geteilten Notizen, die nicht archiviert sind"
+		"emptyShared": "Keine mit dir geteilten Notizen, die nicht archiviert sind",
+		"addedBy": "Hinzugefügt von {{name}}"
 	},
 	"attachments": {
 		"missing": "Anhang fehlt",
@@ -1582,16 +1586,19 @@
 			"folderHint": "Alles in diesem Ordner wird geteilt, auch was später dazukommt. Nur du kannst den Ordner selbst umbenennen, verschieben oder löschen.",
 			"folderLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt Links und Ordner darin hinzu, ändert, verschiebt und löscht sie.",
 			"noteHint": "Wer die Notiz bekommt, sieht den Titel ihrer Kategorie, aber nicht deine anderen Notizen oder Kategorien. Nur du kannst sie löschen oder teilen.",
-			"noteLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, ändert Titel, Symbol, Farbe und Inhalt und fügt Anhänge hinzu."
+			"noteLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, ändert Titel, Symbol, Farbe und Inhalt und fügt Anhänge hinzu.",
+			"categoryHint": "Ihre Unterkategorien und alle Notizen darin werden geteilt, auch was später dazukommt. Kategorien darüber bleiben verborgen. Nur du kannst die Kategorie selbst ändern, löschen oder teilen.",
+			"categoryLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt darin Notizen hinzu, ändert und löscht sie und verschiebt sie zwischen ihren Unterkategorien."
 		},
 		"page": {
 			"title": "Mit mir geteilt",
 			"invitations": "Einladungen",
 			"emptyTitle": "Noch nichts mit dir geteilt",
-			"emptyText": "Dashboards, Favoritenordner und Notizen, die andere mit dir teilen, und deine Einladungen erscheinen hier.",
+			"emptyText": "Dashboards, Favoritenordner, Notizkategorien und Notizen, die andere mit dir teilen, und deine Einladungen erscheinen hier.",
 			"dashboards": "Dashboards",
 			"folders": "Favoritenordner",
-			"notes": "Notizen"
+			"notes": "Notizen",
+			"categories": "Kategorien"
 		},
 		"errors": {
 			"invalid_email": "Diese E-Mail-Adresse ist nicht gültig.",
@@ -1618,7 +1625,9 @@
 			"folder": "{{name}} hat dich eingeladen, den Favoritenordner „{{title}}“ anzusehen.",
 			"folderEdit": "{{name}} hat dich eingeladen, den Favoritenordner „{{title}}“ zu bearbeiten.",
 			"note": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ anzusehen.",
-			"noteEdit": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ zu bearbeiten."
+			"noteEdit": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ zu bearbeiten.",
+			"category": "{{name}} hat dich eingeladen, die Notizen der Kategorie „{{title}}“ anzusehen.",
+			"categoryEdit": "{{name}} hat dich eingeladen, die Notizen der Kategorie „{{title}}“ zu bearbeiten."
 		}
 	},
 	"groups": {

@@ -274,6 +274,9 @@ func TestImportIntoNewAccount(t *testing.T) {
 	if f.count(`SELECT COUNT(*) FROM note_categories WHERE user_id = ? AND icon_image_id IN (SELECT id FROM images WHERE user_id = ?)`, f.bob, f.bob) != 1 {
 		t.Error("category icon isn't one of Bob's images")
 	}
+	if f.count(`SELECT COUNT(*) FROM notes WHERE user_id = ? AND (created_by IS NULL OR created_by <> user_id)`, f.bob) != 0 {
+		t.Error("imported notes aren't created by the importing user")
+	}
 
 	// Bob had no defaults, so they come from the file.
 	u, err := f.users.Get(f.ctx, f.bob)

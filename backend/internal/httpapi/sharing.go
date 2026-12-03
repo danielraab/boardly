@@ -266,11 +266,15 @@ func (a *api) sharedWithMe(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	categories, err := a.shares.SharedCategories(r.Context(), user.ID)
+	if err != nil {
+		return err
+	}
 	sharedNotes, err := a.shares.SharedNotes(r.Context(), user.ID)
 	if err != nil {
 		return err
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"dashboards": list, "folders": folders, "notes": sharedNotes})
+	WriteJSON(w, http.StatusOK, map[string]any{"dashboards": list, "folders": folders, "categories": categories, "notes": sharedNotes})
 	return nil
 }
 

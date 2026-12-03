@@ -124,6 +124,8 @@ type InvitationData struct {
 	IsFolder bool
 	// IsNote says that the invitation is to a note.
 	IsNote bool
+	// IsCategory says that the invitation is to a note category.
+	IsCategory bool
 	// CanEdit says that the invitation to a dashboard, folder or note is to
 	// edit it.
 	CanEdit bool

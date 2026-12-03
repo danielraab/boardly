@@ -19,8 +19,15 @@ import { useTranslation } from "react-i18next";
 import { iconButton, secondaryButton } from "#/components/buttonStyles";
 import { ChosenIcon } from "#/components/icons/ChosenIcon";
 import { menuItem, menuPopup } from "#/components/menuStyles";
+import { ShareDialog, type ShareTarget } from "#/features/sharing/ShareDialog";
 import { useStoredIdSet } from "#/lib/useStoredIdSet";
-import { type Note, type NoteCategory, personName } from "../api";
+import {
+	isOwnCategory,
+	type Note,
+	type NoteCategory,
+	ownCategories,
+	personName,
+} from "../api";
 import { iconProps } from "../noteIcon";
 import { CategoryDialog, type CategoryDialogTarget } from "./CategoryDialog";
 import { DeleteCategoryDialog } from "./DeleteCategoryDialog";
@@ -42,9 +49,11 @@ const entry =
 
 /**
  * The categories of /notes: "All notes", "Uncategorized", the category tree,
- * "Shared with me" with an entry per owner when notes are shared with the
- * user, and "Archived", with note counts, to filter the grid and to manage
- * categories. At phone width it is a drawer that opens from a button.
+ * "Shared with me" with an entry per owner when notes or categories are
+ * shared with the user, each with the trees of categories that owner shares,
+ * and "Archived", with note counts, to filter the grid and to manage
+ * categories. categories holds the user's own and the shared ones. At phone
+ * width it is a drawer that opens from a button.
  */
 export function SidePanel(props: {
 	notes: Note[];
@@ -110,9 +119,16 @@ function Panel({
 	const [collapsed, setCollapsed] = useStoredIdSet("boardly.notes.collapsed");
 	const [dialog, setDialog] = useState<CategoryDialogTarget | null>(null);
 	const [deleting, setDeleting] = useState<NoteCategory | null>(null);
-	const tree = buildTree(categories, i18n.language);
+	const [sharing, setSharing] = useState<ShareTarget | null>(null);
+	const own = ownCategories(categories);
+	const tree = buildTree(own, i18n.language);
 	const count = (f: CategoryFilter) => filterNotes(notes, categories, f).length;
-	const owners = sharedOwners(notes, i18n.language);
+	const owners = sharedOwners(notes, i18n.language, categories);
+	const sharedTree = (ownerId: string) =>
+		buildTree(
+			categories.filter((c) => !isOwnCategory(c) && c.owner?.id === ownerId),
+			i18n.language,
+		);
 	const sharedOpen = !collapsed.has(sharedKey);
 	const toggleShared = () => {
 		const next = new Set(collapsed);
@@ -126,6 +142,7 @@ function Panel({
 		icon: ReactNode,
 		label: string,
 		depth = 0,
+		marker: ReactNode = null,
 	) => {
 		const n = count(f);
 		return (
@@ -139,6 +156,7 @@ function Panel({
 			>
 				{icon}
 				<span className="min-w-0 flex-1 truncate">{label}</span>
+				{marker}
 				<span className="text-xs text-muted tabular-nums" aria-hidden>
 					{n}
 				</span>
@@ -146,7 +164,13 @@ function Panel({
 		);
 	};
 
-	const node = ({ category, children, depth }: CategoryTreeNode): ReactNode => {
+	/** A category of the tree; others' categories start at indent and have no menu. */
+	const node = (
+		{ category, children, depth: treeDepth }: CategoryTreeNode,
+		indent = 0,
+	): ReactNode => {
+		const depth = treeDepth + indent;
+		const mine = isOwnCategory(category);
 		const open = !collapsed.has(category.id);
 		const toggle = () => {
 			const next = new Set(collapsed);
@@ -189,46 +213,73 @@ function Panel({
 							fallback={Tag}
 						/>,
 						category.title,
+						0,
+						mine && category.shared ? (
+							<Share2
+								className="size-3.5 shrink-0 text-accent"
+								aria-label={t("notes.categories.sharedMarker")}
+								role="img"
+							/>
+						) : null,
 					)}
-					<Menu.Root>
-						<Menu.Trigger
-							className={`${iconButton} opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 data-[popup-open]:opacity-100`}
-							aria-label={t("notes.categories.actions", {
-								title: category.title,
-							})}
-						>
-							<Ellipsis className="size-4" aria-hidden />
-						</Menu.Trigger>
-						<Menu.Portal>
-							<Menu.Positioner align="end" sideOffset={4} className="z-50">
-								<Menu.Popup className={menuPopup}>
-									<Menu.Item
-										className={menuItem}
-										onClick={() => setDialog({ category })}
-									>
-										<Pencil className="size-4" aria-hidden />
-										{t("notes.categories.edit")}
-									</Menu.Item>
-									<Menu.Item
-										className={menuItem}
-										onClick={() => setDialog({ parentId: category.id })}
-									>
-										<FolderPlus className="size-4" aria-hidden />
-										{t("notes.categories.newSub")}
-									</Menu.Item>
-									<Menu.Item
-										className={menuItem}
-										onClick={() => setDeleting(category)}
-									>
-										<Trash2 className="size-4" aria-hidden />
-										{t("notes.categories.delete")}
-									</Menu.Item>
-								</Menu.Popup>
-							</Menu.Positioner>
-						</Menu.Portal>
-					</Menu.Root>
+					{!mine ? (
+						<span className="w-7 shrink-0" />
+					) : (
+						<Menu.Root>
+							<Menu.Trigger
+								className={`${iconButton} opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 data-[popup-open]:opacity-100`}
+								aria-label={t("notes.categories.actions", {
+									title: category.title,
+								})}
+							>
+								<Ellipsis className="size-4" aria-hidden />
+							</Menu.Trigger>
+							<Menu.Portal>
+								<Menu.Positioner align="end" sideOffset={4} className="z-50">
+									<Menu.Popup className={menuPopup}>
+										<Menu.Item
+											className={menuItem}
+											onClick={() => setDialog({ category })}
+										>
+											<Pencil className="size-4" aria-hidden />
+											{t("notes.categories.edit")}
+										</Menu.Item>
+										<Menu.Item
+											className={menuItem}
+											onClick={() => setDialog({ parentId: category.id })}
+										>
+											<FolderPlus className="size-4" aria-hidden />
+											{t("notes.categories.newSub")}
+										</Menu.Item>
+										<Menu.Item
+											className={menuItem}
+											onClick={() =>
+												setSharing({
+													kind: "category",
+													id: category.id,
+													title: category.title,
+												})
+											}
+										>
+											<Share2 className="size-4" aria-hidden />
+											{t("notes.categories.share")}
+										</Menu.Item>
+										<Menu.Item
+											className={menuItem}
+											onClick={() => setDeleting(category)}
+										>
+											<Trash2 className="size-4" aria-hidden />
+											{t("notes.categories.delete")}
+										</Menu.Item>
+									</Menu.Popup>
+								</Menu.Positioner>
+							</Menu.Portal>
+						</Menu.Root>
+					)}
 				</div>
-				{open && children.length > 0 && <ul>{children.map(node)}</ul>}
+				{open && children.length > 0 && (
+					<ul>{children.map((c) => node(c, indent))}</ul>
+				)}
 			</li>
 		);
 	};
@@ -256,7 +307,9 @@ function Panel({
 				)}
 				<span className="w-7 shrink-0" />
 			</div>
-			{tree.length > 0 && <ul className="space-y-0.5">{tree.map(node)}</ul>}
+			{tree.length > 0 && (
+				<ul className="space-y-0.5">{tree.map((n) => node(n))}</ul>
+			)}
 			{owners.length > 0 && (
 				<div>
 					<div className="flex items-center">
@@ -288,25 +341,35 @@ function Panel({
 					</div>
 					{sharedOpen && (
 						<ul className="space-y-0.5">
-							{owners.map((owner) => (
-								<li key={owner.id} className="flex items-center">
-									<span
-										className="w-6 shrink-0"
-										style={{ marginLeft: "1rem" }}
-									/>
-									{item(
-										{ owner: owner.slug },
-										<span
-											aria-hidden
-											className="flex size-4 shrink-0 items-center justify-center rounded-full bg-accent/15 text-[0.625rem] font-semibold text-ink uppercase"
-										>
-											{[...personName(owner)][0]}
-										</span>,
-										personName(owner),
-									)}
-									<span className="w-7 shrink-0" />
-								</li>
-							))}
+							{owners.map((owner) => {
+								const trees = sharedTree(owner.id);
+								return (
+									<li key={owner.id}>
+										<div className="flex items-center">
+											<span
+												className="w-6 shrink-0"
+												style={{ marginLeft: "1rem" }}
+											/>
+											{item(
+												{ owner: owner.slug },
+												<span
+													aria-hidden
+													className="flex size-4 shrink-0 items-center justify-center rounded-full bg-accent/15 text-[0.625rem] font-semibold text-ink uppercase"
+												>
+													{[...personName(owner)][0]}
+												</span>,
+												personName(owner),
+											)}
+											<span className="w-7 shrink-0" />
+										</div>
+										{trees.length > 0 && (
+											<ul className="space-y-0.5">
+												{trees.map((n) => node(n, 1))}
+											</ul>
+										)}
+									</li>
+								);
+							})}
 						</ul>
 					)}
 				</div>
@@ -330,12 +393,13 @@ function Panel({
 			</button>
 			<CategoryDialog
 				target={dialog}
-				categories={categories}
+				categories={own}
 				onClose={() => setDialog(null)}
 			/>
+			<ShareDialog target={sharing} onClose={() => setSharing(null)} />
 			<DeleteCategoryDialog
 				category={deleting}
-				categories={categories}
+				categories={own}
 				notes={notes}
 				onClose={() => setDeleting(null)}
 				onDeleted={(c) => {

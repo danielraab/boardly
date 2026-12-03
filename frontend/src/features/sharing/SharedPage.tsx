@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
-import { Folder, LayoutGrid, NotebookPen, Share2 } from "lucide-react";
+import { Folder, LayoutGrid, NotebookPen, Share2, Tag } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryButton } from "#/components/buttonStyles";
+import { ChosenIcon } from "#/components/icons/ChosenIcon";
 import { widePage } from "#/components/pageWidths";
 import { useMe } from "#/features/auth/session";
 import { groupsQueryKey } from "#/features/groups/api";
@@ -14,6 +15,8 @@ import {
 	openInvitationsQueryKey,
 	openInvitationsQueryOptions,
 } from "#/features/invitations/api";
+import { noteCategoriesQueryKey, notesQueryKey } from "#/features/notes/api";
+import { iconProps } from "#/features/notes/noteIcon";
 import { ApiError } from "#/lib/api";
 import { usePageTitle } from "#/lib/usePageTitle";
 import { sharedWithMeQueryKey, sharedWithMeQueryOptions } from "./api";
@@ -36,6 +39,10 @@ export function SharedPage() {
 			});
 			void queryClient.invalidateQueries({ queryKey: sharedWithMeQueryKey });
 			void queryClient.invalidateQueries({ queryKey: groupsQueryKey });
+			void queryClient.invalidateQueries({ queryKey: notesQueryKey });
+			void queryClient.invalidateQueries({
+				queryKey: noteCategoriesQueryKey,
+			});
 		},
 	});
 
@@ -45,6 +52,7 @@ export function SharedPage() {
 	const open = invitations.data ?? [];
 	const dashboards = shared.data?.dashboards ?? [];
 	const folders = shared.data?.folders ?? [];
+	const categories = shared.data?.categories ?? [];
 	const notes = shared.data?.notes ?? [];
 	const loading = invitations.isPending || shared.isPending;
 	const failed = invitations.isError || shared.isError;
@@ -86,7 +94,10 @@ export function SharedPage() {
 					<p role="alert" className="text-sm text-red-700">
 						{t("common.genericError")}
 					</p>
-				) : dashboards.length > 0 || folders.length > 0 || notes.length > 0 ? (
+				) : dashboards.length > 0 ||
+					folders.length > 0 ||
+					categories.length > 0 ||
+					notes.length > 0 ? (
 					<>
 						{dashboards.length > 0 && (
 							<SharedList title={t("sharing.page.dashboards")}>
@@ -129,6 +140,33 @@ export function SharedPage() {
 										}
 										ownerName={f.ownerName}
 										canEdit={f.level === "edit"}
+									/>
+								))}
+							</SharedList>
+						)}
+						{categories.length > 0 && (
+							<SharedList title={t("sharing.page.categories")}>
+								{categories.map((c) => (
+									<SharedRow
+										key={c.id}
+										icon={
+											<ChosenIcon
+												{...iconProps(c.icon)}
+												className="size-4"
+												fallback={Tag}
+											/>
+										}
+										link={
+											<Link
+												to="/notes"
+												search={{ category: c.id }}
+												className="block truncate font-medium underline-offset-4 hover:underline"
+											>
+												{c.title}
+											</Link>
+										}
+										ownerName={c.ownerName}
+										canEdit={c.level === "edit"}
 									/>
 								))}
 							</SharedList>

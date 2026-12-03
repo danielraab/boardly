@@ -8,9 +8,10 @@ import { fullPage } from "#/components/pageWidths";
 import { Toast, type ToastMessage } from "#/components/Toast";
 import { usePageTitle } from "#/lib/usePageTitle";
 import {
+	isOwnCategory,
 	isOwnNote,
 	type Note,
-	noteCategoriesQueryOptions,
+	noteCategoriesWithSharedQueryOptions,
 	notesQueryKey,
 	notesWithSharedQueryOptions,
 } from "./api";
@@ -73,7 +74,7 @@ export function NotesPage({
 	usePageTitle(t("notes.title"));
 	const queryClient = useQueryClient();
 	const notes = useQuery(notesWithSharedQueryOptions);
-	const categories = useQuery(noteCategoriesQueryOptions);
+	const categories = useQuery(noteCategoriesWithSharedQueryOptions);
 	const [toast, setToast] = useState<ToastMessage | null>(null);
 	const [editing, setEditing] = useState<{
 		id: string;
@@ -92,14 +93,21 @@ export function NotesPage({
 	) {
 		filter = "all";
 	}
-	// An owner who shares no note with the user shows all shared notes.
+	// An owner who shares no note or category with the user shows all shared
+	// notes.
 	if (
 		typeof filter === "object" &&
 		"owner" in filter &&
 		notes.data &&
+		categories.data &&
 		!notes.data.some(
 			(n) =>
 				!isOwnNote(n) && n.owner?.slug === (filter as { owner: string }).owner,
+		) &&
+		!allCategories.some(
+			(c) =>
+				!isOwnCategory(c) &&
+				c.owner?.slug === (filter as { owner: string }).owner,
 		)
 	) {
 		filter = "shared";
@@ -123,8 +131,13 @@ export function NotesPage({
 		});
 	};
 
-	// A new note goes into the chosen category; from shared notes it has none.
-	const newCategory = filterCategory(filter);
+	// A new note goes into the chosen category, own or shared with the level
+	// edit; from shared notes and categories it can't change it has none.
+	const chosen = allCategories.find((c) => c.id === filterCategory(filter));
+	const newCategory =
+		chosen && (isOwnCategory(chosen) || chosen.level === "edit")
+			? chosen.id
+			: null;
 	const newNoteSearch = newCategory ? { category: newCategory } : {};
 
 	return (

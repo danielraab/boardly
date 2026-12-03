@@ -10,9 +10,10 @@ import (
 )
 
 // notExportedColumns are columns of exported tables that are left out on
-// purpose: who created a node refers to another account.
+// purpose: who created a node or a note refers to another account.
 var notExportedColumns = map[string][]string{
 	"favourite_nodes": {"created_by"},
+	"notes":           {"created_by"},
 }
 
 // TestLeftOutColumnsExist keeps the list of left-out columns accurate.

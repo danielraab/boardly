@@ -8,6 +8,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sharing: share a note category, with its subcategories and every note in them, with **Can view**
+  or **Can edit**, by invitation or with a group, from **Share** in the category's menu on the
+  Notes page. Categories shared with you are on **Shared with me** and in the Notes side panel below
+  the person who shares them, as trees with icons, colours and counts (`/notes?category=<id>`).
+  People who can edit add notes there, which belong to the category's owner and show **Added by**,
+  and delete and move notes within the shared category. Connected Karakeep and Memos apps with
+  **Include notes shared with me** reach these notes too. New routes
+  `POST /api/shares/category/{id}/invitations` and
+  `DELETE /api/shares/category/{id}/invitations/{invitationId}`, the share type `category`,
+  `include=shared` on `GET /api/note-categories` with `owner`, `level` and `shared`, `createdBy`
+  on notes and `categories` in `GET /api/shared-with-me`. The data export format is unchanged;
+  who created a note isn't exported.
 - Sharing: share a single note with **Can view** or **Can edit**, by invitation or with a group,
   from **Share note** in the note's menu. Shared notes are on **Shared with me** and on the Notes
   page, in "All notes", "Archived" and a **Shared with me** side panel entry with one entry per

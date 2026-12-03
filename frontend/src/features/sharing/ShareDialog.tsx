@@ -22,7 +22,7 @@ import {
 import { Toggle } from "#/features/dashboards/DashboardDialog";
 import { favouritesQueryKey } from "#/features/favourites/api";
 import { groupsQueryOptions } from "#/features/groups/api";
-import { notesQueryKey } from "#/features/notes/api";
+import { noteCategoriesQueryKey, notesQueryKey } from "#/features/notes/api";
 import { ApiError } from "#/lib/api";
 import {
 	invite as inviteTo,
@@ -39,8 +39,8 @@ import {
 
 /**
  * What the share dialog is for: a dashboard (the default kind), which can
- * also be made public, a favourite folder with everything inside it, or a
- * note.
+ * also be made public, a favourite folder with everything inside it, a note,
+ * or a note category with its subcategories and notes.
  */
 export type ShareTarget = {
 	kind?: ShareKind;
@@ -115,9 +115,12 @@ function ShareForm({ target }: { target: ShareTarget }) {
 		if (kind === "folder") {
 			void queryClient.invalidateQueries({ queryKey: favouritesQueryKey });
 		}
-		// Cards mark shared notes.
-		if (kind === "note") {
+		// Cards mark shared notes, and the side panel shared categories.
+		if (kind === "note" || kind === "category") {
 			void queryClient.invalidateQueries({ queryKey: notesQueryKey });
+		}
+		if (kind === "category") {
+			void queryClient.invalidateQueries({ queryKey: noteCategoriesQueryKey });
 		}
 	};
 
@@ -201,6 +204,10 @@ function ShareForm({ target }: { target: ShareTarget }) {
 					<p className="text-sm text-muted">{t("sharing.dialog.folderHint")}</p>
 				) : kind === "note" ? (
 					<p className="text-sm text-muted">{t("sharing.dialog.noteHint")}</p>
+				) : kind === "category" ? (
+					<p className="text-sm text-muted">
+						{t("sharing.dialog.categoryHint")}
+					</p>
 				) : (
 					<Toggle
 						id="share-public"
@@ -221,7 +228,9 @@ function ShareForm({ target }: { target: ShareTarget }) {
 							? t("sharing.dialog.folderLevelHint")
 							: kind === "note"
 								? t("sharing.dialog.noteLevelHint")
-								: t("sharing.dialog.levelHint")}
+								: kind === "category"
+									? t("sharing.dialog.categoryLevelHint")
+									: t("sharing.dialog.levelHint")}
 					</p>
 				</div>
 

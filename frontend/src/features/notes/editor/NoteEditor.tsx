@@ -42,7 +42,8 @@ import { noteTransformers } from "./transformers";
  * row, which stays in view while the content scrolls. A new replacement
  * replaces the content, e.g. with changes made elsewhere, without reporting
  * it as a change. uploadNoteId is set for a note shared with the user, so
- * files added to it belong to its owner.
+ * files added to it belong to its owner. Without uploads, no files can be
+ * added.
  */
 export function NoteEditor({
 	initial,
@@ -55,6 +56,7 @@ export function NoteEditor({
 	autoFocus = false,
 	replacement,
 	uploadNoteId,
+	uploads = true,
 }: {
 	initial: NoteDoc;
 	onChange: (doc: NoteDoc) => void;
@@ -67,6 +69,7 @@ export function NoteEditor({
 	autoFocus?: boolean;
 	replacement?: Replacement;
 	uploadNoteId?: string;
+	uploads?: boolean;
 }) {
 	const { t } = useTranslation();
 	const initialRef = useRef(initial);
@@ -105,7 +108,7 @@ export function NoteEditor({
 		>
 			{toolbar && (
 				<div className="sticky top-0 z-10 -mx-2 mb-3 flex items-center gap-2 rounded-lg bg-inherit px-2 py-1">
-					<Toolbar disabled={!editable} />
+					<Toolbar disabled={!editable} attachDisabled={!uploads} />
 					{toolbarEnd && <div className="max-w-[65%]">{toolbarEnd}</div>}
 				</div>
 			)}
@@ -133,6 +136,7 @@ export function NoteEditor({
 			</EditorAttachmentsContext>
 			<AttachmentsPlugin
 				uploadNoteId={uploadNoteId}
+				disabled={!uploads}
 				onUploaded={(attachment) => {
 					setById((known) => ({ ...known, [attachment.id]: attachment }));
 					onAttachmentAdded?.(attachment);

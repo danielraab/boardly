@@ -1,5 +1,6 @@
 // Package shares stores who a resource is shared with and answers what is
-// shared with a user. Dashboards, favourite folders and notes can be shared. The
+// shared with a user. Dashboards, favourite folders, notes and note
+// categories can be shared. The
 // stores of the shared resources stay scoped to their owner.
 package shares
 
@@ -32,12 +33,13 @@ const (
 	KindDashboard Kind = "dashboard"
 	KindFolder    Kind = "folder"
 	KindNote      Kind = "note"
+	KindCategory  Kind = "category"
 )
 
 // ParseKind returns the kind with that name, or false for any other.
 func ParseKind(name string) (Kind, bool) {
 	switch k := Kind(name); k {
-	case KindDashboard, KindFolder, KindNote:
+	case KindDashboard, KindFolder, KindNote, KindCategory:
 		return k, true
 	}
 	return "", false
@@ -51,6 +53,8 @@ func (k Kind) Column() string {
 		return "favourite_folder_id"
 	case KindNote:
 		return "note_id"
+	case KindCategory:
+		return "note_category_id"
 	}
 	return "dashboard_id"
 }
@@ -118,6 +122,18 @@ type SharedNote struct {
 	Level     string `json:"level"`
 }
 
+// SharedCategory is a note category shared with a user.
+type SharedCategory struct {
+	ID        string      `json:"id"`
+	Title     string      `json:"title"`
+	Icon      *notes.Icon `json:"icon"`
+	Color     *string     `json:"color"`
+	OwnerSlug string      `json:"ownerSlug"`
+	// OwnerName is the owner's name, or their slug when they have none.
+	OwnerName string `json:"ownerName"`
+	Level     string `json:"level"`
+}
+
 // SharedDashboard is a dashboard shared with a user.
 type SharedDashboard struct {
 	OwnerSlug string `json:"ownerSlug"`
@@ -156,8 +172,11 @@ func RequireOwner(ctx context.Context, q db.Querier, kind Kind, ownerID, id stri
 		return err
 	}
 	table := "dashboards"
-	if kind == KindNote {
+	switch kind {
+	case KindNote:
 		table = "notes"
+	case KindCategory:
+		table = "note_categories"
 	}
 	var one int
 	err := q.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE id = ? AND user_id = ?`, id, ownerID).Scan(&one)
@@ -363,21 +382,73 @@ func (s *Store) SharedFolders(ctx context.Context, userID string) ([]SharedFolde
 	return out, rows.Err()
 }
 
+// SharedCategories returns the note categories shared with the user,
+// directly or through a group, each once with the user's highest level on
+// it, sorted by title, ignoring case, then by owner slug. A category below
+// another shared category is only listed when the user's level on it is
+// higher than on the categories above it. It leaves out the user's own
+// categories and those of accounts scheduled for deletion.
+func (s *Store) SharedCategories(ctx context.Context, userID string) ([]SharedCategory, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`WITH RECURSIVE mine (id, edit) AS (
+			SELECT s.note_category_id, MAX(s.level = 'edit') FROM shares s
+			WHERE s.note_category_id IS NOT NULL
+			  AND (s.user_id = ? OR s.group_id IN (SELECT group_id FROM user_group_members WHERE user_id = ?))
+			GROUP BY s.note_category_id
+		 ),
+		 up (start, id) AS (
+			SELECT c.id, c.parent_id FROM note_categories c JOIN mine ON mine.id = c.id WHERE c.parent_id IS NOT NULL
+			UNION ALL
+			SELECT up.start, c.parent_id FROM note_categories c JOIN up ON c.id = up.id WHERE c.parent_id IS NOT NULL
+		 ),
+		 above (id, edit) AS (
+			SELECT up.start, MAX(mine.edit) FROM up JOIN mine ON mine.id = up.id GROUP BY up.start
+		 )
+		 SELECT c.id, c.title, c.icon_symbol, c.icon_image_id, c.color, o.slug, COALESCE(o.name, o.slug),
+		   CASE WHEN mine.edit = 1 THEN 'edit' ELSE 'read' END
+		 FROM mine
+		 JOIN note_categories c ON c.id = mine.id
+		 JOIN users o ON o.id = c.user_id
+		 LEFT JOIN above ON above.id = mine.id
+		 WHERE c.user_id <> ? AND o.delete_after IS NULL AND (above.id IS NULL OR (mine.edit = 1 AND above.edit = 0))
+		 ORDER BY c.title COLLATE NOCASE, o.slug`, userID, userID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SharedCategory{}
+	for rows.Next() {
+		var c SharedCategory
+		var symbol, imageID *string
+		if err := rows.Scan(&c.ID, &c.Title, &symbol, &imageID, &c.Color, &c.OwnerSlug, &c.OwnerName, &c.Level); err != nil {
+			return nil, err
+		}
+		c.Icon = notes.IconOf(symbol, imageID)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 // SharedNotes returns the notes shared with the user, directly or through a
 // group, each once with the user's highest level on it, sorted by title,
 // else first line, ignoring case, then by owner slug. Notes with neither
-// come last. It leaves out the user's own notes and those of accounts
-// scheduled for deletion.
+// come last. A note in a category shared with the user is only listed when
+// the user's level on the note is higher than on its category. It leaves
+// out the user's own notes and those of accounts scheduled for deletion.
 func (s *Store) SharedNotes(ctx context.Context, userID string) ([]SharedNote, error) {
-	rows, err := s.DB.QueryContext(ctx,
+	cte, args := notes.SharedCategoriesCTE(userID)
+	rows, err := s.DB.QueryContext(ctx, cte+
 		`SELECT n.id, n.title, n.content, o.slug, COALESCE(o.name, o.slug),
 		   CASE WHEN MAX(sh.level = 'edit') = 1 THEN 'edit' ELSE 'read' END
 		 FROM shares sh
 		 JOIN notes n ON n.id = sh.note_id
 		 JOIN users o ON o.id = n.user_id
+		 LEFT JOIN shared_cats ON shared_cats.id = n.category_id
 		 WHERE n.user_id <> ? AND o.delete_after IS NULL
 		   AND (sh.user_id = ? OR sh.group_id IN (SELECT group_id FROM user_group_members WHERE user_id = ?))
-		 GROUP BY n.id`, userID, userID, userID)
+		 GROUP BY n.id
+		 HAVING MAX(shared_cats.edit) IS NULL OR (MAX(sh.level = 'edit') = 1 AND MAX(shared_cats.edit) = 0)`,
+		append(args, userID, userID, userID)...)
 	if err != nil {
 		return nil, err
 	}

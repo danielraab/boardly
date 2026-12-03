@@ -12,6 +12,7 @@ import {
 	RotateCw,
 	Share2,
 	Trash2,
+	UserPlus,
 	Users,
 	X,
 } from "lucide-react";
@@ -32,21 +33,20 @@ import { ShareDialog } from "#/features/sharing/ShareDialog";
 import { usePageTitle } from "#/lib/usePageTitle";
 import { AttachmentsButton } from "./AttachmentsButton";
 import {
+	canChangeNoteCategory,
 	canEditNote,
 	deleteNote,
+	isOwnCategory,
 	isOwnNote,
 	type Note,
 	type NoteFields,
-	noteCategoriesQueryOptions,
+	noteCategoriesWithSharedQueryOptions,
 	noteQueryOptions,
 	notesQueryKey,
 	personName,
 } from "./api";
 import { ColourButton } from "./ColourPicker";
-import {
-	CategoryBadge,
-	ReadOnlyCategoryBadge,
-} from "./categories/CategoryBadge";
+import { NoteCategoryBadge } from "./categories/CategoryBadge";
 import { noteBackground } from "./colours";
 import { displayTitle } from "./document/text";
 import { attachmentIds, emptyDoc } from "./document/types";
@@ -84,7 +84,8 @@ export function NoteEditorPage({
 }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
-	const categories = useQuery(noteCategoriesQueryOptions);
+	const categories = useQuery(noteCategoriesWithSharedQueryOptions);
+	const allCategories = categories.data ?? [];
 	const [draft, setDraft] = useState<NoteFields>(() => ({
 		title: note?.title ?? null,
 		icon: note?.icon ?? null,
@@ -100,8 +101,14 @@ export function NoteEditorPage({
 	const [deleting, setDeleting] = useState(false);
 	const [sharing, setSharing] = useState(false);
 	// A note shared with the user: they change only their own flags, and the
-	// note's fields only with the level edit.
-	const own = !note || isOwnNote(note);
+	// note's fields only with the level edit. A new note started in a category
+	// shared with the user becomes the category owner's.
+	const startCategory = note
+		? undefined
+		: allCategories.find((c) => c.id === initialCategory);
+	const own = note
+		? isOwnNote(note)
+		: !startCategory || isOwnCategory(startCategory);
 	// The note's attachments and those added since it was opened.
 	const [known, setKnown] = useState<NoteAttachment[]>(
 		() => note?.attachments ?? [],
@@ -255,7 +262,9 @@ export function NoteEditorPage({
 											{t("notes.editor.share")}
 										</Menu.Item>
 									)}
-									{own && (
+									{(note
+										? canChangeNoteCategory(note, allCategories)
+										: true) && (
 										<Menu.Item
 											className={menuItem}
 											disabled={noteId === null}
@@ -282,15 +291,27 @@ export function NoteEditorPage({
 				</div>
 			</div>
 
-			{!own && note?.owner && (
+			{((!own && note?.owner) || note?.createdBy) && (
 				<p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-					<span className="inline-flex items-center gap-1.5">
-						<Share2 className="size-4 text-accent" aria-hidden />
-						{t("notes.sharedBy", { name: personName(note.owner) })}
-					</span>
-					<span className="rounded-full border border-line px-2 py-0.5 text-xs">
-						{t(note.level === "edit" ? "sharing.canEdit" : "sharing.canView")}
-					</span>
+					{!own && note?.owner && (
+						<>
+							<span className="inline-flex items-center gap-1.5">
+								<Share2 className="size-4 text-accent" aria-hidden />
+								{t("notes.sharedBy", { name: personName(note.owner) })}
+							</span>
+							<span className="rounded-full border border-line px-2 py-0.5 text-xs">
+								{t(
+									note.level === "edit" ? "sharing.canEdit" : "sharing.canView",
+								)}
+							</span>
+						</>
+					)}
+					{note?.createdBy && (
+						<span className="inline-flex items-center gap-1.5">
+							<UserPlus className="size-4" aria-hidden />
+							{t("notes.addedBy", { name: personName(note.createdBy) })}
+						</span>
+					)}
 				</p>
 			)}
 
@@ -348,22 +369,15 @@ export function NoteEditorPage({
 				/>
 			</div>
 			<div className="mt-3 flex flex-wrap items-center gap-2">
-				{own ? (
-					<CategoryBadge
-						categoryId={draft.categoryId}
-						categories={categories.data ?? []}
-						onChange={(categoryId) => update({ categoryId })}
-						showAdd
-						disabled={readOnly}
-					/>
-				) : (
-					note?.categoryTitle && (
-						<ReadOnlyCategoryBadge
-							category={{ title: note.categoryTitle, icon: null, color: null }}
-							tooltip={note.categoryTitle}
-						/>
-					)
-				)}
+				<NoteCategoryBadge
+					own={own}
+					categoryId={draft.categoryId}
+					categoryTitle={note?.categoryTitle}
+					categories={allCategories}
+					onChange={(categoryId) => update({ categoryId })}
+					showAdd
+					disabled={readOnly}
+				/>
 				<NoteMarks pinned={draft.pinned} archived={draft.archived} />
 			</div>
 			<div className="mt-6 bg-inherit">
@@ -372,6 +386,9 @@ export function NoteEditorPage({
 					attachments={known}
 					onAttachmentAdded={(a) => setKnown((list) => [...list, a])}
 					uploadNoteId={own ? undefined : (noteId ?? undefined)}
+					// Files of a note shared with the user belong to its owner, so
+					// they are added once the note exists.
+					uploads={own || noteId !== null}
 					editable={!readOnly}
 					onChange={(content) => update({ content })}
 					replacement={replacement}

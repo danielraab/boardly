@@ -1,12 +1,17 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { SentInvitation } from "#/features/groups/api";
+import type { NoteIcon } from "#/features/notes/api";
+import type { NoteColour } from "#/features/notes/colours";
 import { api } from "#/lib/api";
 
 /** What a share allows. */
 export type ShareLevel = "read" | "edit";
 
-/** What can be shared: a dashboard, a favourite folder or a note. */
-export type ShareKind = "dashboard" | "folder" | "note";
+/**
+ * What can be shared: a dashboard, a favourite folder, a note or a note
+ * category.
+ */
+export type ShareKind = "dashboard" | "folder" | "note" | "category";
 
 /** An entry of an access list: `user` or `group` is set. */
 export type Share = {
@@ -35,6 +40,17 @@ export type SharedFolder = {
 	level: ShareLevel;
 };
 
+/** A note category of someone else shared with the user. */
+export type SharedCategory = {
+	id: string;
+	title: string;
+	icon: NoteIcon | null;
+	color: NoteColour | null;
+	ownerSlug: string;
+	ownerName: string;
+	level: ShareLevel;
+};
+
 /** A note of someone else shared with the user. */
 export type SharedNote = {
 	id: string;
@@ -49,6 +65,8 @@ export type SharedNote = {
 export type SharedWithMe = {
 	dashboards: SharedDashboard[];
 	folders: SharedFolder[];
+	/** Missing from servers before category sharing. */
+	categories?: SharedCategory[];
 	/** Missing from servers before note sharing. */
 	notes?: SharedNote[];
 };

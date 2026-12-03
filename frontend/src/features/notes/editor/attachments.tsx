@@ -206,14 +206,16 @@ const isUploading = (n: LexicalNode): n is UploadingNode =>
  * goes, uploaded, and then becomes an attachment block, or a message says
  * why it couldn't be uploaded. onUploaded gets each uploaded attachment.
  * uploadNoteId is the ID of a note shared with the user, whose files belong
- * to its owner.
+ * to its owner. While disabled, files are ignored.
  */
 export function AttachmentsPlugin({
 	onUploaded,
 	uploadNoteId,
+	disabled = false,
 }: {
 	onUploaded: (attachment: NoteAttachment) => void;
 	uploadNoteId?: string;
+	disabled?: boolean;
 }) {
 	const [editor] = useLexicalComposerContext();
 	const { t, i18n } = useTranslation();
@@ -244,7 +246,7 @@ export function AttachmentsPlugin({
 
 	const insert = useCallback(
 		async (files: File[]) => {
-			if (!editor.isEditable() || files.length === 0) return;
+			if (disabled || !editor.isEditable() || files.length === 0) return;
 			setErrors([]);
 			const uploads = files.map((file) => ({
 				file,
@@ -275,7 +277,7 @@ export function AttachmentsPlugin({
 				}
 			}
 		},
-		[editor, errorMessage, lastSelection, uploadNoteId],
+		[editor, errorMessage, lastSelection, uploadNoteId, disabled],
 	);
 
 	useEffect(

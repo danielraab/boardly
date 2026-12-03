@@ -223,9 +223,9 @@ func (im *importer) addNote(ctx context.Context, categoryID *string, n ImportNot
 	}
 	id := uuid.NewString()
 	if _, err := im.q.ExecContext(ctx,
-		`INSERT INTO notes (id, user_id, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, version, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-		id, im.userID, categoryID, title, symbol, imageID, n.Color, content, n.Pinned, n.Archived, db.FormatTime(created), db.FormatTime(updated),
+		`INSERT INTO notes (id, user_id, created_by, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, version, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+		id, im.userID, im.userID, categoryID, title, symbol, imageID, n.Color, content, n.Pinned, n.Archived, db.FormatTime(created), db.FormatTime(updated),
 	); err != nil {
 		return err
 	}

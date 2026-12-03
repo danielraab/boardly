@@ -57,11 +57,11 @@ func (a *api) uploadAttachment(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
 	ownerID := user.ID
 	if noteID := r.URL.Query().Get("noteId"); noteID != "" {
-		owner, level, err := a.notes.Access(r.Context(), user.ID, noteID)
-		if err != nil || !level.CanEdit() {
+		acc, err := a.notes.Access(r.Context(), user.ID, noteID)
+		if err != nil || !acc.Level.CanEdit() {
 			return NewError(http.StatusNotFound, "not_found", "Not found")
 		}
-		ownerID = owner
+		ownerID = acc.OwnerID
 	}
 	data, err := a.attachments.ReadLimited(r.Body)
 	if err != nil {

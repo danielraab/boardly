@@ -3,7 +3,7 @@ import type { GroupRole } from "#/features/groups/api";
 import { api } from "#/lib/api";
 
 export type InvitationPreview = {
-	type: "dashboard" | "folder" | "note" | "group";
+	type: "dashboard" | "folder" | "note" | "category" | "group";
 	title: string;
 	inviterName: string;
 	level?: string;
@@ -17,6 +17,11 @@ export function invitationTextKey(invitation: InvitationPreview) {
 		return invitation.level === "edit"
 			? ("invitations.text.noteEdit" as const)
 			: ("invitations.text.note" as const);
+	}
+	if (invitation.type === "category") {
+		return invitation.level === "edit"
+			? ("invitations.text.categoryEdit" as const)
+			: ("invitations.text.category" as const);
 	}
 	if (invitation.type === "folder") {
 		return invitation.level === "edit"
@@ -34,7 +39,7 @@ export type OpenInvitation = InvitationPreview & {
 };
 
 export type AcceptedInvitation = {
-	type: "dashboard" | "folder" | "note" | "group";
+	type: "dashboard" | "folder" | "note" | "category" | "group";
 	ownerSlug?: string;
 	slug?: string;
 	groupId?: string;
@@ -42,6 +47,8 @@ export type AcceptedInvitation = {
 	folderId?: string;
 	/** For a note: open it at `/notes/<noteId>`. */
 	noteId?: string;
+	/** For a category: open it at `/notes?category=<categoryId>`. */
+	categoryId?: string;
 };
 
 export const openInvitationsQueryKey = ["invitations"] as const;

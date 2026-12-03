@@ -27,7 +27,7 @@ By default anyone can sign up. Set `BOARDLY_ALLOW_REGISTRATION=false` to close r
 users have accounts (see [Sign-in](#sign-in)).
 
 All data (dashboards, favourites, API tokens) belongs to a single user. Dashboards, favourite
-folders and notes can be shared with other people and groups (see [Sharing dashboards](#sharing-dashboards),
+folders, notes and note categories can be shared with other people and groups (see [Sharing dashboards](#sharing-dashboards),
 [Sharing favourite folders](#sharing-favourite-folders) and [Sharing notes](#sharing-notes)).
 
 Users can download all their data on **Settings → Import / Export** (see
@@ -404,6 +404,21 @@ shared the note. Of the owner's category you see only its title.
 - **Pin note** and **Archive note** are your own: they don't change the note for anyone else.
 - Deleting, sharing and the category stay with the note's owner. Note widgets on dashboards only
   show your own notes. The data export holds a note only in its owner's export.
+
+**Share** in the menu of one of your categories in the side panel shares the category with its
+subcategories and every note in them, also notes added later, with **Can view** or **Can edit**.
+Your shared categories show a share icon. Categories shared with you are listed under
+**Categories** on **Shared with me**, and in the side panel below the person who shares them, as a
+tree with icons, colours and counts (`/notes?category=<id>`). You see nothing of the categories
+above a shared one. Your level on a note is the highest of its own shares and its category's.
+
+- **Can view**: see the categories and their notes, and pin and archive them for yourself.
+- **Can edit**: also add notes, which belong to the category's owner and show **Added by** with your
+  name, change and delete notes, and move them between the categories you can edit there. A new
+  note started from such a category is created in it.
+- Creating, renaming, moving, deleting and sharing the categories themselves stay with their owner,
+  and so do moving notes out of the shared category, your default category for new notes and the
+  root category of connected apps. Deleting a shared category ends its sharing.
 
 ### Media
 

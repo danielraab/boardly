@@ -162,6 +162,34 @@ describe("invitation page", () => {
 		);
 	});
 
+	it("opens the category after accepting a category invitation", async () => {
+		mockApi({
+			"GET /api/me": signedIn({ id: "u2" }),
+			"POST /api/invitations/preview": {
+				body: {
+					type: "category",
+					title: "Errands",
+					inviterName: "Ann",
+					level: "read",
+				},
+			},
+			"POST /api/invitations/accept": {
+				body: { type: "category", categoryId: "c1" },
+			},
+			"GET /api/notes": { body: [] },
+			"GET /api/note-categories": { body: [] },
+		});
+		const { user, router } = renderApp("/invitation?token=abc");
+		expect(
+			await screen.findByText(
+				'Ann invited you to view the notes in the category "Errands".',
+			),
+		).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "Accept" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/notes"));
+		expect(router.state.location.search).toEqual({ category: "c1" });
+	});
+
 	it("says when the link is no longer valid", async () => {
 		mockApi({
 			"GET /api/me": signedIn(),

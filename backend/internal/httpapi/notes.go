@@ -192,9 +192,33 @@ func (a *api) createNote(w http.ResponseWriter, r *http.Request) error {
 		n.Archived = *p.Archived
 	}
 	user, _ := CurrentUser(r.Context())
-	created, err := a.notes.CreateNote(r.Context(), user.ID, n)
+	// A note in a category shared with the user at the level edit is the
+	// category owner's note, created by the user. Its flags are the user's
+	// own.
+	ownerID := user.ID
+	var pinned, archived *bool
+	if n.CategoryID != nil {
+		acc, err := a.notes.CategoryAccess(r.Context(), user.ID, *n.CategoryID)
+		if err != nil && !errors.Is(err, notes.ErrNotFound) {
+			return err
+		}
+		if err == nil && acc.Level != notes.LevelOwner {
+			if acc.Level != notes.LevelEdit {
+				return notesError(notes.ErrInvalidCategory, "invalid_note")
+			}
+			if n.Icon != nil && n.Icon.Type == notes.IconImage {
+				return notesError(notes.ErrInvalidIcon, "invalid_note")
+			}
+			ownerID, n.CreatedBy = acc.OwnerID, user.ID
+			pinned, archived, n.Pinned, n.Archived = p.Pinned, p.Archived, false, false
+		}
+	}
+	created, err := a.notes.CreateNote(r.Context(), ownerID, n)
 	if err != nil {
 		return notesError(err, "invalid_note")
+	}
+	if err := a.notes.SetFlags(r.Context(), user.ID, created.ID, pinned, archived); err != nil {
+		return err
 	}
 	viewed, err := a.notes.View(r.Context(), user.ID, created.ID)
 	if err != nil {
@@ -230,22 +254,26 @@ func (a *api) updateNote(w http.ResponseWriter, r *http.Request) error {
 	}
 	user, _ := CurrentUser(r.Context())
 	id := r.PathValue("id")
-	ownerID, level, err := a.notes.Access(r.Context(), user.ID, id)
+	acc, err := a.notes.Access(r.Context(), user.ID, id)
 	if err != nil {
 		return notesError(err, "invalid_note")
 	}
+	ownerID := acc.OwnerID
 	// People a note is shared with have their own flags, which never change
-	// the note. Its category stays the owner's.
+	// the note. Its category changes only within a category shared with them
+	// at the level edit.
 	var pinned, archived *bool
 	save := true
-	if level != notes.LevelOwner {
+	if acc.Level != notes.LevelOwner {
 		pinned, archived, p.Pinned, p.Archived = p.Pinned, p.Archived, nil, nil
 		hasChanges := p.Title != nil || p.Icon != nil || p.Color != nil || p.CategoryID != nil || p.Content != nil
-		if hasChanges && !level.CanEdit() {
+		if hasChanges && !acc.Level.CanEdit() {
 			return notesError(notes.ErrNotFound, "")
 		}
 		if p.CategoryID != nil {
-			return invalid("invalid_note", "Only the note's owner can change its category")
+			if err := a.checkNoteMove(r, user.ID, acc, *p.CategoryID); err != nil {
+				return err
+			}
 		}
 		// Only the flags of someone else need no version.
 		save = hasChanges
@@ -288,13 +316,54 @@ func mergeMarker(r *http.Request) string {
 	return notes.MergeMarkerEnglish
 }
 
+// checkNoteMove answers 400 invalid_note unless someone other than the
+// note's owner may move it to the category target: they need the level edit
+// on its category and on target, which has to be a category of the same
+// owner.
+func (a *api) checkNoteMove(r *http.Request, viewerID string, acc notes.Access, target *string) error {
+	refused := invalid("invalid_note", "The note can only be moved between categories you can edit, within the same owner's categories")
+	if !acc.CanChangeCategory() || target == nil {
+		return refused
+	}
+	to, err := a.notes.CategoryAccess(r.Context(), viewerID, *target)
+	if errors.Is(err, notes.ErrNotFound) {
+		return refused
+	}
+	if err != nil {
+		return err
+	}
+	if to.OwnerID != acc.OwnerID || to.Level != notes.LevelEdit {
+		return refused
+	}
+	return nil
+}
+
 func (a *api) deleteNote(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
-	if err := a.notes.DeleteNote(r.Context(), user.ID, r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	// Others may delete a note only with the level edit on its category.
+	acc, err := a.notes.Access(r.Context(), user.ID, id)
+	if err != nil {
+		return notesError(err, "invalid_note")
+	}
+	if !acc.CanChangeCategory() {
+		return notesError(notes.ErrNotFound, "invalid_note")
+	}
+	if err := a.notes.DeleteNote(r.Context(), acc.OwnerID, id); err != nil {
 		return notesError(err, "invalid_note")
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// listedCategory is a category in the list with include=shared: the
+// user's own with owner, level owner and shared, and those shared with them
+// with owner and their level.
+type listedCategory struct {
+	notes.Category
+	Owner  notes.Person `json:"owner"`
+	Level  notes.Level  `json:"level"`
+	Shared *bool        `json:"shared,omitempty"`
 }
 
 func (a *api) listNoteCategories(w http.ResponseWriter, r *http.Request) error {
@@ -303,7 +372,28 @@ func (a *api) listNoteCategories(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	WriteJSON(w, http.StatusOK, list)
+	if r.URL.Query().Get("include") != "shared" {
+		WriteJSON(w, http.StatusOK, list)
+		return nil
+	}
+	sharedOwn, err := a.notes.OwnSharedCategories(r.Context(), user.ID)
+	if err != nil {
+		return err
+	}
+	others, err := a.notes.SharedCategories(r.Context(), user.ID)
+	if err != nil {
+		return err
+	}
+	me := notes.Person{ID: user.ID, Slug: user.Slug, Name: user.Name}
+	out := make([]listedCategory, 0, len(list)+len(others))
+	for _, c := range list {
+		shared := sharedOwn[c.ID]
+		out = append(out, listedCategory{Category: c, Owner: me, Level: notes.LevelOwner, Shared: &shared})
+	}
+	for _, c := range others {
+		out = append(out, listedCategory{Category: c.Category, Owner: c.Owner, Level: c.Level})
+	}
+	WriteJSON(w, http.StatusOK, out)
 	return nil
 }
 
@@ -439,7 +529,7 @@ func (a *api) leaveNote(w http.ResponseWriter, r *http.Request) error {
 		return invalid("invalid_request", "A client ID of 1 to 64 letters, digits, - or _ is required")
 	}
 	user, _ := CurrentUser(r.Context())
-	if _, _, err := a.notes.Access(r.Context(), user.ID, r.PathValue("id")); err != nil {
+	if _, err := a.notes.Access(r.Context(), user.ID, r.PathValue("id")); err != nil {
 		return notesError(err, "")
 	}
 	a.presence.Remove(r.PathValue("id"), presenceKey(user.ID, clientID))
