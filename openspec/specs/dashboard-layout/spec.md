@@ -35,11 +35,19 @@ A section SHALL have a width in columns (an integer from 1 to 12), an optional t
 - **THEN** the server responds 400 with `invalid_layout`
 
 ### Requirement: Section rendering
-A section SHALL render its title as a heading when it has one, and a visible border only when its border flag is on. With a fixed height of N rows, a section is N row units tall. One row unit is `4rem`, and the gaps between rows are included. Content that is taller than a fixed height scrolls vertically inside the section, and the section is the only part of its content that scrolls vertically. A content widget that is the section's only child fills the height that is left below the heading of a fixed-height section. With several children, each child keeps its natural height.
+A section SHALL render its title as a heading when it has one, and a visible border only when its border flag is on. While a titled section is expanded, a thin line SHALL be drawn under its heading across the section's full width, in edit mode as well; a collapsed section and a section without a title SHALL draw no such line. With a fixed height of N rows, a section is N row units tall. One row unit is `4rem`, and the gaps between rows are included. Content that is taller than a fixed height scrolls vertically inside the section, and the section is the only part of its content that scrolls vertically. A content widget that is the section's only child fills the height that is left below the heading of a fixed-height section. With several children, each child keeps its natural height.
 
 #### Scenario: Borderless section
 - **WHEN** a section has the border turned off and the dashboard is not in edit mode
 - **THEN** no border is drawn around it
+
+#### Scenario: Line under the heading
+- **WHEN** the borderless section "News" with a width of 6 columns is expanded
+- **THEN** a thin line is drawn under the heading "News", 6 columns wide
+
+#### Scenario: No line without a title or while collapsed
+- **WHEN** a section has no title, or the section "News" is collapsed
+- **THEN** no line is drawn under its heading
 
 #### Scenario: Fixed height with overflow
 - **WHEN** a section has a height of 3 rows and its content is taller than that

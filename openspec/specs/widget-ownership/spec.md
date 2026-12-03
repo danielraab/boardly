@@ -2,7 +2,6 @@
 
 ## Purpose
 Decides who owns a content widget on a dashboard, whose data it shows, who may change or use it, and what editors, viewers and public visitors get of widgets that belong to someone other than the dashboard's owner.
-
 ## Requirements
 ### Requirement: Widget owner
 Every content widget SHALL have an owner: the user who added it. Widgets that existed before this capability belong to the dashboard's owner, and so do imported widgets. A widget's owner never changes. Sections belong to the dashboard's owner. In the widget kinds' capabilities, "the owner" of a widget means this owner.
@@ -16,7 +15,7 @@ Every content widget SHALL have an owner: the user who added it. Widgets that ex
 - **THEN** they all belong to Ann
 
 ### Requirement: Widgets show their owner's data
-A content widget SHALL read the data of its owner, whoever views the dashboard, and its settings refer to its owner's data. Only the widget's owner sees the widget as its owner does, with its full settings and the data only an owner gets. Everyone else, including the dashboard's owner, sees it as a visitor does, by the rules of its kind.
+A content widget SHALL read the data of its owner, whoever views the dashboard, and its settings refer to its owner's data. The exception is a favourite explorer, link list or recent favourites widget on a folder shared with its owner: it reads the data of the folder's owner, limited to that folder, and is shown to others only as the `folder-sharing` capability describes. Only the widget's owner sees the widget as its owner does, with its full settings and the data only an owner gets. Everyone else, including the dashboard's owner, sees it as a visitor does, by the rules of its kind.
 
 #### Scenario: Editor's note widget
 - **WHEN** Bob added a note widget for one of Bob's notes with "Show to other viewers" on to Ann's dashboard
@@ -25,6 +24,10 @@ A content widget SHALL read the data of its owner, whoever views the dashboard, 
 #### Scenario: Dashboard owner sees an editor's hidden widget
 - **WHEN** Bob's widget on Ann's dashboard has "Show to other viewers" off
 - **THEN** Ann doesn't get its data or settings
+
+#### Scenario: Widget on a shared folder
+- **WHEN** Bob's link list shows Ann's folder "Recipes", which Ann shared with Bob
+- **THEN** it shows the links in Ann's "Recipes"
 
 ### Requirement: Only the owner changes or uses a widget
 Only a widget's owner SHALL be able to change its settings, and only they get the actions on its data, such as ticking a task in a note, opening a note, showing a favourite's details or flagging a feed item. This applies to the dashboard's owner too. Anyone who can edit the layout can move a widget and change its width.
