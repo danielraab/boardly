@@ -345,6 +345,26 @@ func (s *Store) SharedCategories(ctx context.Context, viewerID string) ([]Shared
 	return out, nil
 }
 
+// NoteOwner returns the owner of the note id, or "" when it doesn't exist.
+func (s *Store) NoteOwner(ctx context.Context, id string) (string, error) {
+	return ownerOf(ctx, s.DB, `SELECT user_id FROM notes WHERE id = ?`, id)
+}
+
+// CategoryOwner returns the owner of the category id, or "" when it doesn't
+// exist.
+func (s *Store) CategoryOwner(ctx context.Context, id string) (string, error) {
+	return ownerOf(ctx, s.DB, `SELECT user_id FROM note_categories WHERE id = ?`, id)
+}
+
+func ownerOf(ctx context.Context, q db.Querier, query, id string) (string, error) {
+	var owner string
+	err := q.QueryRowContext(ctx, query, id).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return owner, err
+}
+
 // OwnSharedCategories returns the IDs of the user's own categories that have
 // at least one share.
 func (s *Store) OwnSharedCategories(ctx context.Context, userID string) (map[string]bool, error) {
@@ -456,16 +476,34 @@ func view(ctx context.Context, q db.Querier, viewerID, id string) (Viewed, error
 	return v, err
 }
 
+// sharedNoteCond matches the notes shared with the viewer, on their own or
+// through a category. It takes the viewer's ID twice and needs
+// sharedCategoriesCTE.
+const sharedNoteCond = `(notes.id IN (SELECT s.note_id FROM shares s WHERE s.note_id IS NOT NULL AND ` + viewerShare + `)
+	OR notes.category_id IN (SELECT id FROM shared_cats))`
+
 // ViewedNotes returns the viewer's own notes and, with includeShared, the
 // notes shared with them, on their own or through a category, last changed
 // first, then by ID.
 func (s *Store) ViewedNotes(ctx context.Context, viewerID string, includeShared bool) ([]Viewed, error) {
 	cond, args := `notes.user_id = ?`, []any{viewerID}
 	if includeShared {
-		cond = `(notes.user_id = ? OR notes.id IN (SELECT s.note_id FROM shares s WHERE s.note_id IS NOT NULL AND ` + viewerShare + `)
-			OR notes.category_id IN (SELECT id FROM shared_cats))`
+		cond = `(notes.user_id = ? OR ` + sharedNoteCond + `)`
 		args = append(args, viewerID, viewerID)
 	}
+	return s.viewedWhere(ctx, viewerID, cond, args...)
+}
+
+// SharedWith returns only the notes of others shared with the viewer, on
+// their own or through a category, as ViewedNotes returns them.
+func (s *Store) SharedWith(ctx context.Context, viewerID string) ([]Viewed, error) {
+	if viewerID == "" {
+		return []Viewed{}, nil
+	}
+	return s.viewedWhere(ctx, viewerID, `notes.user_id <> ? AND `+sharedNoteCond, viewerID, viewerID, viewerID)
+}
+
+func (s *Store) viewedWhere(ctx context.Context, viewerID, cond string, args ...any) ([]Viewed, error) {
 	query, all := viewQuery(viewerID, cond, args...)
 	rows, err := s.DB.QueryContext(ctx, query, all...)
 	if err != nil {

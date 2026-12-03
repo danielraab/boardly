@@ -798,6 +798,7 @@
 			"sizeLabel": "Size",
 			"sharedFolderHint": "This folder is shared with you. Other viewers only see the widget if the folder is shared with them too.",
 			"folderUnavailable": "This folder is no longer available to you.",
+			"sharedNotesHint": "Shared notes are shown only to people who also have access to them.",
 			"size": {
 				"S": "Small",
 				"M": "Medium",
@@ -907,7 +908,8 @@
 				"publicHint": "Others with access to this dashboard see the whole note, but can't change it. Otherwise only you see the widget.",
 				"missing": "This note no longer exists",
 				"changeFailed": "The note couldn't be changed. Please try again.",
-				"changedElsewhere": "The note was changed elsewhere. The widget shows the current state."
+				"changedElsewhere": "The note was changed elsewhere. The widget shows the current state.",
+				"unavailable": "This note is no longer available"
 			},
 			"recentNotes": {
 				"name": "Recent notes",
@@ -953,7 +955,8 @@
 				"publicHint": "Others with access to this dashboard see the titles of the listed notes, but not their content. Otherwise only you see the widget.",
 				"empty": "No notes",
 				"emptyCategory": "No notes in this category",
-				"missing": "This category no longer exists"
+				"missing": "This category no longer exists",
+				"unavailable": "This category is no longer available"
 			},
 			"selectedNotes": {
 				"name": "Selected notes",

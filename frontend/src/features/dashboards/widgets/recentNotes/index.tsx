@@ -6,8 +6,8 @@ import { textInput } from "#/components/dialogStyles";
 import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import { useOpenNote } from "#/features/dashboards/noteParam";
 import {
-	noteCategoriesQueryOptions,
-	notesQueryOptions,
+	noteCategoriesWithSharedQueryOptions,
+	notesWithSharedQueryOptions,
 } from "#/features/notes/api";
 import {
 	maxRecentDays,
@@ -20,7 +20,11 @@ import type {
 	WidgetViewProps,
 } from "../registry";
 import { type WidgetSize, widgetSizes } from "../sizes";
-import { maxWidgetTitle, WidgetSettingsForm } from "../WidgetSettingsForm";
+import {
+	maxWidgetTitle,
+	SharedNotesHint,
+	WidgetSettingsForm,
+} from "../WidgetSettingsForm";
 import { RecentNotesView } from "./RecentNotesView";
 import {
 	type RecentNotesData,
@@ -41,16 +45,17 @@ const sorts: RecentNotesSort[] = ["created", "updated"];
 
 /**
  * In view mode the server's data, where the owner opens a note's editor in a
- * modal; in edit mode the newest of the owner's current notes, since a draft
+ * modal; in edit mode the newest of the owner's current notes and those shared
+ * with them, since a draft
  * widget has no data yet and its settings may have changed.
  */
 function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const config = widget.config as RecentNotesConfig;
 	const isOwner = useOwnsWidget(widget);
 	const openNote = useOpenNote();
-	const notes = useQuery({ ...notesQueryOptions, enabled: editing });
+	const notes = useQuery({ ...notesWithSharedQueryOptions, enabled: editing });
 	const categories = useQuery({
-		...noteCategoriesQueryOptions,
+		...noteCategoriesWithSharedQueryOptions,
 		enabled: editing,
 	});
 
@@ -262,7 +267,7 @@ function Settings(props: WidgetSettingsProps) {
 						{t("dashboards.widgets.recentNotes.publicLabel")}
 					</label>
 					<p id="recent-notes-public-hint" className="text-sm text-muted">
-						{t("dashboards.widgets.recentNotes.publicHint")}
+						{t("dashboards.widgets.recentNotes.publicHint")} <SharedNotesHint />
 					</p>
 				</div>
 			</div>

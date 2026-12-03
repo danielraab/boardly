@@ -46,6 +46,8 @@ type recentNote struct {
 	Pinned   bool                `json:"pinned"`
 	Archived bool                `json:"archived"`
 	Category *recentNoteCategory `json:"category"`
+	// Owner is set for a note shared with the widget's owner.
+	Owner *noteOwner `json:"owner,omitempty"`
 }
 
 // ownerRecentNote adds the ID the owner needs to open the note.
@@ -101,30 +103,49 @@ func RecentNotes(store *notes.Store) dashboards.Kind {
 			if c.Days != nil {
 				since = store.Now().Add(-time.Duration(*c.Days) * 24 * time.Hour)
 			}
-			found, err := store.RecentNotes(ctx, viewer.OwnerID, byUpdated, since, c.Limit)
+			own, err := store.RecentNotes(ctx, viewer.OwnerID, byUpdated, since, c.Limit)
 			if err != nil {
 				return nil, false, err
 			}
-			var categories []notes.Category
-			for _, n := range found {
-				if n.CategoryID != nil {
-					if categories, err = store.Categories(ctx, viewer.OwnerID); err != nil {
-						return nil, false, err
-					}
-					break
+			found := ownNotes(own)
+			// The notes shared with the owner count by their own times, not
+			// by when they were shared.
+			shared, err := sharedNotesOf(ctx, store, viewer.OwnerID)
+			if err != nil {
+				return nil, false, err
+			}
+			for _, v := range shared {
+				t := v.CreatedAt
+				if byUpdated {
+					t = v.UpdatedAt
 				}
+				if !t.Before(since) {
+					found = append(found, sharedNote(v))
+				}
+			}
+			order := notes.SortCreated
+			if byUpdated {
+				order = notes.SortUpdated
+			}
+			found = sortWidgetNotes(found, order)
+			if len(found) > c.Limit {
+				found = found[:c.Limit]
+			}
+			found, show, err := visibleNotes(ctx, store, viewer, found)
+			if err != nil || !show {
+				return nil, false, err
+			}
+			categories, err := noteCategoriesOf(ctx, store, viewer.OwnerID, found)
+			if err != nil {
+				return nil, false, err
 			}
 			rows := make([]recentNote, len(found))
 			for i, n := range found {
-				rows[i] = recentNote{Title: notes.DisplayTitle(n), Icon: n.Icon, Color: n.Color, Time: n.CreatedAt, Pinned: n.Pinned, Archived: n.Archived}
+				rows[i] = recentNote{Title: notes.DisplayTitle(n.Note), Icon: n.Icon, Color: n.Color, Time: n.CreatedAt, Pinned: n.Pinned, Archived: n.Archived, Owner: n.Owner}
 				if byUpdated {
 					rows[i].Time = n.UpdatedAt
 				}
-				if n.CategoryID != nil {
-					if cat := categoryOf(categories, *n.CategoryID, viewer.IsOwner); cat != nil {
-						rows[i].Category = &recentNoteCategory{Title: cat.Title, Path: cat.Path}
-					}
-				}
+				rows[i].Category = rowCategory(categories, n, viewer.IsOwner)
 			}
 			if !viewer.IsOwner {
 				return recentNotesData{Notes: rows}, true, nil

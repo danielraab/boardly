@@ -798,6 +798,7 @@
 			"sizeLabel": "Größe",
 			"sharedFolderHint": "Dieser Ordner ist mit dir geteilt. Andere sehen das Widget nur, wenn der Ordner auch mit ihnen geteilt ist.",
 			"folderUnavailable": "Dieser Ordner ist für dich nicht mehr verfügbar.",
+			"sharedNotesHint": "Geteilte Notizen sehen nur Personen, die auch Zugriff darauf haben.",
 			"size": {
 				"S": "Klein",
 				"M": "Mittel",
@@ -907,7 +908,8 @@
 				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen die ganze Notiz, können sie aber nicht ändern. Sonst siehst nur du das Widget.",
 				"missing": "Diese Notiz existiert nicht mehr",
 				"changeFailed": "Die Notiz konnte nicht geändert werden. Bitte versuch es noch einmal.",
-				"changedElsewhere": "Die Notiz wurde woanders geändert. Das Widget zeigt den aktuellen Stand."
+				"changedElsewhere": "Die Notiz wurde woanders geändert. Das Widget zeigt den aktuellen Stand.",
+				"unavailable": "Diese Notiz ist nicht mehr verfügbar"
 			},
 			"recentNotes": {
 				"name": "Neueste Notizen",
@@ -953,7 +955,8 @@
 				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen die Titel der aufgelisteten Notizen, aber nicht ihren Inhalt. Sonst siehst nur du das Widget.",
 				"empty": "Keine Notizen",
 				"emptyCategory": "Keine Notizen in dieser Kategorie",
-				"missing": "Diese Kategorie existiert nicht mehr"
+				"missing": "Diese Kategorie existiert nicht mehr",
+				"unavailable": "Diese Kategorie ist nicht mehr verfügbar"
 			},
 			"selectedNotes": {
 				"name": "Ausgewählte Notizen",

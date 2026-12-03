@@ -4,7 +4,9 @@ import type { NoteIcon } from "#/features/notes/api";
 import { type NoteColour, noteBackground } from "#/features/notes/colours";
 import { NoteMarks } from "#/features/notes/NoteMarks";
 import { iconProps } from "#/features/notes/noteIcon";
+import { SharedByMarker } from "#/features/notes/ShareMarker";
 import { fullDate, relativeTime } from "./relativeTime";
+import type { WidgetNoteOwner } from "./sharedNotes";
 import { sizeStyles, type WidgetSize } from "./sizes";
 
 /** A note as a row of a note widget list; id and path are the owner's. */
@@ -19,6 +21,8 @@ export type NoteRow = {
 	category: { title: string; path?: string[] } | null;
 	/** A time to show at the row's end, as RFC 3339. */
 	time?: string;
+	/** The owner of a note shared with the widget's owner. */
+	owner?: WidgetNoteOwner;
 };
 
 /** The category and the time are one step smaller than the title. */
@@ -38,7 +42,7 @@ const rowGap: Record<WidgetSize, string> = {
 /**
  * Notes as rows with their icon, display title, category as a second line
  * and, when they have one, a time relative to now, followed by the pin and
- * archive marks. Each row looks like a small note card in the note's colour;
+ * archive marks. A note of someone else has the share icon after its title. Each row looks like a small note card in the note's colour;
  * archived notes are dimmed. With onOpen, each row is a button that calls
  * it with the note.
  */
@@ -65,7 +69,10 @@ export function NoteRows<T extends NoteRow>({
 							<ChosenIcon {...iconProps(note.icon)} className={style.icon} />
 						)}
 						<span className="flex min-w-0 flex-col">
-							<span className="truncate font-medium">{name}</span>
+							<span className="flex min-w-0 items-center gap-1">
+								<span className="truncate font-medium">{name}</span>
+								{note.owner && <SharedByMarker owner={note.owner} />}
+							</span>
 							{note.category && (
 								<span
 									title={note.category.path?.join(" › ") ?? note.category.title}

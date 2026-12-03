@@ -7,10 +7,11 @@ import { dashboardViewQueryKey } from "#/features/dashboards/api";
 import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import { useOpenNote } from "#/features/dashboards/noteParam";
 import {
+	canEditNote,
 	isVersionConflict,
 	type Note,
-	noteCategoriesQueryOptions,
-	notesQueryOptions,
+	noteCategoriesWithSharedQueryOptions,
+	notesWithSharedQueryOptions,
 } from "#/features/notes/api";
 import { categoryPath } from "#/features/notes/categories/tree";
 import { setTaskChecked } from "#/features/notes/document/types";
@@ -20,8 +21,9 @@ import type {
 	WidgetSettingsProps,
 	WidgetViewProps,
 } from "../registry";
+import { widgetOwner } from "../sharedNotes";
 import { type WidgetSize, widgetSizes } from "../sizes";
-import { WidgetSettingsForm } from "../WidgetSettingsForm";
+import { SharedNotesHint, WidgetSettingsForm } from "../WidgetSettingsForm";
 import { NotePicker } from "./NotePicker";
 import {
 	type NoteData,
@@ -39,9 +41,10 @@ export type NoteConfig = {
 type SaveError = "conflict" | "failed";
 
 /**
- * In view mode the server's data, with toggling checkboxes and the note's
- * editor in a modal for the owner; in edit mode the note from the owner's notes, since a draft widget has no data
- * yet and its note may have changed.
+ * In view mode the server's data, with the note's editor in a modal for the
+ * owner and toggling checkboxes when they may edit the note; in edit mode
+ * the note from the owner's notes and those shared with them, since a draft
+ * widget has no data yet and its note may have changed.
  */
 function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const { t } = useTranslation();
@@ -49,9 +52,9 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const isOwner = useOwnsWidget(widget);
 	const [error, setError] = useState<SaveError | null>(null);
 	const openNote = useOpenNote();
-	const notes = useQuery({ ...notesQueryOptions, enabled: editing });
+	const notes = useQuery({ ...notesWithSharedQueryOptions, enabled: editing });
 	const categories = useQuery({
-		...noteCategoriesQueryOptions,
+		...noteCategoriesWithSharedQueryOptions,
 		enabled: editing,
 	});
 
@@ -63,12 +66,15 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 		const data: NoteData = note
 			? {
 					...note,
+					owner: widgetOwner(note),
 					category: category
 						? {
 								...category,
 								path: categoryPath(categories.data, category.id),
 							}
-						: null,
+						: note.categoryTitle
+							? { title: note.categoryTitle, icon: null, color: null }
+							: null,
 				}
 			: { missing: true };
 		return (
@@ -99,6 +105,17 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 				: "dashboards.widgets.note.changeFailed",
 		);
 	const noteId = data.id;
+	if (!canEditNote(data)) {
+		// A note shared with the owner at the level read: its tasks don't toggle.
+		return (
+			<NoteWidgetView
+				data={data}
+				size={config.size}
+				headingLevel={headingLevel}
+				onOpen={() => openNote(noteId)}
+			/>
+		);
+	}
 	// A newer version from the server starts over with a new saver.
 	return (
 		<OwnerNote
@@ -137,6 +154,7 @@ function OwnerNote({
 	// The saver only uses the ID and version of the note it updates.
 	const note = {
 		...data,
+		owner: undefined,
 		version: data.version ?? 0,
 		categoryId: null,
 		createdAt: "",
@@ -181,8 +199,8 @@ function OwnerNote({
 function Settings(props: WidgetSettingsProps) {
 	const { t } = useTranslation();
 	const config = props.widget.config as NoteConfig;
-	const notes = useQuery(notesQueryOptions);
-	const categories = useQuery(noteCategoriesQueryOptions);
+	const notes = useQuery(notesWithSharedQueryOptions);
+	const categories = useQuery(noteCategoriesWithSharedQueryOptions);
 	const [noteId, setNoteId] = useState(config.noteId);
 	const [size, setSize] = useState(config.size);
 	const [showIfPublic, setShowIfPublic] = useState(config.showIfPublic);
@@ -270,7 +288,7 @@ function Settings(props: WidgetSettingsProps) {
 						{t("dashboards.widgets.note.publicLabel")}
 					</label>
 					<p id="note-widget-public-hint" className="text-sm text-muted">
-						{t("dashboards.widgets.note.publicHint")}
+						{t("dashboards.widgets.note.publicHint")} <SharedNotesHint />
 					</p>
 				</div>
 			</div>

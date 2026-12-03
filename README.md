@@ -322,6 +322,9 @@ A new dashboard is empty. Sections can only be added in edit mode.
 | **Link list** | Shows the links of one folder of the favourites tree as a flat list, optionally including the links of all its subfolders. The links are shown as a list (title and URL), a compact list (title only) or tiles, in three sizes. Links open in a new tab. Like the navigation tree, it is hidden from visitors of a public dashboard unless "Show to other viewers" is on. |
 | **Media** | Stations you pick from your [media library](#media), as a list or tiles, in three sizes. Clicking one plays it in the player, or pauses it. With "Show to other viewers" on, visitors can play them too. |
 
+Note widgets, note lists, recent notes and selected notes can also show notes shared with you (see
+[Sharing notes](#sharing-notes)).
+
 Sections are available now. Link and navigation-tree widgets will follow. More widget types can be
 added later. The widget model is meant to be extended.
 
@@ -403,8 +406,8 @@ shared the note. Of the owner's category you see only its title.
   todos and add attachments. Files you add belong to the note's owner. Changes made at the same
   time are merged, and the editor shows **Also open elsewhere** while someone else has the note open.
 - **Pin note** and **Archive note** are your own: they don't change the note for anyone else.
-- Deleting, sharing and the category stay with the note's owner. Note widgets on dashboards only
-  show your own notes. The data export holds a note only in its owner's export.
+- Deleting, sharing and the category stay with the note's owner. The data export holds a note only
+  in its owner's export.
 
 **Share** in the menu of one of your categories in the side panel shares the category with its
 subcategories and every note in them, also notes added later, with **Can view** or **Can edit**.
@@ -424,6 +427,21 @@ above a shared one. Your level on a note is the highest of its own shares and it
 - The shared category itself, sharing categories, moving notes out of the shared category, your
   default category for new notes and the root category of connected apps stay with the owner.
   Deleting a shared category ends its sharing.
+
+Notes shared with you, on their own or through a category, also work in the note widgets of your
+dashboards. The note widget and selected notes offer them in their search, with a share icon and the
+owner's name, and the note list offers shared categories under **Shared with me**. "All notes" in
+a note list and the recent notes widget include every note shared with you; recent notes go by when
+a note was created or changed, not when it was shared. "Uncategorized" stays your own notes. Rows
+and the note widget show the share icon, with your own pinned and archived flags. In a note widget,
+ticking todos needs **Can edit**, and **Open note** opens the editor as on the Notes page.
+
+With **Show to other viewers** on, other people only get a shared note when they have their own
+access to it: a note widget or note list on a shared note or category is left out for them, and
+lists leave out the shared notes they can't see. Visitors who aren't signed in never see shared
+notes. When a note or category is no longer shared with you, its widget says it is no longer
+available. A layout can only be saved with someone else's note or category when it is shared with
+you.
 
 ### Media
 

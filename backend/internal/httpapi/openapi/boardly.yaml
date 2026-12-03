@@ -2633,7 +2633,16 @@ components:
               enum: [link, link_list, favourite_explorer, recent_favourites, media, feed, note, note_list, recent_notes, selected_notes]
             width: { type: integer, minimum: 1, description: "A width above the parent's renders as the parent's, so 12 is full width." }
             config: { type: object }
-            data: { description: "What the widget shows, resolved for the viewer. Only in responses." }
+            data:
+              description: |
+                What the widget shows, resolved for the viewer. Only in responses.
+                In the widgets of the kinds `note`, `note_list`, `recent_notes`
+                and `selected_notes`, a note shared with the widget's owner has
+                `owner` (a SharedNoteOwner), and the data of a `note` widget for
+                its owner also has their `level` (`read` or `edit`) on it. A
+                `note` widget or `note_list` on a note or category of someone
+                else that the widget's owner no longer has access to has the
+                data `{"missing": "access"}`, only for its owner.
             mine: { type: boolean, description: "Whether the viewer owns the widget. Only in responses." }
             state:
               type: string
@@ -2646,6 +2655,14 @@ components:
               properties:
                 slug: { type: string }
                 name: { type: [string, "null"] }
+
+    SharedNoteOwner:
+      type: object
+      description: The owner of a note shared with a widget's owner, for its share icon in widget data.
+      required: [slug, name]
+      properties:
+        slug: { type: string }
+        name: { type: [string, "null"] }
 
     Icon:
       description: A symbol by name, or an image the user uploaded.

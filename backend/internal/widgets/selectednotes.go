@@ -58,30 +58,39 @@ func SelectedNotes(store *notes.Store) dashboards.Kind {
 			if !viewer.IsOwner && !c.ShowIfPublic {
 				return nil, false, nil
 			}
-			found, err := store.NotesByID(ctx, viewer.OwnerID, c.NoteIDs)
+			own, err := store.NotesByID(ctx, viewer.OwnerID, c.NoteIDs)
 			if err != nil {
 				return nil, false, err
 			}
-			if len(found) == 0 {
+			byID := make(map[string]widgetNote, len(c.NoteIDs))
+			for _, n := range own {
+				byID[n.ID] = widgetNote{Note: n}
+			}
+			if len(own) < len(c.NoteIDs) {
+				// The others may be shared with the owner; those they lost
+				// access to are skipped like deleted ones.
+				shared, err := sharedNotesOf(ctx, store, viewer.OwnerID)
+				if err != nil {
+					return nil, false, err
+				}
+				wanted := make(map[string]bool, len(c.NoteIDs))
+				for _, id := range c.NoteIDs {
+					wanted[id] = true
+				}
+				for _, v := range shared {
+					if wanted[v.ID] {
+						byID[v.ID] = sharedNote(v)
+					}
+				}
+			}
+			if len(byID) == 0 {
 				if viewer.IsOwner {
 					return missingNote, true, nil
 				}
 				return nil, false, nil
 			}
-			byID := make(map[string]notes.Note, len(found))
-			categorized := false
-			for _, n := range found {
-				byID[n.ID] = n
-				categorized = categorized || n.CategoryID != nil
-			}
-			var categories []notes.Category
-			if categorized {
-				if categories, err = store.Categories(ctx, viewer.OwnerID); err != nil {
-					return nil, false, err
-				}
-			}
 			// Pinned notes first, each group in the owner's order.
-			ordered := make([]notes.Note, 0, len(found))
+			ordered := make([]widgetNote, 0, len(byID))
 			for _, pinned := range []bool{true, false} {
 				for _, id := range c.NoteIDs {
 					if n, ok := byID[id]; ok && n.Pinned == pinned {
@@ -89,15 +98,15 @@ func SelectedNotes(store *notes.Store) dashboards.Kind {
 					}
 				}
 			}
-			rows := make([]listedNote, len(ordered))
-			for i, n := range ordered {
-				rows[i] = listedNote{Title: notes.DisplayTitle(n), Icon: n.Icon, Color: n.Color, Pinned: n.Pinned, Archived: n.Archived}
-				if n.CategoryID != nil {
-					if cat := categoryOf(categories, *n.CategoryID, viewer.IsOwner); cat != nil {
-						rows[i].Category = &recentNoteCategory{Title: cat.Title, Path: cat.Path}
-					}
-				}
+			ordered, show, err := visibleNotes(ctx, store, viewer, ordered)
+			if err != nil || !show {
+				return nil, false, err
 			}
+			categories, err := noteCategoriesOf(ctx, store, viewer.OwnerID, ordered)
+			if err != nil {
+				return nil, false, err
+			}
+			rows := listedRows(categories, ordered, viewer.IsOwner, func(widgetNote) bool { return true })
 			if !viewer.IsOwner {
 				return noteListData{Notes: rows}, true, nil
 			}
@@ -106,6 +115,13 @@ func SelectedNotes(store *notes.Store) dashboards.Kind {
 				owned[i] = ownerListedNote{ID: n.ID, listedNote: rows[i]}
 			}
 			return ownerNoteListData{Notes: owned}, true, nil
+		},
+		Check: func(ctx context.Context, userID string, raw, stored json.RawMessage) error {
+			var c selectedNotesConfig
+			if err := json.Unmarshal(raw, &c); err != nil {
+				return err
+			}
+			return checkNote(ctx, store, userID, c.NoteIDs, storedIDs(stored, "noteIds"))
 		},
 	}
 }

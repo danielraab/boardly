@@ -21,6 +21,30 @@ export function ShareMarker({
 		!own && note.owner
 			? t("notes.sharedBy", { name: personName(note.owner) })
 			: t("notes.sharedMarker");
+	return <ShareIcon text={text} className={className} />;
+}
+
+/**
+ * The share icon of a note of someone else, as widgets show it: with the
+ * tooltip "Shared by <owner>".
+ */
+export function SharedByMarker({
+	owner,
+	className = "",
+}: {
+	owner: { slug: string; name: string | null };
+	className?: string;
+}) {
+	const { t } = useTranslation();
+	return (
+		<ShareIcon
+			text={t("notes.sharedBy", { name: personName(owner) })}
+			className={className}
+		/>
+	);
+}
+
+function ShareIcon({ text, className }: { text: string; className: string }) {
 	return (
 		<span
 			className={`inline-flex shrink-0 items-center text-accent ${className}`}

@@ -2,6 +2,7 @@ import type { Note, NoteCategory } from "#/features/notes/api";
 import { categoryPath, pinnedFirst } from "#/features/notes/categories/tree";
 import { displayTitle } from "#/features/notes/document/text";
 import type { NoteListData } from "../noteList/list";
+import { rowCategory, widgetOwner } from "../sharedNotes";
 
 /** At most this many notes can be selected, as on the server. */
 export const maxSelectedNotes = 100;
@@ -21,32 +22,29 @@ export function selectedNotes(
 	const shown = pinnedFirst(config.noteIds.flatMap((id) => byID.get(id) ?? []));
 	if (shown.length === 0) return { missing: true };
 	return {
-		notes: shown.map((note) => {
-			const category =
-				note.categoryId !== null
-					? categories.find((c) => c.id === note.categoryId)
-					: undefined;
-			return {
-				id: note.id,
-				title: displayTitle(note),
-				icon: note.icon,
-				color: note.color,
-				pinned: note.pinned,
-				archived: note.archived,
-				category: category
-					? {
-							title: category.title,
-							path: categoryPath(categories, category.id),
-						}
-					: null,
-			};
-		}),
+		notes: shown.map((note) => ({
+			id: note.id,
+			title: displayTitle(note),
+			icon: note.icon,
+			color: note.color,
+			pinned: note.pinned,
+			archived: note.archived,
+			category: rowCategory(note, categories),
+			owner: widgetOwner(note),
+		})),
 	};
 }
 
-/** The path of note's category, or none when it has no category. */
+/**
+ * The path of note's category, or none when it has no category; for a
+ * shared note in a category the user has no access to, its title.
+ */
 export const notePath = (note: Note, categories: NoteCategory[]) =>
-	note.categoryId !== null ? categoryPath(categories, note.categoryId) : [];
+	note.categoryId !== null
+		? categoryPath(categories, note.categoryId)
+		: note.categoryTitle
+			? [note.categoryTitle]
+			: [];
 
 /** A note the search offers, with its display title and category path. */
 export type NoteChoice = {

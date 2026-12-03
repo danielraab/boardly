@@ -8,6 +8,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sharing: notes shared with you, on their own or through a category, work in the note widget, note
+  list, recent notes and selected notes. The widget settings offer them with a share icon and their
+  owner, and the note list's category setting has the shared categories under **Shared with me**.
+  "All notes" and recent notes include every note shared with you, with your own pinned and archived
+  flags; "Uncategorized" stays your own. Ticking todos in a note widget needs **Can edit**. Other
+  viewers get a shared note only with their own access to it, and visitors who aren't signed in
+  never. Widgets on a note or category no longer shared with you say it is no longer available.
+  Saving a layout with someone else's note or category needs it to be shared with you. Widget data
+  has `owner` on shared notes, `level` on a shared note in a note widget, and `missing: "access"`.
+  The data export format is unchanged.
 - Sharing: people who can edit a shared note category add subcategories to it with **New
   subcategory**, which belong to the category's owner, and rename, recolour, move and delete the
   subcategories below a category they can edit, within the shared category. The shared category

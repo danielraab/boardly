@@ -91,6 +91,27 @@ func (s *Store) ListedNotes(ctx context.Context, userID string, sel Selection, o
 	return out, nil
 }
 
+// SortNotes sorts list as ListedNotes does for order, pinned notes first.
+func SortNotes(list []Note, order string) []Note {
+	if order == SortTitle {
+		return sortByTitle(list)
+	}
+	slices.SortStableFunc(list, func(a, b Note) int {
+		if a.Pinned != b.Pinned {
+			if a.Pinned {
+				return -1
+			}
+			return 1
+		}
+		ta, tb := a.UpdatedAt, b.UpdatedAt
+		if order == SortCreated {
+			ta, tb = a.CreatedAt, b.CreatedAt
+		}
+		return cmp.Or(tb.Compare(ta), cmp.Compare(b.ID, a.ID))
+	})
+	return list
+}
+
 // sortByTitle sorts pinned notes first, then by display title, ignoring case
 // and accents, with untitled notes last and ties by ID.
 func sortByTitle(list []Note) []Note {

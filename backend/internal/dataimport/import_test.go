@@ -906,3 +906,48 @@ func TestImportedNodesAreCreatedByTheImporter(t *testing.T) {
 		t.Errorf("%d imported nodes weren't created by the importer", n)
 	}
 }
+
+// TestImportWidgetOnSharedNote: a widget on a note Bob shared with Ann is
+// exported with the note's ID, and imported with it even after Ann lost
+// access, without the save check of the layout.
+func TestImportWidgetOnSharedNote(t *testing.T) {
+	f := newFixture(t)
+	groceries, err := f.notes.CreateNote(f.ctx, f.bob, notes.NewNote{Title: ptr("Groceries")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.ExecContext(f.ctx,
+		`INSERT INTO shares (id, owner_id, note_id, user_id, level, created_at) VALUES ('s1', ?, ?, ?, 'read', '2026-01-01T00:00:00.000Z')`,
+		f.bob, groceries.ID, f.ann); err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.dash.Create(f.ctx, f.ann, dashboards.Fields{Title: "Home", Slug: "home"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := dashboards.Widget{Kind: dashboards.KindSection, Width: 6, Children: []dashboards.Widget{
+		{Kind: widgets.KindNote, Width: 2, Config: json.RawMessage(`{"noteId":"` + groceries.ID + `","size":"M"}`)},
+	}}
+	if _, err := f.dash.SaveLayout(f.ctx, f.ann, d.ID, 0, false, []dashboards.Widget{section}); err != nil {
+		t.Fatal(err)
+	}
+	data := f.exportOf(f.ann, false)
+	if !bytes.Contains(data, []byte(groceries.ID)) || bytes.Contains(data, []byte("Groceries")) {
+		t.Fatalf("export of the widget: %s", data)
+	}
+	if _, err := f.db.ExecContext(f.ctx, `DELETE FROM shares WHERE id = 's1'`); err != nil {
+		t.Fatal(err)
+	}
+
+	report := f.importInto(f.ann, data, Options{Parts: Parts{Dashboards: true}})
+	if report.Dashboards.Dashboards != 1 || report.Dashboards.SkippedWidgets != 0 {
+		t.Fatalf("report = %+v", report.Dashboards)
+	}
+	var dashID string
+	if err := f.db.QueryRowContext(f.ctx, `SELECT id FROM dashboards WHERE user_id = ? AND id <> ?`, f.ann, d.ID).Scan(&dashID); err != nil {
+		t.Fatal(err)
+	}
+	if configs := f.widgetConfigs(dashID); configs[widgets.KindNote]["noteId"] != groceries.ID {
+		t.Errorf("widget lost its shared note: %v", configs)
+	}
+}

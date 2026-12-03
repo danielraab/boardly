@@ -2,7 +2,7 @@ import { Maximize2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ChosenIcon } from "#/components/icons/ChosenIcon";
 import type { NoteAttachment } from "#/features/attachments/api";
-import type { NoteIcon } from "#/features/notes/api";
+import type { NoteIcon, NoteLevel } from "#/features/notes/api";
 import {
 	ReadOnlyCategoryBadge,
 	type ShownCategory,
@@ -13,6 +13,8 @@ import type { NoteDoc } from "#/features/notes/document/types";
 import { NoteMarks } from "#/features/notes/NoteMarks";
 import { NoteRenderer } from "#/features/notes/NoteRenderer";
 import { iconProps } from "#/features/notes/noteIcon";
+import { SharedByMarker } from "#/features/notes/ShareMarker";
+import type { WidgetNoteOwner } from "../sharedNotes";
 import { sizeStyles, type WidgetSize } from "../sizes";
 
 /** A shown note as the server resolves it; id, version and path are the owner's. */
@@ -27,9 +29,17 @@ export type ShownNote = {
 	pinned: boolean;
 	archived: boolean;
 	category: (ShownCategory & { path?: string[] }) | null;
+	/** The owner of a note shared with the widget's owner. */
+	owner?: WidgetNoteOwner;
+	/** The widget owner's level on a note shared with them; only for them. */
+	level?: NoteLevel;
 };
 
-export type NoteData = ShownNote | { missing: true };
+/**
+ * A shown note, or that it is gone, or no longer shared with the widget's
+ * owner ("access").
+ */
+export type NoteData = ShownNote | { missing: true | "access" };
 
 /** The title's text size for each size: one step above the content's. */
 const titleText: Record<WidgetSize, string> = {
@@ -40,7 +50,7 @@ const titleText: Record<WidgetSize, string> = {
 
 /**
  * A note as a card that fills its widget: colour, a header with icon, title,
- * category badge and the pin and archive marks, and the content. Checkboxes only toggle with
+ * the share icon of someone else's note, category badge and the pin and archive marks, and the content. Checkboxes only toggle with
  * onToggleTask, and "Open note" is only shown with onOpen.
  */
 export function NoteWidgetView({
@@ -63,19 +73,25 @@ export function NoteWidgetView({
 	if ("missing" in data) {
 		return (
 			<p className={`text-muted ${sizeStyles[size].text}`}>
-				{t("dashboards.widgets.note.missing")}
+				{t(
+					data.missing === "access"
+						? "dashboards.widgets.note.unavailable"
+						: "dashboards.widgets.note.missing",
+				)}
 			</p>
 		);
 	}
 	const Heading = `h${headingLevel}` as "h2";
 	const name = displayTitle(data) ?? t("notes.untitled");
 	const marked = data.pinned || data.archived;
+	const header =
+		data.icon || data.title || data.category || data.owner || marked;
 	return (
 		<article
 			className={`relative flex min-h-full flex-col rounded-xl border border-line p-4 shadow-[0_1px_2px_var(--color-shadow)] ${data.color ? "" : "bg-surface"}`}
 			style={{ background: noteBackground(data.color) }}
 		>
-			{(data.icon || data.title || data.category || marked) && (
+			{header && (
 				<div className={`mb-2 flex items-center gap-2 ${onOpen ? "pr-8" : ""}`}>
 					{(data.icon || data.title) && (
 						<Heading
@@ -92,6 +108,7 @@ export function NoteWidgetView({
 							)}
 						</Heading>
 					)}
+					{data.owner && <SharedByMarker owner={data.owner} />}
 					{data.category && (
 						<div className="flex shrink-0">
 							<ReadOnlyCategoryBadge
@@ -107,13 +124,7 @@ export function NoteWidgetView({
 					/>
 				</div>
 			)}
-			<div
-				className={
-					onOpen && !(data.icon || data.title || data.category || marked)
-						? "pr-6"
-						: ""
-				}
-			>
+			<div className={onOpen && !header ? "pr-6" : ""}>
 				<NoteRenderer
 					doc={data.content}
 					attachments={data.attachments}

@@ -6,8 +6,8 @@ import { textInput } from "#/components/dialogStyles";
 import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import { useOpenNote } from "#/features/dashboards/noteParam";
 import {
-	noteCategoriesQueryOptions,
-	notesQueryOptions,
+	noteCategoriesWithSharedQueryOptions,
+	notesWithSharedQueryOptions,
 } from "#/features/notes/api";
 import type { NoteListData } from "../noteList/list";
 import { NoteListView } from "../noteList/NoteListView";
@@ -17,7 +17,11 @@ import type {
 	WidgetViewProps,
 } from "../registry";
 import { type WidgetSize, widgetSizes } from "../sizes";
-import { maxWidgetTitle, WidgetSettingsForm } from "../WidgetSettingsForm";
+import {
+	maxWidgetTitle,
+	SharedNotesHint,
+	WidgetSettingsForm,
+} from "../WidgetSettingsForm";
 import { ChosenNotes } from "./ChosenNotes";
 import { NoteSearch } from "./NoteSearch";
 import { selectedNotes } from "./selected";
@@ -31,7 +35,7 @@ export type SelectedNotesConfig = {
 
 /**
  * In view mode the server's data, where the owner opens a note's editor in a
- * modal; in edit mode the owner's current notes, since a draft widget has no
+ * modal; in edit mode the owner's current notes and those shared with them, since a draft widget has no
  * data yet and its settings may have changed.
  */
 function View({ widget, editing, headingLevel }: WidgetViewProps) {
@@ -39,9 +43,9 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const config = widget.config as SelectedNotesConfig;
 	const isOwner = useOwnsWidget(widget);
 	const openNote = useOpenNote();
-	const notes = useQuery({ ...notesQueryOptions, enabled: editing });
+	const notes = useQuery({ ...notesWithSharedQueryOptions, enabled: editing });
 	const categories = useQuery({
-		...noteCategoriesQueryOptions,
+		...noteCategoriesWithSharedQueryOptions,
 		enabled: editing,
 	});
 
@@ -79,8 +83,8 @@ function Settings(props: WidgetSettingsProps) {
 	const [title, setTitle] = useState(config.title ?? "");
 	const [size, setSize] = useState(config.size);
 	const [showIfPublic, setShowIfPublic] = useState(config.showIfPublic);
-	const notes = useQuery(notesQueryOptions);
-	const categories = useQuery(noteCategoriesQueryOptions);
+	const notes = useQuery(notesWithSharedQueryOptions);
+	const categories = useQuery(noteCategoriesWithSharedQueryOptions);
 
 	return (
 		<WidgetSettingsForm
@@ -188,7 +192,8 @@ function Settings(props: WidgetSettingsProps) {
 						{t("dashboards.widgets.selectedNotes.publicLabel")}
 					</label>
 					<p id="selected-notes-public-hint" className="text-sm text-muted">
-						{t("dashboards.widgets.selectedNotes.publicHint")}
+						{t("dashboards.widgets.selectedNotes.publicHint")}{" "}
+						<SharedNotesHint />
 					</p>
 				</div>
 			</div>

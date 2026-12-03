@@ -10,6 +10,15 @@ import { WidthField } from "../layout/SizeFields";
 export const maxWidgetTitle = 200;
 
 /**
+ * The sentence after "Show to other viewers"'s hint of the note widgets,
+ * which may show notes shared with the widget's owner.
+ */
+export function SharedNotesHint() {
+	const { t } = useTranslation();
+	return <>{t("dashboards.widgets.sharedNotesHint")}</>;
+}
+
+/**
  * The frame of a widget kind's settings dialog: its title, the kind's own
  * fields, the shared width, and the delete, cancel and apply buttons. `valid`
  * is whether the kind's fields can be applied.

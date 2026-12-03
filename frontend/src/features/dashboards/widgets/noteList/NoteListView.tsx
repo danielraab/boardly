@@ -6,7 +6,7 @@ import type { ListedNote, NoteListCategory, NoteListData } from "./list";
 
 /**
  * The notes of a note list below its title as a heading of headingLevel when
- * it has one, or that its category is gone. With onOpen, each row is a button
+ * it has one, or that its category is gone or no longer shared. With onOpen, each row is a button
  * that calls it with the note. missingText replaces the text for a gone
  * category, for widgets whose data is missing for another reason.
  */
@@ -34,7 +34,9 @@ export function NoteListView({
 	if ("missing" in data) {
 		body = (
 			<p className="text-muted">
-				{missingText ?? t("dashboards.widgets.noteList.missing")}
+				{data.missing === "access"
+					? t("dashboards.widgets.noteList.unavailable")
+					: (missingText ?? t("dashboards.widgets.noteList.missing"))}
 			</p>
 		);
 	} else if (data.notes.length === 0) {
