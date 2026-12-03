@@ -1021,8 +1021,15 @@ paths:
       summary: Change a note
       description: |
         Only the fields that are present change. `version` is the note's
-        version the change is based on; when the note was changed elsewhere
-        since, the answer is 409 `version_conflict`.
+        version the change is based on. A change based on the current version
+        is applied as sent. When the note was changed elsewhere since, the
+        change is merged into the current note: sent fields replace the
+        current ones, and the content is merged by blocks and list items;
+        where both changed the same part differently, both versions are kept,
+        separated by a marker paragraph in the language of `Accept-Language`
+        (German or English). The server keeps the last 50 versions of a note;
+        a `version` that is neither current nor kept gets 409
+        `version_conflict`.
       requestBody:
         required: true
         content:
@@ -1033,13 +1040,31 @@ paths:
                 - type: object
                   required: [version]
                   properties:
-                    version: { type: integer }
+                    version: { type: integer, description: The version the change is based on. }
+                    baseSent:
+                      type: boolean
+                      description: |
+                        The change is based on the content this client sent in the
+                        merged save that produced `version`, not on that version
+                        itself. Without such a save, the same as `false`.
       responses:
         "200":
-          description: The changed note.
+          description: The changed note, and how the change was merged.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Note" }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Note"
+                  - type: object
+                    required: [merge]
+                    properties:
+                      merge:
+                        type: [string, "null"]
+                        enum: [clean, conflicts, null]
+                        description: |
+                          null when the change was based on the current version;
+                          `clean` when changes made elsewhere were merged;
+                          `conflicts` when both versions of some part were kept.
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1049,6 +1074,63 @@ paths:
       summary: Delete a note
       responses:
         "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /notes/{id}/presence:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      tags: [Notes]
+      summary: Report that a note is open in an editor
+      description: |
+        Records that the editor with this client ID has the note open, for 30
+        seconds. Editors send it every 15 seconds while visible. Records are
+        kept in memory only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientId]
+              properties:
+                clientId: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }
+      responses:
+        "200":
+          description: The note's current version and the other editors that have it open.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, others]
+                properties:
+                  version: { type: integer }
+                  others:
+                    type: array
+                    description: Other client IDs recorded within the last 30 seconds, in the order they were first recorded.
+                    items:
+                      type: object
+                      required: [name]
+                      properties:
+                        name: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /notes/{id}/presence/{clientId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - name: clientId
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Notes]
+      summary: Report that an editor closed the note
+      responses:
+        "204": { description: Removed. }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
 

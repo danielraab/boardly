@@ -19,7 +19,7 @@ import {
 	filterNotes,
 	pinnedFirst,
 } from "./categories/tree";
-import { type EditFocus, NoteCard } from "./NoteCard";
+import { type CardSaveError, type EditFocus, NoteCard } from "./NoteCard";
 
 /** The category search param of /notes: a category ID, "none" or "archived". */
 export type NotesSearch = { category?: string };
@@ -84,15 +84,20 @@ export function NotesPage({
 	}
 	const shown = filterNotes(ordered, allCategories, filter);
 
-	const onSaveError = (id: string, error: "conflict" | "failed") => {
+	const onSaveError = (id: string, error: CardSaveError) => {
 		if (error === "conflict") setEditing((e) => (e?.id === id ? null : e));
-		void queryClient.invalidateQueries({ queryKey: notesQueryKey });
+		if (error !== "merged") {
+			void queryClient.invalidateQueries({ queryKey: notesQueryKey });
+		}
 		setToast({
 			id: Date.now(),
-			text:
+			text: t(
 				error === "conflict"
-					? t("notes.changedElsewhere")
-					: t("notes.changeFailed"),
+					? "notes.changedElsewhere"
+					: error === "merged"
+						? "notes.mergedConflicts"
+						: "notes.changeFailed",
+			),
 		});
 	};
 

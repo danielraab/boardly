@@ -145,6 +145,8 @@ function OwnerNote({
 	const saver = useAutosave({
 		note,
 		draft: { ...note, content },
+		// Shows the note with changes made elsewhere merged in.
+		onTakeOver: (next) => setContent(next.content),
 		onError: (err) => {
 			if (isVersionConflict(err)) {
 				onError("conflict");

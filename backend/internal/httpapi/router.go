@@ -2,10 +2,12 @@
 package httpapi
 
 import (
+	"boardly/internal/presence"
 	"context"
 	"crypto/rand"
 	"net/http"
 	"strings"
+	"time"
 
 	"boardly/internal/accounts"
 	"boardly/internal/apptokens"
@@ -86,6 +88,9 @@ type Deps struct {
 // New returns the root handler: /api/* goes to the API, everything else to the web app.
 func New(d Deps) http.Handler {
 	a := &api{auth: d.Auth, users: d.Users, favourites: d.Favourites, dashboards: d.Dashboards, notes: d.Notes, media: d.Media, feeds: d.Feeds, groups: d.Groups, shares: d.Shares, invitations: d.Invitations, invitationLimiter: ratelimit.NewWindow(invitationsPerHour, 0), feedLimiter: ratelimit.New(feedAddsPerHour, feedAddBurst, 10_000), directory: d.Directory, images: d.Images, attachments: d.Attachments, favicons: d.Favicons, previews: d.Previews, offline: d.Offline, offlineLimiter: ratelimit.New(offlineRefreshesPerHour, offlineRefreshBurst, 10_000), refreshLimiter: ratelimit.New(refreshesPerHour, refreshBurst, 10_000), searchLimiter: ratelimit.New(searchesPerHour, searchBurst, 10_000), passkeyLoginLimiter: ratelimit.New(passkeyOptionsPerHour, passkeyOptionsBurst, 10_000), appTokens: d.AppTokens, accounts: d.Accounts, export: d.Export, dataImport: d.DataImport, exportLimiter: ratelimit.NewWindow(d.ExportsPerHour, d.ExportsPerDay), origin: d.Origin, secureCookies: d.SecureCookies, trustedProxies: d.TrustedProxies, legal: d.Legal}
+	if d.Notes != nil {
+		a.presence = presence.New(func() time.Time { return d.Notes.Now() })
+	}
 	// Logo links of station searches are signed with a key that lives as long
 	// as the process; they are only used while the dialog is open.
 	a.logoKey = make([]byte, 32)
@@ -150,6 +155,8 @@ func (a *api) mainAPI(db Pinger) *routeMux {
 	mux.Handle("GET /api/notes/{id}", a.requireUser(a.getNote))
 	mux.Handle("PATCH /api/notes/{id}", a.requireUser(a.updateNote))
 	mux.Handle("DELETE /api/notes/{id}", a.requireUser(a.deleteNote))
+	mux.Handle("POST /api/notes/{id}/presence", a.requireUser(a.notePresence))
+	mux.Handle("DELETE /api/notes/{id}/presence/{clientId}", a.requireUser(a.leaveNote))
 	mux.Handle("GET /api/note-categories", a.requireUser(a.listNoteCategories))
 	mux.Handle("POST /api/note-categories", a.requireUser(a.createNoteCategory))
 	mux.Handle("PATCH /api/note-categories/{id}", a.requireUser(a.updateNoteCategory))

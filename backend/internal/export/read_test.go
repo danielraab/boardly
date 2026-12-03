@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -277,6 +278,31 @@ func TestDocumentLeavesOutWidgetsOnOthersDashboards(t *testing.T) {
 	}
 	if strings.Contains(string(raw), "Bob widget") || strings.Contains(string(raw), `"wb"`) {
 		t.Errorf("Bob's document contains his widget on Ann's dashboard: %s", raw)
+	}
+}
+
+func TestDocumentLeavesOutEarlierNoteVersions(t *testing.T) {
+	f := newFixture(t)
+	ns := notes.NewStore(f.db)
+	n, err := ns.CreateNote(f.ctx, f.ann.ID, notes.NewNote{Title: ptr("Groceries")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for v := 1; v <= 10; v++ {
+		if _, err := ns.UpdateNote(f.ctx, f.ann.ID, n.ID, v, notes.NotePatch{Title: ptr(ptr(fmt.Sprintf("Groceries %d", v)))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc, err := f.s.Document(f.ctx, f.ann.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Notes) != 1 || strings.Contains(string(raw), "Groceries 9\"") || !strings.Contains(string(raw), "Groceries 10") {
+		t.Errorf("notes = %+v", doc.Notes)
 	}
 }
 

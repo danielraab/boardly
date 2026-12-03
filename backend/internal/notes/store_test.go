@@ -239,11 +239,11 @@ func TestNotesOrderAndVersions(t *testing.T) {
 		t.Errorf("after edit notes = %q", titles(list))
 	}
 
-	if _, err := f.s.UpdateNote(f.ctx, f.user, groceries.ID, 1, NotePatch{Title: ptr(ptr("Stale"))}); !errors.Is(err, ErrVersionConflict) {
-		t.Errorf("stale version: %v, want ErrVersionConflict", err)
+	if _, err := f.s.UpdateNote(f.ctx, f.user, groceries.ID, 3, NotePatch{Title: ptr(ptr("Future"))}); !errors.Is(err, ErrVersionConflict) {
+		t.Errorf("version from the future: %v, want ErrVersionConflict", err)
 	}
 	if n, _ := f.s.Note(f.ctx, f.user, groceries.ID); *n.Title != "Groceries" || n.Version != 2 {
-		t.Errorf("note changed by a stale update: %+v", n)
+		t.Errorf("note changed by a refused update: %+v", n)
 	}
 	same, err := f.s.UpdateNote(f.ctx, f.user, groceries.ID, 2, NotePatch{})
 	if err != nil || same.Version != 2 {

@@ -1273,7 +1273,11 @@
 				"apply": "Übernehmen",
 				"remove": "Link entfernen",
 				"invalid": "Gib eine http-, https- oder mailto-Adresse ein."
-			}
+			},
+			"presence": "Auch anderswo geöffnet",
+			"presenceBy": "Anderswo geöffnet von {{names}}",
+			"merged": "Diese Notiz wurde auch anderswo geändert. Wo beide denselben Teil geändert haben, sind beide Fassungen erhalten.",
+			"dismissMerged": "Ausblenden"
 		},
 		"locations": {
 			"chip": "Ort: {{name}}",
@@ -1306,7 +1310,8 @@
 				"cancel": "Abbrechen",
 				"save": "Speichern"
 			}
-		}
+		},
+		"mergedConflicts": "Diese Notiz wurde auch anderswo geändert. Von demselben Teil sind beide Fassungen erhalten."
 	},
 	"attachments": {
 		"missing": "Anhang fehlt",

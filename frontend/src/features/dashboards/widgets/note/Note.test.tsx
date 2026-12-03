@@ -275,6 +275,39 @@ describe("the note widget", () => {
 		);
 	});
 
+	it("merges a tick into a note changed elsewhere", async () => {
+		dashboard(
+			() => [
+				section(
+					"Work",
+					{},
+					noteWidget("w1", {}, resolved(true, { version: 3 })),
+				),
+			],
+			{
+				"PATCH /api/notes/groceries": ({ body }: { body: unknown }) => ({
+					body: {
+						...note("groceries", { version: 5 }),
+						content: {
+							...(body as { content: NoteDoc }).content,
+							blocks: [
+								...(body as { content: NoteDoc }).content.blocks,
+								...paragraphs("bread from another tab").blocks,
+							],
+						},
+						merge: "clean",
+					},
+				}),
+			},
+		);
+		const { user } = renderApp("/ann/home");
+		await screen.findByRole("button", { name: "Open Groceries" });
+		await user.click(screen.getByRole("checkbox", { name: "milk" }));
+		expect(await screen.findByText("bread from another tab")).toBeVisible();
+		expect(screen.getByRole("checkbox", { name: "milk" })).toBeChecked();
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
 	it("opens the note in a modal and shows its changes on the widget", async () => {
 		const server = dashboard(() => {
 			const n = server.notes.find((x) => x.id === "groceries");

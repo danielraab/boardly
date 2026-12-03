@@ -1273,7 +1273,11 @@
 				"apply": "Apply",
 				"remove": "Remove link",
 				"invalid": "Enter an http, https or mailto address."
-			}
+			},
+			"presence": "Also open elsewhere",
+			"presenceBy": "Open elsewhere by {{names}}",
+			"merged": "This note was also changed elsewhere. Where both changed the same part, both versions are kept.",
+			"dismissMerged": "Dismiss"
 		},
 		"locations": {
 			"chip": "Location: {{name}}",
@@ -1306,7 +1310,8 @@
 				"cancel": "Cancel",
 				"save": "Save"
 			}
-		}
+		},
+		"mergedConflicts": "This note was also changed elsewhere. Both versions of the same part are kept."
 	},
 	"attachments": {
 		"missing": "Attachment missing",

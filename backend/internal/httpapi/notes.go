@@ -1,9 +1,12 @@
 package httpapi
 
 import (
+	"boardly/internal/users"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"boardly/internal/notes"
 )
@@ -197,6 +200,13 @@ func (a *api) createNote(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// savedNote is the answer to a PATCH: the note and how the change was
+// merged, null when it was based on the current version.
+type savedNote struct {
+	notes.Note
+	Merge *notes.Merge `json:"merge"`
+}
+
 func (a *api) updateNote(w http.ResponseWriter, r *http.Request) error {
 	body, err := decodeFields(r, maxNoteBytes, notesError(notes.ErrInvalidDocument, ""))
 	if err != nil {
@@ -206,17 +216,42 @@ func (a *api) updateNote(w http.ResponseWriter, r *http.Request) error {
 	if ok, err := field(body, "version", &version, nil); err != nil || !ok || version == nil {
 		return invalid("invalid_request", "The version the change is based on is required")
 	}
+	var baseSent *bool
+	if _, err := field(body, "baseSent", &baseSent, invalid("invalid_request", "baseSent must be a boolean")); err != nil {
+		return err
+	}
 	var p notes.NotePatch
 	if err := noteFields(body, &p); err != nil {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	n, err := a.notes.UpdateNote(r.Context(), user.ID, r.PathValue("id"), *version, p)
+	base := notes.Base{Version: *version, Sent: baseSent != nil && *baseSent}
+	n, merge, err := a.notes.SaveNote(r.Context(), user.ID, r.PathValue("id"), base, p, mergeMarker(r))
 	if err != nil {
 		return notesError(err, "invalid_note")
 	}
-	WriteJSON(w, http.StatusOK, n)
+	out := savedNote{Note: n}
+	if merge != notes.MergeNone {
+		out.Merge = &merge
+	}
+	WriteJSON(w, http.StatusOK, out)
 	return nil
+}
+
+// mergeMarker is the conflict marker in the language the request prefers:
+// German when Accept-Language names German before English, else English.
+func mergeMarker(r *http.Request) string {
+	for _, part := range strings.Split(r.Header.Get("Accept-Language"), ",") {
+		tag, _, _ := strings.Cut(strings.TrimSpace(part), ";")
+		lang, _, _ := strings.Cut(strings.ToLower(tag), "-")
+		switch lang {
+		case "de":
+			return notes.MergeMarkerGerman
+		case "en":
+			return notes.MergeMarkerEnglish
+		}
+	}
+	return notes.MergeMarkerEnglish
 }
 
 func (a *api) deleteNote(w http.ResponseWriter, r *http.Request) error {
@@ -325,6 +360,52 @@ func (a *api) deleteNoteCategory(w http.ResponseWriter, r *http.Request) error {
 	if err := a.notes.DeleteCategory(r.Context(), user.ID, r.PathValue("id")); err != nil {
 		return notesError(err, "invalid_category")
 	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// clientIDRe matches the client ID an editor chooses for presence.
+var clientIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// presenceName is how a user is listed to other editors of a note.
+func presenceName(u users.User) string {
+	if u.Name != nil && strings.TrimSpace(*u.Name) != "" {
+		return *u.Name
+	}
+	return u.Slug
+}
+
+func (a *api) notePresence(w http.ResponseWriter, r *http.Request) error {
+	var body struct {
+		ClientID string `json:"clientId"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<10)).Decode(&body); err != nil || !clientIDRe.MatchString(body.ClientID) {
+		return invalid("invalid_request", "A client ID of 1 to 64 letters, digits, - or _ is required")
+	}
+	user, _ := CurrentUser(r.Context())
+	n, err := a.notes.Note(r.Context(), user.ID, r.PathValue("id"))
+	if err != nil {
+		return notesError(err, "")
+	}
+	others := []map[string]string{}
+	for _, name := range a.presence.Record(n.ID, body.ClientID, presenceName(user)) {
+		others = append(others, map[string]string{"name": name})
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"version": n.Version, "others": others})
+	return nil
+}
+
+func (a *api) leaveNote(w http.ResponseWriter, r *http.Request) error {
+	clientID := r.PathValue("clientId")
+	if !clientIDRe.MatchString(clientID) {
+		return invalid("invalid_request", "A client ID of 1 to 64 letters, digits, - or _ is required")
+	}
+	user, _ := CurrentUser(r.Context())
+	n, err := a.notes.Note(r.Context(), user.ID, r.PathValue("id"))
+	if err != nil {
+		return notesError(err, "")
+	}
+	a.presence.Remove(n.ID, clientID)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

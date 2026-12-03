@@ -14,6 +14,7 @@ import { noteBackground } from "./colours";
 import { displayTitle } from "./document/text";
 import { setTaskChecked } from "./document/types";
 import { NoteEditor } from "./editor/NoteEditor";
+import type { Replacement } from "./editor/ReplaceContentPlugin";
 import { NoteMarks } from "./NoteMarks";
 import { NoteRenderer } from "./NoteRenderer";
 import { iconProps } from "./noteIcon";
@@ -24,7 +25,8 @@ import { useAutosave } from "./useAutosave";
 export type EditFocus = "title" | "content";
 
 /** Why a change made on a card wasn't saved. */
-export type CardSaveError = "conflict" | "failed";
+/** A failed save, a conflict, or a save that kept both versions of a part. */
+export type CardSaveError = "conflict" | "failed" | "merged";
 
 type Draft = Pick<NoteFields, "title" | "content" | "categoryId">;
 
@@ -81,9 +83,16 @@ function CardBody({
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	const editButton = useRef<HTMLButtonElement>(null);
 	const refocus = useRef(false);
+	const [replacement, setReplacement] = useState<Replacement>();
 	const saver = useAutosave({
 		note,
 		draft: { ...note, ...draft },
+		// A note changed elsewhere is shown, also in the inline editor.
+		onTakeOver: (next) => {
+			setDraft(draftOf(next));
+			setAttachments(next.attachments);
+			if (editingRef.current) setReplacement({ doc: next.content });
+		},
 		onError: (err) => {
 			if (isVersionConflict(err)) {
 				onConflict();
@@ -96,7 +105,13 @@ function CardBody({
 			}
 		},
 	});
-	const { idle, saveNow } = saver;
+	const { idle, saveNow, conflictsKept, dismissConflicts } = saver;
+
+	useEffect(() => {
+		if (!conflictsKept) return;
+		dismissConflicts();
+		onSaveError("merged");
+	}, [conflictsKept, dismissConflicts, onSaveError]);
 
 	// Shows the note as the list has it, unless changes of its own are
 	// still on their way.
@@ -200,6 +215,7 @@ function CardBody({
 					toolbar={false}
 					autoFocus={editing === "content"}
 					onChange={(content) => update({ content })}
+					replacement={replacement}
 				/>
 				<div className="mt-2 flex min-h-6 justify-end">
 					<SaveIndicator status={saver.status} onRetry={saver.retry} />

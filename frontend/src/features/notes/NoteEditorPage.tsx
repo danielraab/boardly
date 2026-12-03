@@ -11,6 +11,7 @@ import {
 	PinOff,
 	RotateCw,
 	Trash2,
+	Users,
 	X,
 } from "lucide-react";
 import { useState } from "react";
@@ -33,6 +34,7 @@ import {
 	type Note,
 	type NoteFields,
 	noteCategoriesQueryOptions,
+	noteQueryOptions,
 	notesQueryKey,
 } from "./api";
 import { ColourButton } from "./ColourPicker";
@@ -41,10 +43,12 @@ import { noteBackground } from "./colours";
 import { displayTitle } from "./document/text";
 import { attachmentIds, emptyDoc } from "./document/types";
 import { NoteEditor } from "./editor/NoteEditor";
+import type { Replacement } from "./editor/ReplaceContentPlugin";
 import { NoteMarks } from "./NoteMarks";
 import { iconChoice, noteIcon } from "./noteIcon";
 import { SaveIndicator } from "./SaveIndicator";
 import { useAutosave } from "./useAutosave";
+import { usePresence } from "./usePresence";
 
 /**
  * The editor page of a note, or of a new one (note null) that is created on
@@ -95,7 +99,40 @@ export function NoteEditorPage({
 		.map((id) => byId[id])
 		.filter((a) => a !== undefined);
 	const images = useImageViewer();
-	const { status, change, saveNow, retry, discard } = useAutosave({
+	const queryClient = useQueryClient();
+	const [replacement, setReplacement] = useState<Replacement>();
+
+	// Shows a note changed elsewhere, once nothing is pending here.
+	const show = (next: Note) => {
+		setDraft({
+			title: next.title,
+			icon: next.icon,
+			color: next.color,
+			categoryId: next.categoryId,
+			content: next.content,
+			pinned: next.pinned,
+			archived: next.archived,
+		});
+		setTitleText(next.title ?? "");
+		setIcon(iconChoice(next.icon));
+		setKnown((list) => [
+			...list,
+			...next.attachments.filter((a) => !list.some((k) => k.id === a.id)),
+		]);
+		setReplacement({ doc: next.content });
+	};
+
+	const {
+		status,
+		change,
+		saveNow,
+		retry,
+		discard,
+		idle,
+		takeOver,
+		conflictsKept,
+		dismissConflicts,
+	} = useAutosave({
 		note,
 		draft,
 		onCreated: (created) => {
@@ -103,8 +140,17 @@ export function NoteEditorPage({
 			onCreated(created);
 		},
 		onSaved,
+		onTakeOver: show,
 	});
 	const readOnly = status === "conflict";
+
+	// A newer version reported by presence is loaded while nothing is pending.
+	const others = usePresence(noteId, (version) => {
+		if (!noteId || version <= (note?.version ?? 0) || !idle()) return;
+		void queryClient
+			.fetchQuery({ ...noteQueryOptions(noteId), staleTime: 0 })
+			.then(takeOver, () => {});
+	});
 
 	const update = (fields: Partial<NoteFields>) => {
 		setDraft((d) => ({ ...d, ...fields }));
@@ -212,6 +258,22 @@ export function NoteEditorPage({
 				</div>
 			</div>
 
+			{conflictsKept && !readOnly && (
+				<div
+					role="status"
+					className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-sm"
+				>
+					<span className="flex-1">{t("notes.editor.merged")}</span>
+					<button
+						type="button"
+						className={secondaryButton}
+						onClick={dismissConflicts}
+					>
+						{t("notes.editor.dismissMerged")}
+					</button>
+				</div>
+			)}
+
 			{readOnly && (
 				<div
 					role="alert"
@@ -264,13 +326,29 @@ export function NoteEditorPage({
 					onAttachmentAdded={(a) => setKnown((list) => [...list, a])}
 					editable={!readOnly}
 					onChange={(content) => update({ content })}
+					replacement={replacement}
 					toolbarEnd={
-						<SaveIndicator
-							status={status}
-							onRetry={retry}
-							onReload={onReload}
-							compact
-						/>
+						<div className="flex items-center gap-3">
+							{others.length > 0 && (
+								<span
+									className="flex items-center gap-1.5 text-sm text-muted"
+									title={t("notes.editor.presenceBy", {
+										names: [...new Set(others)].join(", "),
+									})}
+								>
+									<Users className="size-4" aria-hidden />
+									<span className="sr-only sm:not-sr-only">
+										{t("notes.editor.presence")}
+									</span>
+								</span>
+							)}
+							<SaveIndicator
+								status={status}
+								onRetry={retry}
+								onReload={onReload}
+								compact
+							/>
+						</div>
 					}
 				/>
 			</div>

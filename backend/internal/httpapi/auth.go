@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"boardly/internal/presence"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,11 +45,13 @@ const (
 const maxBodyBytes = 64 << 10
 
 type api struct {
-	auth        *auth.Service
-	users       *users.Store
-	favourites  *favourites.Store
-	dashboards  *dashboards.Store
-	notes       *notes.Store
+	auth       *auth.Service
+	users      *users.Store
+	favourites *favourites.Store
+	dashboards *dashboards.Store
+	notes      *notes.Store
+	// presence records which editors have a note open.
+	presence    *presence.Registry
 	media       *media.Store
 	feeds       *feeds.Store
 	feedLimiter *ratelimit.Limiter

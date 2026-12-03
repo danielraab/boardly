@@ -78,20 +78,55 @@ export function createNoteFromText(
 	return api<Note>("/api/notes", { method: "POST", json: fields });
 }
 
+/** How a save was applied: null when it was based on the current version. */
+export type NoteMerge = "clean" | "conflicts" | null;
+
+/** A saved note and how the save was merged with changes made elsewhere. */
+export type SavedNote = Note & { merge: NoteMerge };
+
+/** The version a change is based on (see useAutosave). */
+export type NoteBase = {
+	version: number;
+	/** Based on what the last, merged save sent rather than on version. */
+	sent: boolean;
+};
+
 /**
- * Changes a note that is at version. A note changed elsewhere in the
- * meantime throws an ApiError with the code version_conflict.
+ * Changes a note, based on base. Changes made elsewhere since are merged by
+ * the server; a base it no longer keeps throws an ApiError with the code
+ * version_conflict.
  */
 export function updateNote(
 	id: string,
-	version: number,
+	base: number | NoteBase,
 	fields: Partial<NoteFields>,
 	init: { keepalive?: boolean } = {},
 ) {
-	return api<Note>(notePath(id), {
+	const { version, sent } =
+		typeof base === "number" ? { version: base, sent: false } : base;
+	return api<SavedNote>(notePath(id), {
 		method: "PATCH",
-		json: { version, ...fields },
+		json: { version, ...(sent ? { baseSent: true } : {}), ...fields },
 		...init,
+	});
+}
+
+/** The answer to a presence report: the note's version and other editors. */
+export type NotePresence = { version: number; others: { name: string }[] };
+
+/** Reports that the editor clientId has the note open. */
+export function reportPresence(id: string, clientId: string) {
+	return api<NotePresence>(`${notePath(id)}/presence`, {
+		method: "POST",
+		json: { clientId },
+	});
+}
+
+/** Reports that the editor clientId closed the note. */
+export function leavePresence(id: string, clientId: string) {
+	return api<void>(`${notePath(id)}/presence/${encodeURIComponent(clientId)}`, {
+		method: "DELETE",
+		keepalive: true,
 	});
 }
 

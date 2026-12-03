@@ -5,11 +5,17 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
-import { $getRoot, $getSelection, $isTextNode, UNDO_COMMAND } from "lexical";
+import {
+	$getRoot,
+	$getSelection,
+	$isRangeSelection,
+	$isTextNode,
+	UNDO_COMMAND,
+} from "lexical";
 import { describe, expect, it, vi } from "vitest";
 import { apiError } from "#/test/api";
 import { editorOf, selectAll, typeInEditor } from "#/test/lexical";
-import { category, fakeNotesServer, note } from "#/test/notes";
+import { category, fakeNotesServer, note, paragraphs } from "#/test/notes";
 import { renderApp } from "#/test/renderApp";
 import type { Block, Inline, NoteDoc } from "./document/types";
 
@@ -696,5 +702,141 @@ describe("new notes", () => {
 		await user.click(screen.getByRole("link", { name: "Notes" }));
 		await waitFor(() => expect(router.state.location.pathname).toBe("/notes"));
 		expect(api.callsTo("POST", "/api/notes")).toHaveLength(0);
+	});
+});
+
+/** Makes the editor report its presence now, as when the tab shows again. */
+function reportAgain() {
+	document.dispatchEvent(new Event("visibilitychange"));
+}
+
+describe("changes made elsewhere", () => {
+	it("shows that the note is open elsewhere", async () => {
+		const server = await openNote({ title: "Groceries" });
+		expect(screen.queryByText("Also open elsewhere")).toBeNull();
+		server.api.set({
+			"POST /api/notes/n1/presence": {
+				body: { version: 1, others: [{ name: "Ann" }] },
+			},
+		});
+		reportAgain();
+		expect(await screen.findByText("Also open elsewhere")).toBeInTheDocument();
+		expect(screen.getByTitle("Open elsewhere by Ann")).toBeInTheDocument();
+		const reports = server.api.callsTo("POST", "/api/notes/n1/presence");
+		expect(
+			new Set(reports.map((c) => (c.body as { clientId: string }).clientId))
+				.size,
+		).toBe(1);
+	});
+
+	it("sends no presence while the tab is hidden", async () => {
+		const server = await openNote({ title: "Groceries" });
+		await waitFor(() =>
+			expect(server.api.callsTo("POST", "/api/notes/n1/presence")).toHaveLength(
+				1,
+			),
+		);
+		const visibility = vi
+			.spyOn(document, "visibilityState", "get")
+			.mockReturnValue("hidden");
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			document.dispatchEvent(new Event("visibilitychange"));
+			await vi.advanceTimersByTimeAsync(45_000);
+			expect(server.api.callsTo("POST", "/api/notes/n1/presence")).toHaveLength(
+				1,
+			);
+		} finally {
+			vi.useRealTimers();
+			visibility.mockRestore();
+		}
+	});
+
+	it("leaves the note when the editor closes", async () => {
+		const server = await openNote({ title: "Groceries" });
+		await waitFor(() =>
+			expect(server.api.callsTo("POST", "/api/notes/n1/presence")).toHaveLength(
+				1,
+			),
+		);
+		await server.user.click(screen.getByRole("link", { name: "Notes" }));
+		await waitFor(() =>
+			expect(
+				server.api.calls.some(
+					(c) =>
+						c.method === "DELETE" &&
+						c.path.startsWith("/api/notes/n1/presence/"),
+				),
+			).toBe(true),
+		);
+	});
+
+	it("shows a newer version reported by presence while nothing is pending", async () => {
+		const server = await openNote({
+			title: "Groceries",
+			content: paragraphs("eggs"),
+		});
+		server.notes[0].version = 2;
+		server.notes[0].content = paragraphs("eggs", "bread");
+		reportAgain();
+		expect(await screen.findByText("bread")).toBeInTheDocument();
+		// Showing it isn't a change of its own.
+		expect(server.api.callsTo("PATCH", "/api/notes/n1")).toHaveLength(0);
+	});
+
+	it("keeps the cursor in an unchanged block when taking over", async () => {
+		const server = await openNote({
+			title: "Groceries",
+			content: paragraphs("eggs", "milk"),
+		});
+		const editor = editorOf(server.content);
+		editor.update(
+			() => {
+				const text = $getRoot().getFirstDescendant();
+				if ($isTextNode(text)) text.select(2, 2);
+			},
+			{ discrete: true },
+		);
+		server.notes[0].version = 2;
+		server.notes[0].content = paragraphs("eggs", "milk", "bread");
+		reportAgain();
+		await screen.findByText("bread");
+		const where = editor.getEditorState().read(() => {
+			const selection = $getSelection();
+			if (!$isRangeSelection(selection)) return null;
+			return [
+				selection.anchor.getNode().getTextContent(),
+				selection.anchor.offset,
+			];
+		});
+		expect(where).toEqual(["eggs", 2]);
+	});
+
+	it("says when both versions of a part were kept", slow, async () => {
+		const server = await openNote({ title: "Groceries" });
+		server.api.set({
+			"PATCH /api/notes/n1": ({ body }) => ({
+				body: {
+					...server.notes[0],
+					...(body as object),
+					version: 3,
+					merge: "conflicts",
+				},
+			}),
+		});
+		await typeInEditor(server.content, "x");
+		expect(
+			await screen.findByText(
+				"This note was also changed elsewhere. Where both changed the same part, both versions are kept.",
+				{},
+				{ timeout: 3000 },
+			),
+		).toBeInTheDocument();
+		await server.user.click(screen.getByRole("button", { name: "Dismiss" }));
+		expect(screen.queryByText(/both versions are kept/)).toBeNull();
+		expect(screen.getByRole("textbox", { name: "Content" })).toHaveAttribute(
+			"contenteditable",
+			"true",
+		);
 	});
 });

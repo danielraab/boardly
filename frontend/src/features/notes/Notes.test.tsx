@@ -750,4 +750,50 @@ describe("inline editing", () => {
 		expect(screen.queryByRole("textbox", { name: "Content" })).toBeNull();
 		expect(await screen.findByText("from the other tab")).toBeInTheDocument();
 	});
+
+	it("shows a tick merged with changes made elsewhere", async () => {
+		const groceries = note("Groceries", {
+			content: {
+				v: 1,
+				blocks: [
+					{
+						type: "list",
+						style: "task",
+						items: [
+							{
+								id: "m",
+								checked: false,
+								content: [{ type: "text", text: "milk" }],
+							},
+						],
+					},
+				],
+			},
+		});
+		const server = fakeNotesServer([groceries]);
+		server.api.set({
+			"PATCH /api/notes/Groceries": ({ body }) => {
+				const sent = (body as { content: NoteDoc }).content;
+				const merged = {
+					...groceries,
+					version: 4,
+					content: {
+						v: 1 as const,
+						blocks: [...sent.blocks, ...paragraphs("bread").blocks],
+					},
+				};
+				server.notes[0] = merged;
+				return { body: { ...merged, merge: "conflicts" } };
+			},
+		});
+		const { user } = renderApp("/notes");
+		await user.click(await screen.findByRole("checkbox", { name: "milk" }));
+		expect(await screen.findByText("bread")).toBeInTheDocument();
+		expect(screen.getByRole("checkbox", { name: "milk" })).toBeChecked();
+		expect(
+			await screen.findByText(
+				"This note was also changed elsewhere. Both versions of the same part are kept.",
+			),
+		).toBeInTheDocument();
+	});
 });

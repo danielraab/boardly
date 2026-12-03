@@ -27,6 +27,7 @@ import {
 	TaskIdPlugin,
 	TaskShortcutPlugin,
 } from "./plugins";
+import { ReplaceContentPlugin, type Replacement } from "./ReplaceContentPlugin";
 import { TaskHandlesPlugin } from "./TaskHandlesPlugin";
 import { Toolbar } from "./Toolbar";
 import { editorTheme } from "./theme";
@@ -38,7 +39,9 @@ import { noteTransformers } from "./transformers";
  * Without toolbar, it is the compact editor of a card on /notes. attachments
  * are those of the note; files pasted or dropped into it are uploaded and
  * passed to onAttachmentAdded. toolbarEnd is shown at the end of the toolbar
- * row, which stays in view while the content scrolls.
+ * row, which stays in view while the content scrolls. A new replacement
+ * replaces the content, e.g. with changes made elsewhere, without reporting
+ * it as a change.
  */
 export function NoteEditor({
 	initial,
@@ -49,6 +52,7 @@ export function NoteEditor({
 	toolbar = true,
 	toolbarEnd,
 	autoFocus = false,
+	replacement,
 }: {
 	initial: NoteDoc;
 	onChange: (doc: NoteDoc) => void;
@@ -59,6 +63,7 @@ export function NoteEditor({
 	toolbarEnd?: ReactNode;
 	/** Puts the cursor at the end of the content on mount. */
 	autoFocus?: boolean;
+	replacement?: Replacement;
 }) {
 	const { t } = useTranslation();
 	const initialRef = useRef(initial);
@@ -143,6 +148,7 @@ export function NoteEditor({
 			<ListTabPlugin />
 			<ModClickLinkPlugin />
 			<EditablePlugin editable={editable} />
+			<ReplaceContentPlugin replacement={replacement} />
 			<OnChangePlugin
 				ignoreSelectionChange
 				ignoreHistoryMergeTagChange
