@@ -113,7 +113,7 @@ IDs SHALL be the IDs the Boardly API uses for the same items, so that references
 - **THEN** `feeds` lists "Heise" with `subscribed` `true` and `paused` `true`
 
 ### Requirement: Data left out of the export
-The export SHALL NOT contain passkeys, app tokens (neither their secrets nor their names), sessions, sign-in links or codes, favicons, background jobs, the state of a scheduled account deletion, feed items without a flag or a listen record of the user, the refresh state of feeds, groups, group memberships, shares, invitations, widgets that other users added to the user's dashboards, widgets the user added to other users' dashboards, or any data of other users. A dashboard's `isPublic` value is exported as before.
+The export SHALL NOT contain passkeys, app tokens (neither their secrets nor their names), sessions, sign-in links or codes, favicons, background jobs, the state of a scheduled account deletion, feed items without a flag or a listen record of the user, the refresh state of feeds, groups, group memberships, shares, invitations, widgets that other users added to the user's dashboards, widgets the user added to other users' dashboards, earlier versions of notes, or any data of other users. A dashboard's `isPublic` value is exported as before.
 
 #### Scenario: Passkeys and app tokens
 - **WHEN** Ann has two passkeys and a Karakeep app token and exports her data
@@ -134,6 +134,10 @@ The export SHALL NOT contain passkeys, app tokens (neither their secrets nor the
 #### Scenario: Widgets on others' dashboards
 - **WHEN** Bob exports his data
 - **THEN** the document contains nothing about the widget Bob added to Ann's dashboard
+
+#### Scenario: Earlier versions of notes
+- **WHEN** Ann changed "Groceries" ten times and exports her data
+- **THEN** the document contains "Groceries" once, as it is now, and none of its earlier versions
 
 ### Requirement: Export archive
 With `files=true`, the ZIP archive SHALL contain `boardly.json`, the export document with `withFiles` `true`, and the files of the images, attachments and offline copies in the document:

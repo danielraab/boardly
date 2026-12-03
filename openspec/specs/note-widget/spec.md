@@ -2,9 +2,7 @@
 
 ## Purpose
 A dashboard widget that shows one of the owner's notes like a note card, lets the owner tick off its todos in place, and can be shown read-only on public dashboards.
-
 ## Requirements
-
 ### Requirement: Note widget settings
 The widget kind `note` ("Note" / "Notiz") SHALL have, besides the common width, a note, a size (`S`, `M` or `L`, default `M`) and a "Show to other viewers" / "Anderen Betrachtern zeigen" flag (default off). The settings dialog SHALL offer the note as a search field with the placeholder "Choose a note" / "Notiz wählen" over all of the owner's notes, archived ones included. Each result SHALL show the note's icon, its display title (see "Display title" in the `notes` capability) and, if it has a category, the category's path (e.g. "Home › Garden"). An archived note's result SHALL show an archive icon with the tooltip "Archived" / "Archiviert" and be dimmed. Typing filters the results to notes whose display title or category path contains the typed text, ignoring case and accents. Results are ordered by display title, with untitled notes without text last. When no note matches, the results show "No matching notes" / "Keine passenden Notizen". Choosing a result, with the pointer or the keyboard, makes it the widget's note. While the search isn't being typed in, the field SHALL show the chosen note with its icon, display title, category path and archived mark. The dialog SHALL NOT be confirmable without a note. A layout with a note widget without a note ID, with an unknown size, or with a config the kind doesn't accept is rejected with 400 and `invalid_layout`. The note doesn't have to exist when the layout is saved.
 
@@ -75,7 +73,7 @@ The size SHALL set the text size of the widget's title and content, including th
 - **THEN** its text and checkboxes are larger than with M, and its padding is the same
 
 ### Requirement: Note widget for the owner
-For the owner, outside edit mode, a note widget SHALL show an "Open note" / "Notiz öffnen" button that opens the note's editor in a modal over the dashboard, without leaving it. The modal edits the note as on `/notes/<id>` (title, icon, colour, category, content, pin, archive, delete) and saves it the same way; it has a close button instead of the way back to the notes, and closing it, also with Escape or a click outside, saves what is left. While and after editing, the widget shows the saved note; when the note is deleted in the modal, the modal closes and the widget shows that the note no longer exists. A checkbox SHALL toggle its task item with a click, a tap or the keyboard. The change is saved right away and shown at once, without leaving the dashboard. When saving fails, the widget SHALL show the note as it is on the server again and a message SHALL say that the change couldn't be saved, or that the note was changed elsewhere when the save got `version_conflict`. The widget offers no other editing. In edit mode, the checkboxes SHALL NOT toggle and there is no "Open note" button.
+For the owner, outside edit mode, a note widget SHALL show an "Open note" / "Notiz öffnen" button that opens the note's editor in a modal over the dashboard, without leaving it. The modal edits the note as on `/notes/<id>` (title, icon, colour, category, content, pin, archive, delete) and saves it the same way; it has a close button instead of the way back to the notes, and closing it, also with Escape or a click outside, saves what is left. While and after editing, the widget shows the saved note; when the note is deleted in the modal, the modal closes and the widget shows that the note no longer exists. A checkbox SHALL toggle its task item with a click, a tap or the keyboard. The change is saved right away and shown at once, without leaving the dashboard. The save SHALL be based on the version the widget shows and be merged with changes made elsewhere (see "Saving from an earlier version" in the `note-merge` capability); afterwards the widget SHALL show the saved note. When saving fails, the widget SHALL show the note as it is on the server again and a message SHALL say that the change couldn't be saved, or that the note was changed elsewhere when the save got `version_conflict`. The widget offers no other editing. In edit mode, the checkboxes SHALL NOT toggle and there is no "Open note" button.
 
 #### Scenario: Tick off a todo
 - **WHEN** Ann clicks the unchecked task "milk" in the "Groceries" widget on her dashboard
@@ -98,8 +96,8 @@ For the owner, outside edit mode, a note widget SHALL show an "Open note" / "Not
 - **THEN** the modal closes and the widget shows "This note no longer exists"
 
 #### Scenario: Changed elsewhere
-- **WHEN** Ann changes "Groceries" in another tab and then ticks a task in the widget
-- **THEN** the widget shows the note as it is on the server and a message says the note was changed elsewhere
+- **WHEN** Ann adds "bread" to "Groceries" in another tab and then ticks "milk" in the widget, which doesn't show "bread" yet
+- **THEN** "milk" is checked, "bread" is kept, and the widget shows both
 
 #### Scenario: Edit mode
 - **WHEN** Ann clicks a checkbox of the widget while editing the dashboard
@@ -161,3 +159,4 @@ Opening a note's editor in a modal from a dashboard widget SHALL add `note=<note
 #### Scenario: Visitor
 - **WHEN** a visitor opens `/ann/home?note=<ID of Groceries>` of a public dashboard
 - **THEN** no modal opens and the address is `/ann/home`
+

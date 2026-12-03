@@ -2,9 +2,7 @@
 
 ## Purpose
 Defines the Memos v1 REST endpoints that the MoeMemos Android app uses to log in, sync, write, pin, archive and delete memos, their wire format, and how memos map onto the notes in a Memos app token's note scope.
-
 ## Requirements
-
 ### Requirement: Memos wire format
 MoeMemos talks to `<server address>/api/v1/…`. Boardly SHALL answer it under `/api/memos/api/v1/`. Request and response bodies are JSON with Memos' camelCase field names. Times SHALL be RFC 3339 strings in UTC with millisecond precision, and the same time SHALL always be written the same way. Errors SHALL be Memos errors `{"code": <gRPC code>, "message": <text>, "details": []}` with the matching HTTP status: `3` with 400 for invalid input, `5` with 404 for something that doesn't exist or is outside the token's scope, `16` with 401 for a missing or invalid token (see "Bearer authentication for app endpoints" in `app-tokens`). Any other path under `/api/memos/` SHALL respond 404 with code `5`, among them `GET /api/memos/api/v1/status`, so that MoeMemos doesn't take Boardly for a Memos server with the legacy API.
 
@@ -159,7 +157,7 @@ The change SHALL be applied to the note's current version, so a change from MoeM
 
 #### Scenario: Open in the web editor
 - **WHEN** Ann has a note open in the web editor and changes it in MoeMemos, then types in the web editor
-- **THEN** MoeMemos' change is saved, and the web editor says the note was changed elsewhere
+- **THEN** MoeMemos' change is saved, and the web editor's next save is merged with it, so both changes are kept
 
 #### Scenario: Attachment on update
 - **WHEN** a memo has the content "Roses" and no attachments, and MoeMemos sends the same content with the attachments `roses.jpg`
@@ -307,3 +305,4 @@ When a memo is written with a location (see "Create memos" and "Update memos"), 
 #### Scenario: On the equator
 - **WHEN** MoeMemos creates a memo with the location `{"placeholder": "Quito", "longitude": -78.5}`, leaving out the latitude 0
 - **THEN** the note has the location "Quito" at 0, -78.5
+
