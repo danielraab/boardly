@@ -64,7 +64,7 @@ Load the `frontend-design` skill before the UI work in groups 8 to 11.
 
 - [x] 11.1 Update `README.md` (sharing notes section) and `CHANGELOG.md` for category sharing
 - [x] 11.2 Run `make check` and `make test` once at the end and verify they pass
-- [ ] 11.3 Confirm in the running app that Bob with `edit` on Ann's "Errands" sees its tree under "Ann", creates "Hardware" there that Ann sees with "Added by Bob", can move it to "Errands/Pharmacy" but not out, and that with `read` he can only pin and archive for himself
+- [x] 11.3 Confirm in the running app that Bob with `edit` on Ann's "Errands" sees its tree under "Ann", creates "Hardware" there that Ann sees with "Added by Bob", can move it to "Errands/Pharmacy" but not out, and that with `read` he can only pin and archive for himself
 
 ## Workflow follow-up
 

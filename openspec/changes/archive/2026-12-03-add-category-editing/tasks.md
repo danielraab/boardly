@@ -35,7 +35,7 @@ Load the `frontend-design` skill before the UI work.
 
 - [x] 7.1 Update `README.md` (sharing notes section) and `CHANGELOG.md`, including the changed delete behaviour
 - [x] 7.2 Run `make check` and `make test` once at the end and verify they pass
-- [ ] 7.3 Confirm in the running app that Bob with `edit` on Ann's "Errands" creates "Hardware store" below it, renames it, can't rename "Errands", and that deleting "Errands/Pharmacy" moves its notes to "Errands"
+- [x] 7.3 Confirm in the running app that Bob with `edit` on Ann's "Errands" creates "Hardware store" below it, renames it, can't rename "Errands", and that deleting "Errands/Pharmacy" moves its notes to "Errands"
 
 ## Workflow follow-up
 

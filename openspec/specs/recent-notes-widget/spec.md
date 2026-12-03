@@ -2,9 +2,7 @@
 
 ## Purpose
 A dashboard widget that lists the owner's most recently added or most recently changed notes, limited by a maximum count and optionally by age, and opens them in the note editor modal.
-
 ## Requirements
-
 ### Requirement: Recent notes settings
 The widget kind "Recent notes" / "Neueste Notizen" SHALL have "Sort by" / "Sortieren nach" with the choices "Added" / "Hinzugefügt" (the note's creation time, default) and "Last changed" / "Zuletzt geändert" (the note's time of last change), a maximum number of notes ("Number of notes" / "Anzahl Notizen", an integer from 1 to 100, default 10, always required), an optional age limit ("Only the last … days" / "Nur die letzten … Tage", an integer from 1 to 365; empty means no age limit), an optional title (at most 200 characters after trimming; empty means none), a size (`S`, `M` or `L`, default `M`) and "Show to other viewers" / "Anderen Betrachtern zeigen" (default off), besides the common width. It can't be confirmed with a number of notes or days outside these ranges. Next to "Show to other viewers", the dialog SHALL say that visitors then see the titles of the newest notes. A layout with a recent notes widget with a sort other than `created` or `updated`, with a missing or out-of-range number of notes, with a number of days outside 1–365, with a title longer than 200 characters, or with a size other than `S`, `M` or `L`, is rejected with 400 and `invalid_layout`.
 
@@ -25,7 +23,7 @@ The widget kind "Recent notes" / "Neueste Notizen" SHALL have "Sort by" / "Sorti
 - **THEN** the server responds 400 with `invalid_layout`
 
 ### Requirement: Recent notes shown
-A recent notes widget SHALL show the owner's notes of every category and uncategorized, archived ones included, at most as many as its number of notes. Pinned notes SHALL come first; pinned and unpinned notes are each ordered newest first by the chosen time: with "Added" by creation time, with "Last changed" by time of last change. Notes with the same time are ordered by their ID. The number of notes applies after this order. With a number of days N, only notes whose chosen time is within the last N × 24 hours are shown. The list always shows the current notes.
+A recent notes widget SHALL show the owner's notes of every category and uncategorized, and the notes shared with the owner, archived ones included, with the owner's own pinned and archived flags for shared notes, at most as many as its number of notes. Pinned notes SHALL come first; pinned and unpinned notes are each ordered newest first by the chosen time: with "Added" by creation time, which for a shared note is when it was created, not when it was shared, with "Last changed" by time of last change. Notes with the same time are ordered by their ID. The number of notes applies after this order. With a number of days N, only notes whose chosen time is within the last N × 24 hours are shown. The list always shows the current notes.
 
 #### Scenario: Newest added first
 - **WHEN** Ann created "Groceries" three days ago and "Plumber" yesterday, the sort is "Added" and the number of notes is 10
@@ -58,6 +56,10 @@ A recent notes widget SHALL show the owner's notes of every category and uncateg
 #### Scenario: Archived note shown
 - **WHEN** "Old plan" is archived and among the newest notes
 - **THEN** the widget shows it with the archived mark
+
+#### Scenario: Shared note by creation time
+- **WHEN** Ann created "Groceries" a month ago and shared it with Bob today, and Bob's recent notes widget sorts by "Added" with 7 days
+- **THEN** "Groceries" isn't shown
 
 ### Requirement: Recent notes rows
 Each note SHALL be shown in its own row with its icon, if it has one, its display title (see "Display title" in the `notes` capability), and the chosen time as a relative time in the viewer's language (e.g. "3 days ago" / "vor 3 Tagen", "yesterday" / "gestern"), with the full date and time as its tooltip. A note with a category SHALL show the category's title in smaller text as a second line below the display title, with the category's path (e.g. "Home › Garden") as its tooltip; a note without a category has no second line. Each row SHALL look like a small note card (see "Note cards" in the `notes` capability): it has a border and rounded corners, and the note's colour as its background, or `surface` when the note has none. Rows are separated by a small gap. A pinned note SHALL show a pin icon at the end of its row, with the tooltip "Pinned" / "Angeheftet". An archived note SHALL show an archive icon at the end of its row, with the tooltip "Archived" / "Archiviert", and its row is dimmed. Text that doesn't fit is cut off with "…" and the row has the full display title as a tooltip.

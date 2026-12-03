@@ -35,7 +35,7 @@ Load the `frontend-design` skill before the UI work.
 
 - [x] 6.1 Update `README.md` (widgets and sharing notes sections) and `CHANGELOG.md`
 - [x] 6.2 Run `make check` and `make test` once at the end and verify they pass
-- [ ] 6.3 Confirm in the running app that Bob's recent notes widget shows Ann's new note in the shared "Errands" with the share icon, that Carol with access sees it on Bob's shared dashboard and Dave without access doesn't, and that a public visitor doesn't
+- [x] 6.3 Confirm in the running app that Bob's recent notes widget shows Ann's new note in the shared "Errands" with the share icon, that Carol with access sees it on Bob's shared dashboard and Dave without access doesn't, and that a public visitor doesn't
 
 ## Workflow follow-up
 

@@ -113,7 +113,7 @@ IDs SHALL be the IDs the Boardly API uses for the same items, so that references
 - **THEN** `feeds` lists "Heise" with `subscribed` `true` and `paused` `true`
 
 ### Requirement: Data left out of the export
-The export SHALL NOT contain passkeys, app tokens (neither their secrets nor their names), sessions, sign-in links or codes, favicons, background jobs, the state of a scheduled account deletion, feed items without a flag or a listen record of the user, the refresh state of feeds, groups, group memberships, shares, invitations, widgets that other users added to the user's dashboards, widgets the user added to other users' dashboards, earlier versions of notes, or any data of other users. A dashboard's `isPublic` value is exported as before.
+The export SHALL NOT contain passkeys, app tokens (neither their secrets nor their names), sessions, sign-in links or codes, favicons, background jobs, the state of a scheduled account deletion, feed items without a flag or a listen record of the user, the refresh state of feeds, groups, group memberships, shares, invitations, widgets that other users added to the user's dashboards, widgets the user added to other users' dashboards, earlier versions of notes, who created a note, the user's own pinned and archived flags on notes shared with them, or any data of other users. A dashboard's `isPublic` value is exported as before.
 
 #### Scenario: Passkeys and app tokens
 - **WHEN** Ann has two passkeys and a Karakeep app token and exports her data
@@ -138,6 +138,14 @@ The export SHALL NOT contain passkeys, app tokens (neither their secrets nor the
 #### Scenario: Earlier versions of notes
 - **WHEN** Ann changed "Groceries" ten times and exports her data
 - **THEN** the document contains "Groceries" once, as it is now, and none of its earlier versions
+
+#### Scenario: Shared notes
+- **WHEN** Ann shared "Groceries" with Bob, Bob added "bread" to it and pinned it for himself, and both export their data
+- **THEN** Ann's document contains "Groceries" with "bread" and her own flags, and Bob's contains nothing about "Groceries"
+
+#### Scenario: Note added by someone else
+- **WHEN** Bob created "Hardware" in Ann's shared category "Errands", and both export their data
+- **THEN** Ann's document contains "Hardware" in "Errands" without saying who created it, and Bob's contains nothing about "Hardware" or "Errands"
 
 ### Requirement: Export archive
 With `files=true`, the ZIP archive SHALL contain `boardly.json`, the export document with `withFiles` `true`, and the files of the images, attachments and offline copies in the document:
@@ -215,4 +223,3 @@ The button SHALL request the export with `files` `true` when the checkbox is che
 #### Scenario: Limit reached
 - **WHEN** the export fails with `429` and `Retry-After` `1200` at 14:00 local time
 - **THEN** the section shows that the export limit is reached and that the next export is possible at 14:20
-

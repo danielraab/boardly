@@ -65,7 +65,7 @@ Load the `frontend-design` skill before the UI work in groups 8 to 11.
 
 - [x] 12.1 Update `README.md` (sharing and connected apps sections) and `CHANGELOG.md` for note sharing
 - [x] 12.2 Run `make check` and `make test` once at the end and verify they pass
-- [ ] 12.3 Confirm in the running app that Bob with `read` on Ann's "Groceries" sees it with the share icon and can pin it only for himself, that with `edit` his changes and Ann's merge while both see "Also open elsewhere", that an attachment he adds appears on Ann's `/attachments`, and that MoeMemos shows the note only with "Include notes shared with me"
+- [x] 12.3 Confirm in the running app that Bob with `read` on Ann's "Groceries" sees it with the share icon and can pin it only for himself, that with `edit` his changes and Ann's merge while both see "Also open elsewhere", that an attachment he adds appears on Ann's `/attachments`, and that MoeMemos shows the note only with "Include notes shared with me"
 
 ## Workflow follow-up
 

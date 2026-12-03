@@ -4,9 +4,7 @@
 Lets a user attach files to notes: storing and serving the files, the types that are allowed, which
 notes refer to which file, when unused files are marked and deleted, and how attachments are added
 and shown in notes.
-
 ## Requirements
-
 ### Requirement: Attachment storage
 The server SHALL store each attachment as a file under `<data dir>/attachments/` and keep its ID,
 owner, name, content type, size, creation time, a deletion mark (`deleted_at`, empty unless the
@@ -108,7 +106,7 @@ as risky to allow.
 
 ### Requirement: Uploading attachments
 `POST /api/attachments?name=<file name>` SHALL accept one file from a signed-in user, sent as the
-raw request body, and respond 201 with the attachment (see "Attachments API"). The name SHALL be
+raw request body, and respond 201 with the attachment (see "Attachments API"). The attachment belongs to the user. With `noteId=<id>` of a note shared with the user at the level `edit`, it SHALL belong to the note's owner instead, so it can be added to that note (see "Attachments added to shared notes" in the `note-sharing` capability); a `noteId` of the user's own note changes nothing, and any other `noteId` gets 404 `not_found`. The name SHALL be
 1 to 255 characters after trimming and SHALL NOT contain `/`, `\` or control characters; otherwise
 the server responds 400 `invalid_attachment_name`. An empty file, or one whose type is unknown or
 not allowed, gets 400 `unsupported_attachment_type`. A file larger than the configured maximum gets
@@ -130,6 +128,14 @@ session gets 401.
 #### Scenario: Path in the name
 - **WHEN** Ann uploads a file with the name `../etc/passwd`
 - **THEN** the server responds 400 with `invalid_attachment_name`
+
+#### Scenario: Upload for a shared note
+- **WHEN** Ann shared "Groceries" with Bob at the level `edit`, and Bob uploads `receipt.jpg` with the `noteId` of "Groceries"
+- **THEN** the server responds 201, and the attachment belongs to Ann
+
+#### Scenario: Upload for a note only readable
+- **WHEN** Bob has the level `read` on "Groceries" and uploads a file with its `noteId`
+- **THEN** the server responds 404 with `not_found` and stores nothing
 
 ### Requirement: Serving attachments
 `GET /api/attachments/{id}/{name}` SHALL respond with the attachment's bytes and stored content type
@@ -245,8 +251,8 @@ one that doesn't exist, gets 404 `not_found`.
 - **THEN** the server responds 404 with `not_found`
 
 ### Requirement: Attachments in shown notes
-Wherever a note's content is shown (the editor page and the editor modal, inline editing on cards,
-note cards and note widgets), an attachment block SHALL be shown as its own block:
+An attachment block SHALL be shown as its own block wherever a note's content is shown (the editor
+page and the editor modal, inline editing on cards, note cards and note widgets):
 - an image as the image, at most as wide as the content and at most as wide as the image itself,
   with the attachment's name as its alternative text;
 - audio and video with the browser's player;

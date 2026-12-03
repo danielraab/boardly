@@ -7,9 +7,9 @@ them by entering coordinates, using the device's position or picking a point on 
 ## Requirements
 
 ### Requirement: Location chip
-Wherever a note's content is shown (the editor page and the editor modal, inline editing on cards,
-note cards and note widgets, also for visitors of public dashboards), a location block SHALL be
-shown as its own block: a chip with a pin icon and the location's label, or, without a label, its
+A location block SHALL be shown as its own block wherever a note's content is shown (the editor
+page and the editor modal, inline editing on cards, note cards and note widgets, also for visitors
+of public dashboards): a chip with a pin icon and the location's label, or, without a label, its
 coordinates as `<lat>, <lng>` with the latitude and longitude written with up to 6 decimals and no
 trailing zeros. The chip SHALL have the accessible name "Location: <label or coordinates>" /
 "Ort: <label or coordinates>". Activating the chip SHALL open the map modal of the location, also

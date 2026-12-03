@@ -2,14 +2,13 @@
 
 ## Purpose
 How note editors report that a note is open, show that it is open elsewhere, and take over changes made elsewhere while nothing is pending.
-
 ## Requirements
 ### Requirement: Presence API
-The server SHALL offer these endpoints to the signed-in owner of a note, and respond 401 without a session:
-- `POST /api/notes/{id}/presence` with `{"clientId": "<id>"}` records that the editor with this client ID has the note open, and responds 200 with `{"version": <current version of the note>, "others": [{"name": "<display name>"}, ...]}`. `others` lists every other client ID recorded for the note within the last 30 seconds, once each, in the order they were first recorded.
+The server SHALL offer these endpoints to the signed-in owner of a note and to everyone the note is shared with, at either level, and respond 401 without a session:
+- `POST /api/notes/{id}/presence` with `{"clientId": "<id>"}` records that the editor with this client ID has the note open, and responds 200 with `{"version": <current version of the note>, "others": [{"name": "<display name>"}, ...]}`. `others` lists every other client ID recorded for the note within the last 30 seconds, by any of these people, once each, in the order they were first recorded, each with the display name of the person whose editor it is.
 - `DELETE /api/notes/{id}/presence/{clientId}` removes the record of this client ID and responds 204.
 
-A client ID SHALL be 1 to 64 letters, digits, `-` or `_`; another value gets 400 `invalid_request`. A note of another user, or one that doesn't exist, gets 404 `not_found`. A record not renewed within 30 seconds SHALL no longer be listed. Records are kept only in the server's memory and are lost on restart. Recording presence SHALL NOT change the note.
+A client ID SHALL be 1 to 64 letters, digits, `-` or `_`; another value gets 400 `invalid_request`. A note of another user that isn't shared with the user, or one that doesn't exist, gets 404 `not_found`. A record not renewed within 30 seconds SHALL no longer be listed. Records are kept only in the server's memory and are lost on restart. Recording presence SHALL NOT change the note.
 
 #### Scenario: Open in two tabs
 - **WHEN** Ann's first tab sends presence with client ID `a` and her second tab with `b` for "Groceries"
@@ -32,8 +31,12 @@ A client ID SHALL be 1 to 64 letters, digits, `-` or `_`; another value gets 400
 - **THEN** the response has `version` 7, and the note is still at version 7
 
 #### Scenario: Other user's note
-- **WHEN** Bob sends presence for one of Ann's notes
+- **WHEN** Bob sends presence for one of Ann's notes that isn't shared with him
 - **THEN** the server responds 404 with `not_found`
+
+#### Scenario: Shared note open twice
+- **WHEN** Ann shared "Groceries" with Bob at the level `read`, Ann's editor sends presence with client ID `a` and Bob's with `b`
+- **THEN** Ann's next response lists one entry with Bob's display name, and Bob's lists one with Ann's
 
 ### Requirement: Presence in the editor
 The editor page and the note editor modal of dashboards SHALL send presence when they open the note and every 15 seconds while the browser tab is visible, with a client ID chosen at random when the editor opens, and SHALL remove it when they close or the note is left. While the tab is hidden, they SHALL send no presence. When the last response lists others, the toolbar row SHALL show "Also open elsewhere" / "Auch anderswo geöffnet" before the save status, with an icon, and with a tooltip listing the names. Inline editing on cards SHALL NOT send presence.
@@ -64,4 +67,3 @@ When a presence response, or a save, shows that the note has a newer version tha
 #### Scenario: Unsaved changes
 - **WHEN** the second tab has unsaved changes when a newer version shows up
 - **THEN** it doesn't load the note, and its next save is merged (see "Saving from an earlier version" in the `note-merge` capability)
-
