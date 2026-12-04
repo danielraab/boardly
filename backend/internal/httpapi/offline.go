@@ -1,12 +1,14 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
 	"strconv"
 	"time"
 
+	"boardly/internal/favourites"
 	"boardly/internal/offline"
 )
 
@@ -32,7 +34,11 @@ func offlineError(err error) error {
 // getOfflineCopy returns the state of a link's offline copy.
 func (a *api) getOfflineCopy(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
-	c, err := a.offline.Get(r.Context(), user.ID, r.PathValue("id"))
+	ownerID, err := a.offlineOwner(r.Context(), user.ID, r.PathValue("id"), favourites.LevelRead)
+	if err != nil {
+		return err
+	}
+	c, err := a.offline.Get(r.Context(), ownerID, r.PathValue("id"))
 	if err != nil {
 		return offlineError(err)
 	}
@@ -43,15 +49,19 @@ func (a *api) getOfflineCopy(w http.ResponseWriter, r *http.Request) error {
 // refreshOfflineCopy queues a new capture of a link's offline copy.
 func (a *api) refreshOfflineCopy(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
+	ownerID, err := a.offlineOwner(r.Context(), user.ID, r.PathValue("id"), favourites.LevelEdit)
+	if err != nil {
+		return err
+	}
 	// Check the link first, so a wrong ID doesn't use up the limit.
-	if _, err := a.offline.Get(r.Context(), user.ID, r.PathValue("id")); err != nil {
+	if _, err := a.offline.Get(r.Context(), ownerID, r.PathValue("id")); err != nil {
 		return offlineError(err)
 	}
 	if ok, retry := a.offlineLimiter.Reserve(user.ID, time.Now()); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds(retry)))
 		return NewError(http.StatusTooManyRequests, "rate_limited", "Too many offline copy refreshes, try again later")
 	}
-	c, err := a.offline.Refresh(r.Context(), a.favourites, user.ID, r.PathValue("id"))
+	c, err := a.offline.Refresh(r.Context(), a.favourites, ownerID, r.PathValue("id"))
 	if err != nil {
 		return offlineError(err)
 	}
@@ -71,7 +81,11 @@ func (a *api) getOfflineScreenshot(w http.ResponseWriter, r *http.Request) error
 
 func (a *api) serveOfflinePart(w http.ResponseWriter, r *http.Request, part offline.Part) error {
 	user, _ := CurrentUser(r.Context())
-	f, err := a.offline.Open(r.Context(), user.ID, r.PathValue("id"), part)
+	ownerID, err := a.offlineOwner(r.Context(), user.ID, r.PathValue("id"), favourites.LevelRead)
+	if err != nil {
+		return err
+	}
+	f, err := a.offline.Open(r.Context(), ownerID, r.PathValue("id"), part)
 	if err != nil {
 		return offlineError(err)
 	}
@@ -95,4 +109,18 @@ func (a *api) serveOfflinePart(w http.ResponseWriter, r *http.Request, part offl
 		_, _ = io.Copy(w, f)
 	}
 	return nil
+}
+
+// offlineOwner returns the owner of the link id when the user has at least
+// the level need on it: read to see its offline copy, edit to capture one.
+// The copy stays the owner's. Anything else is not found.
+func (a *api) offlineOwner(ctx context.Context, userID, id string, need favourites.Level) (string, error) {
+	acc, err := a.favourites.Access(ctx, userID, id)
+	if errors.Is(err, favourites.ErrNotFound) || (err == nil && acc.Node < need) {
+		return "", offlineError(offline.ErrNotFound)
+	}
+	if err != nil {
+		return "", err
+	}
+	return acc.OwnerID, nil
 }

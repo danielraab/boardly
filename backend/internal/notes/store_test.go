@@ -203,11 +203,18 @@ func TestDeleteCategory(t *testing.T) {
 		t.Errorf("categories = %d, want 2", len(all))
 	}
 
-	// A subcategory of a nested category moves to its grandparent.
+	// A subcategory of a nested category, and its notes, move to its
+	// grandparent.
 	beds := f.category("Beds", &garden)
 	mid := f.category("Mid", &beds)
+	inBeds := f.note("Tulips", &beds)
+	f.tick()
 	if err := f.s.DeleteCategory(f.ctx, f.user, beds); err != nil {
 		t.Fatal(err)
+	}
+	n, err = f.s.Note(f.ctx, f.user, inBeds.ID)
+	if err != nil || n.CategoryID == nil || *n.CategoryID != garden || !n.UpdatedAt.Equal(inBeds.UpdatedAt) || n.Version != 1 {
+		t.Errorf("note of deleted subcategory = %+v, %v; want in Garden and unchanged", n, err)
 	}
 	all, _ = f.s.Categories(f.ctx, f.user)
 	for _, c := range all {
@@ -239,11 +246,11 @@ func TestNotesOrderAndVersions(t *testing.T) {
 		t.Errorf("after edit notes = %q", titles(list))
 	}
 
-	if _, err := f.s.UpdateNote(f.ctx, f.user, groceries.ID, 1, NotePatch{Title: ptr(ptr("Stale"))}); !errors.Is(err, ErrVersionConflict) {
-		t.Errorf("stale version: %v, want ErrVersionConflict", err)
+	if _, err := f.s.UpdateNote(f.ctx, f.user, groceries.ID, 3, NotePatch{Title: ptr(ptr("Future"))}); !errors.Is(err, ErrVersionConflict) {
+		t.Errorf("version from the future: %v, want ErrVersionConflict", err)
 	}
 	if n, _ := f.s.Note(f.ctx, f.user, groceries.ID); *n.Title != "Groceries" || n.Version != 2 {
-		t.Errorf("note changed by a stale update: %+v", n)
+		t.Errorf("note changed by a refused update: %+v", n)
 	}
 	same, err := f.s.UpdateNote(f.ctx, f.user, groceries.ID, 2, NotePatch{})
 	if err != nil || same.Version != 2 {

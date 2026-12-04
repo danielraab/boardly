@@ -3,11 +3,11 @@ import { NotebookText } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { textInput } from "#/components/dialogStyles";
-import { useCurrentDashboard } from "#/features/dashboards/currentDashboard";
+import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import { useOpenNote } from "#/features/dashboards/noteParam";
 import {
-	noteCategoriesQueryOptions,
-	notesQueryOptions,
+	noteCategoriesWithSharedQueryOptions,
+	notesWithSharedQueryOptions,
 } from "#/features/notes/api";
 import { CategoryPicker } from "#/features/notes/categories/CategoryPicker";
 import { maxRecentLimit, parseCount } from "../recentFavourites/recent";
@@ -17,7 +17,11 @@ import type {
 	WidgetViewProps,
 } from "../registry";
 import { type WidgetSize, widgetSizes } from "../sizes";
-import { maxWidgetTitle, WidgetSettingsForm } from "../WidgetSettingsForm";
+import {
+	maxWidgetTitle,
+	SharedNotesHint,
+	WidgetSettingsForm,
+} from "../WidgetSettingsForm";
 import {
 	type NoteListCategory,
 	type NoteListData,
@@ -51,16 +55,16 @@ const noneChoice = ":none";
 
 /**
  * In view mode the server's data, where the owner opens a note's editor in a
- * modal; in edit mode the owner's current notes, since a draft widget has no
+ * modal; in edit mode the owner's current notes and those shared with them, since a draft widget has no
  * data yet and its settings may have changed.
  */
 function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const config = widget.config as NoteListConfig;
-	const isOwner = useCurrentDashboard()?.isOwner ?? false;
+	const isOwner = useOwnsWidget(widget);
 	const openNote = useOpenNote();
-	const notes = useQuery({ ...notesQueryOptions, enabled: editing });
+	const notes = useQuery({ ...notesWithSharedQueryOptions, enabled: editing });
 	const categories = useQuery({
-		...noteCategoriesQueryOptions,
+		...noteCategoriesWithSharedQueryOptions,
 		enabled: editing,
 	});
 
@@ -148,6 +152,7 @@ function Settings(props: WidgetSettingsProps) {
 			<CategoryPicker
 				id="note-list-category"
 				label={t("dashboards.widgets.noteList.categoryLabel")}
+				withShared
 				extraChoices={[
 					{ id: allChoice, title: t("notes.categories.all") },
 					{ id: noneChoice, title: t("notes.categories.none") },
@@ -264,7 +269,7 @@ function Settings(props: WidgetSettingsProps) {
 						{t("dashboards.widgets.noteList.publicLabel")}
 					</label>
 					<p id="note-list-public-hint" className="text-sm text-muted">
-						{t("dashboards.widgets.noteList.publicHint")}
+						{t("dashboards.widgets.noteList.publicHint")} <SharedNotesHint />
 					</p>
 				</div>
 			</div>

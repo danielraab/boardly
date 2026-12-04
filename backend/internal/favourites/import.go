@@ -214,9 +214,9 @@ func (im *importer) add(ctx context.Context, parentID string, items []ImportItem
 			if !ok {
 				id = uuid.NewString()
 				if _, err := im.q.ExecContext(ctx,
-					`INSERT INTO favourite_nodes (id, user_id, parent_id, kind, position, title, created_at, updated_at)
-					 VALUES (?, ?, ?, 'folder', ?, ?, ?, ?)`,
-					id, im.userID, parentID, position, name, now, now,
+					`INSERT INTO favourite_nodes (id, user_id, parent_id, kind, position, title, created_by, created_at, updated_at)
+					 VALUES (?, ?, ?, 'folder', ?, ?, ?, ?, ?)`,
+					id, im.userID, parentID, position, name, im.userID, now, now,
 				); err != nil {
 					return err
 				}
@@ -278,9 +278,9 @@ func (im *importer) addLink(ctx context.Context, parentID string, position int, 
 
 	id := uuid.NewString()
 	if _, err := im.q.ExecContext(ctx,
-		`INSERT INTO favourite_nodes (id, user_id, parent_id, kind, position, title, url, description, preview_image_id, created_at, updated_at)
-		 VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?, ?)`,
-		id, im.userID, parentID, position, title, link, description, l.PreviewImageID, db.FormatTime(created), db.FormatTime(im.now),
+		`INSERT INTO favourite_nodes (id, user_id, parent_id, kind, position, title, url, description, preview_image_id, created_by, created_at, updated_at)
+		 VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, im.userID, parentID, position, title, link, description, l.PreviewImageID, im.userID, db.FormatTime(created), db.FormatTime(im.now),
 	); err != nil {
 		return false, err
 	}

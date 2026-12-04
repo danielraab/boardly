@@ -2,9 +2,7 @@
 
 ## Purpose
 Lets signed-in users delete their own account and all data that belongs to it: scheduling the deletion from the settings, a configurable grace period in which it can be cancelled, a reminder email, and the final removal of the data.
-
 ## Requirements
-
 ### Requirement: Deletion window
 A session SHALL have a deletion window that ends 3 minutes after the session was created, if it was created by a sign-in by email (magic link or one-time code). A session created by passkey SHALL never have a deletion window. `GET /api/me` SHALL include `deletionWindowUntil`: the end of the window as an RFC 3339 timestamp while it is open, otherwise `null`.
 
@@ -66,7 +64,7 @@ When the deletion is scheduled, the server SHALL, in the same step, delete all o
 - **THEN** both tokens have the status `revoked`, and requests with their secrets are rejected with 401
 
 ### Requirement: Account stays usable during the grace period
-Until the deletion is carried out, the account SHALL work as before: the user can sign in, edit their data and create new app tokens. The only differences are the revoked tokens and ended sessions from scheduling, and that their public dashboards are hidden from others (see the `dashboards` capability).
+Until the deletion is carried out, the account SHALL work as before: the user can sign in, edit their data and create new app tokens. The only differences are the revoked tokens and ended sessions from scheduling, and that their public and shared dashboards are hidden from others (see the `dashboards` capability).
 
 #### Scenario: Edit during grace period
 - **WHEN** Ann's deletion is scheduled and she adds a favourite
@@ -117,7 +115,7 @@ All text SHALL be translated (English and German).
 - the date on which the account will be deleted, and that the deletion can be cancelled until then;
 - that all other devices are signed out right away;
 - that all connected apps lose access right away and stay revoked even if the deletion is cancelled;
-- that the user's address (`/<user-slug>/…`, with their actual slug) becomes available to other users after the deletion, and that their public dashboards are hidden from others right away;
+- that the user's address (`/<user-slug>/…`, with their actual slug) becomes available to other users after the deletion, and that their public and shared dashboards are hidden from others right away;
 - the hint to export the data first, with the link to the "Import / Export" tab.
 
 The user SHALL type their email address to enable the delete action; the comparison ignores case and surrounding whitespace. Confirming sends `DELETE /api/me` with the web app's current language as `locale`. Server errors are shown in the dialog; on `deletion_window_closed` the dialog says that a new sign-in by email link is needed.
@@ -168,7 +166,7 @@ The server SHALL send one reminder email to the user 1 day before the scheduled 
 - **THEN** the reminder is sent at the next run of the deletion sweep
 
 ### Requirement: Carry out the deletion
-The server SHALL check at least once per hour for accounts whose deletion time has passed and delete each of them completely: the account and all data that belongs to it (sessions, passkeys, app tokens, dashboards and their widgets, favourites and tags, notes, note categories, attachments, media sources, feed subscriptions, the flags on feed items and uploaded images, including their files), the sign-in links and codes issued to its email address, and its pending background jobs. Shared data that doesn't belong to a user, such as favicons and feeds and their items, SHALL be kept, apart from the feed items that only this user had imported (see the `data-import` capability). Feeds and items nobody uses any more are removed by the item cleanup of the `feeds` capability. Afterwards the email address can register again (if registration is open) and the user slug can be taken by any user. No email is sent on deletion. Deleting the last remaining user is allowed.
+The server SHALL check at least once per hour for accounts whose deletion time has passed and delete each of them completely: the account and all data that belongs to it (sessions, passkeys, app tokens, dashboards and their widgets, the widgets they added to other users' dashboards, favourites and tags, notes, note categories, attachments, media sources, feed subscriptions, the flags on feed items, uploaded images, including their files, the shares the user made and received, their group memberships, the invitations they created and the invitations sent to their address), the sign-in links and codes issued to its email address, and its pending background jobs. Shared data that doesn't belong to a user, such as favicons and feeds and their items, SHALL be kept, apart from the feed items that only this user had imported (see the `data-import` capability). Feeds and items nobody uses any more are removed by the item cleanup of the `feeds` capability. Groups the user was a member of are handled as the `groups` capability describes. Afterwards the email address can register again (if registration is open) and the user slug can be taken by any user. No email is sent on deletion. Deleting the last remaining user is allowed.
 
 #### Scenario: Account deleted
 - **WHEN** Ann's deletion time has passed and the sweep runs
@@ -185,3 +183,12 @@ The server SHALL check at least once per hour for accounts whose deletion time h
 #### Scenario: Not yet due
 - **WHEN** the sweep runs before Ann's deletion time
 - **THEN** her account still exists
+
+#### Scenario: Shares removed
+- **WHEN** Ann shared "Work" with Bob and Bob shared "Trips" with Ann, and Ann's account is deleted
+- **THEN** "Work" and its share no longer exist, and Bob's "Trips" is no longer shared with Ann
+
+#### Scenario: Widgets on another user's dashboard
+- **WHEN** Bob's account is deleted and Bob had added a widget to Ann's dashboard "Work"
+- **THEN** the widget is gone, and Ann's dashboard and her own widgets are unchanged
+

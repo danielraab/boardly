@@ -24,6 +24,8 @@ type explorerConfig struct {
 // explorerData is the data of an explorer whose folder exists.
 type explorerData struct {
 	Children []*favourites.Node `json:"children"`
+	// Shared marks a folder of someone else: no details and no adding.
+	Shared bool `json:"shared,omitempty"`
 }
 
 // missingFolder is the data of an explorer whose folder doesn't exist.
@@ -76,10 +78,11 @@ func FavouriteExplorer(fav *favourites.Store, icons *images.Favicons) dashboards
 			if err := json.Unmarshal(raw, &c); err != nil {
 				return nil, false, err
 			}
-			if !viewer.IsOwner && !c.ShowIfPublic {
-				return nil, false, nil
+			src, err := folderSourceFor(ctx, fav, viewer, c.RootFolderID, c.ShowIfPublic)
+			if err != nil || !src.show || src.special != nil {
+				return src.special, src.show, err
 			}
-			folder, err := loadFolder(ctx, fav, icons, viewer.OwnerID, c.RootFolderID)
+			folder, err := loadFolder(ctx, fav, icons, src.ownerID, c.RootFolderID)
 			switch {
 			case err != nil:
 				return nil, false, err
@@ -92,7 +95,15 @@ func FavouriteExplorer(fav *favourites.Store, icons *images.Favicons) dashboards
 			if children == nil {
 				children = []*favourites.Node{}
 			}
-			return explorerData{Children: children}, true, nil
+			return explorerData{Children: children, Shared: src.shared}, true, nil
+		},
+		Check: func(ctx context.Context, userID string, raw, stored json.RawMessage) error {
+			var c explorerConfig
+			if err := json.Unmarshal(raw, &c); err != nil {
+				return err
+			}
+			folder, _ := storedFields(stored, "rootFolderId")
+			return checkFolder(ctx, fav, userID, c.RootFolderID, nil, folder, nil)
 		},
 	}
 }

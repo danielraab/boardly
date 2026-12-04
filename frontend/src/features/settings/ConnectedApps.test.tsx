@@ -29,6 +29,7 @@ const active: AppToken = {
 	rootId: "later",
 	noteScope: "all",
 	rootCategoryId: null,
+	includeShared: false,
 	createdAt: "2026-02-01T10:00:00Z",
 	lastUsedAt: null,
 	expiresAt: null,
@@ -301,6 +302,7 @@ describe("create dialog", () => {
 			app: "karakeep",
 			rootId: "reading",
 			rootCategoryId: null,
+			includeShared: false,
 			expiresAt: null,
 		});
 		expect(within(dialog).getByLabelText("API key")).toHaveValue(secret);
@@ -597,6 +599,31 @@ describe("edit dialog", () => {
 		});
 	});
 
+	it("includes shared notes for a Memos token and lists the setting", async () => {
+		const memos: AppToken = { ...active, app: "memos", rootId: null };
+		const { dialog, user, api, panel } = await openEdit(memos);
+		api.set({
+			"PATCH /api/app-tokens/t1": ({ body }) => ({
+				body: { ...memos, ...(body as object) },
+			}),
+			"GET /api/app-tokens": { body: [{ ...memos, includeShared: true }] },
+		});
+		const box = within(dialog).getByRole("checkbox", {
+			name: "Include notes shared with me",
+		});
+		expect(box).not.toBeChecked();
+		await user.click(box);
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(api.callsTo("PATCH", "/api/app-tokens/t1")[0].body).toEqual({
+			includeShared: true,
+		});
+		expect(
+			await within(panel).findByText(/Shared notes included/),
+		).toBeVisible();
+	});
+
 	it("shows only the folder for Linkwarden", async () => {
 		const { dialog } = await openEdit({
 			...active,
@@ -608,6 +635,11 @@ describe("edit dialog", () => {
 		).toBeChecked();
 		expect(
 			within(dialog).queryByRole("radiogroup", { name: "Category for notes" }),
+		).toBeNull();
+		expect(
+			within(dialog).queryByRole("checkbox", {
+				name: "Include notes shared with me",
+			}),
 		).toBeNull();
 	});
 

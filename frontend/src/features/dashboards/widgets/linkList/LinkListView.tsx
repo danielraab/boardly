@@ -83,7 +83,9 @@ export function LinkListView({
 				{t(
 					data.missing === "tag"
 						? "dashboards.widgets.linkList.missingTag"
-						: "dashboards.widgets.linkList.missing",
+						: data.missing === "access"
+							? "dashboards.widgets.folderUnavailable"
+							: "dashboards.widgets.linkList.missing",
 				)}
 			</p>
 		);

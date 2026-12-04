@@ -88,19 +88,22 @@ func TestNoteResolve(t *testing.T) {
 		raw, _ := json.Marshal(noteConfig{NoteID: id, Size: "M", ShowIfPublic: public})
 		return string(raw)
 	}
+	// A note of someone else that isn't shared with Ann is refused.
+	if err := f.save(noteWidget(cfg(bobs.ID, true))); !errors.Is(err, dashboards.ErrInvalidLayout) {
+		t.Fatalf("other user's note: err = %v, want ErrInvalidLayout", err)
+	}
 	if err := f.save(
 		noteWidget(cfg(groceries.ID, true)),
 		noteWidget(cfg(plain.ID, false)),
 		noteWidget(cfg(gone.ID, true)),
-		noteWidget(cfg(bobs.ID, true)),
 	); err != nil {
 		t.Fatal(err)
 	}
 
 	doc := mustJSON(t, groceries.Content)
 	owner := f.lookup(f.ann)
-	if len(owner) != 4 {
-		t.Fatalf("owner sees %d widgets, want 4", len(owner))
+	if len(owner) != 3 {
+		t.Fatalf("owner sees %d widgets, want 3", len(owner))
 	}
 	got, _ := json.Marshal(owner[0]["data"])
 	want := canonical(t, `{"id":"`+groceries.ID+`","version":1,"title":"Groceries","icon":{"type":"symbol","name":"shopping-cart"},"color":"green","content":`+doc+
@@ -111,10 +114,8 @@ func TestNoteResolve(t *testing.T) {
 	if got, _ := json.Marshal(owner[1]["data"]); !strings.Contains(string(got), `"category":null`) {
 		t.Errorf("note without category = %s", got)
 	}
-	for i, name := range map[int]string{2: "deleted note", 3: "other user's note"} {
-		if got, _ := json.Marshal(owner[i]["data"]); string(got) != `{"missing":true}` {
-			t.Errorf("%s = %s", name, got)
-		}
+	if got, _ := json.Marshal(owner[2]["data"]); string(got) != `{"missing":true}` {
+		t.Errorf("deleted note = %s", got)
 	}
 
 	// Visitors get the public widget of an existing note, and only what it shows.

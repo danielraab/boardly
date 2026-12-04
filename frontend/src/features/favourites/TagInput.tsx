@@ -1,11 +1,12 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { menuItem, menuPopup } from "#/components/menuStyles";
 import { useDebounced } from "#/lib/useDebounced";
 import { suggestTags } from "./api";
+import { SharedFolderContext } from "./shared";
 import { MAX_TAG } from "./validate";
 
 const sameTag = (a: string, b: string) =>
@@ -28,9 +29,11 @@ export function TagInput({
 	const [highlighted, setHighlighted] = useState<string | undefined>();
 	const query = useDebounced(input.trim(), 200);
 
+	// In a shared folder, only the tags inside it.
+	const shared = useContext(SharedFolderContext);
 	const suggestions = useQuery({
-		queryKey: ["tags", query],
-		queryFn: () => suggestTags(query),
+		queryKey: ["tags", query, shared ?? ""],
+		queryFn: () => suggestTags(query, shared),
 		staleTime: 30_000,
 	});
 

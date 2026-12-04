@@ -1,7 +1,7 @@
 import type { Note, NoteCategory, NoteIcon } from "#/features/notes/api";
-import { categoryPath } from "#/features/notes/categories/tree";
 import type { NoteColour } from "#/features/notes/colours";
 import { displayTitle } from "#/features/notes/document/text";
+import { rowCategory, type WidgetNoteOwner, widgetOwner } from "../sharedNotes";
 
 /** Which time of a note a recent notes widget sorts and limits by. */
 export type RecentNotesSort = "created" | "updated";
@@ -18,6 +18,8 @@ export type RecentNote = {
 	/** The time sorted by, as RFC 3339. */
 	time: string;
 	category: { title: string; path?: string[] } | null;
+	/** The owner of a note shared with the widget's owner. */
+	owner?: WidgetNoteOwner;
 };
 
 export type RecentNotesData = { notes: RecentNote[] };
@@ -49,23 +51,15 @@ export function recentNotes(
 				(a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
 		)
 		.slice(0, limit)
-		.map((n) => {
-			const category =
-				n.categoryId && categories.find((c) => c.id === n.categoryId);
-			return {
-				id: n.id,
-				title: displayTitle(n),
-				icon: n.icon,
-				color: n.color,
-				pinned: n.pinned,
-				archived: n.archived,
-				time: timeOf(n),
-				category: category
-					? {
-							title: category.title,
-							path: categoryPath(categories, category.id),
-						}
-					: null,
-			};
-		});
+		.map((n) => ({
+			id: n.id,
+			title: displayTitle(n),
+			icon: n.icon,
+			color: n.color,
+			pinned: n.pinned,
+			archived: n.archived,
+			time: timeOf(n),
+			category: rowCategory(n, categories),
+			owner: widgetOwner(n),
+		}));
 }

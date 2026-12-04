@@ -78,7 +78,10 @@ function TagList({
 	onChange: (change: TagChange) => void;
 }) {
 	const { t } = useTranslation();
-	const tags = useQuery({ queryKey: tagUsageQueryKey, queryFn: listTags });
+	const tags = useQuery({
+		queryKey: tagUsageQueryKey,
+		queryFn: () => listTags(),
+	});
 	const [query, setQuery] = useState("");
 
 	if (tags.isPending) {

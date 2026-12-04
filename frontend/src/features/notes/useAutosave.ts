@@ -4,9 +4,11 @@ import {
 	createNote,
 	isVersionConflict,
 	type Note,
+	type NoteBase,
 	type NoteFields,
 	noteQueryOptions,
 	notesQueryKey,
+	notesWithSharedQueryOptions,
 	updateNote,
 } from "./api";
 
@@ -21,8 +23,15 @@ export type SaveStatus = "idle" | "saving" | "saved" | "failed" | "conflict";
  * Saves a note's changes 1 second after the last one, and right away when
  * the page is left. Without a note, the first save creates it with all of
  * draft and calls onCreated. Only one request runs at a time; changes made
- * meanwhile are sent after it. A version conflict stops all saving. A newer
- * version of note, changed elsewhere, is taken over while nothing is pending.
+ * meanwhile are sent after it.
+ *
+ * Every save is based on the version the edited content comes from (the
+ * base), so the server merges changes made elsewhere into it. After a save
+ * with changes still pending, the saved version becomes the base, as sent
+ * when the save was merged. Once nothing is pending, a note that differs from
+ * what is shown (merged, or a newer version of note changed elsewhere) is
+ * passed to onTakeOver and becomes the base. A version conflict, a base the
+ * server no longer keeps, stops all saving.
  */
 export function useAutosave({
 	note,
@@ -30,6 +39,7 @@ export function useAutosave({
 	onCreated,
 	onSaved,
 	onError,
+	onTakeOver,
 }: {
 	note: Note | null;
 	/** All fields of the note as edited, for creating it. */
@@ -39,10 +49,17 @@ export function useAutosave({
 	onSaved?: (note: Note) => void;
 	/** Called when a save fails, after the status has changed. */
 	onError?: (err: unknown) => void;
+	/** Shows a note changed elsewhere in place of the edited one. */
+	onTakeOver?: (note: Note) => void;
 }) {
 	const queryClient = useQueryClient();
 	const [status, setStatus] = useState<SaveStatus>("idle");
 	const saved = useRef(note);
+	const base = useRef<NoteBase | null>(
+		note ? { version: note.version, sent: false } : null,
+	);
+	// Whether the last merged save kept both versions of something.
+	const [conflictsKept, setConflictsKept] = useState(false);
 	const pending = useRef<Partial<NoteFields>>({});
 	const running = useRef(false);
 	const stopped = useRef(false);
@@ -55,18 +72,32 @@ export function useAutosave({
 	onSavedRef.current = onSaved;
 	const onErrorRef = useRef(onError);
 	onErrorRef.current = onError;
+	const onTakeOverRef = useRef(onTakeOver);
+	onTakeOverRef.current = onTakeOver;
 
 	const idle = useCallback(
 		() => !running.current && !hasFields(pending.current),
 		[],
 	);
 
+	/** Shows a newer note when nothing is pending, and bases saves on it. */
+	const takeOver = useCallback(
+		(next: Note) => {
+			if (stopped.current || !idle()) return;
+			const current = base.current;
+			if (current && next.version < current.version) return;
+			const shown = current?.version === next.version && !current.sent;
+			saved.current = next;
+			base.current = { version: next.version, sent: false };
+			if (!shown) onTakeOverRef.current?.(next);
+		},
+		[idle],
+	);
+
 	useEffect(() => {
-		const current = saved.current;
-		if (note && current && note.version > current.version && idle()) {
-			saved.current = note;
-		}
-	}, [note, idle]);
+		const current = base.current;
+		if (note && current && note.version > current.version) takeOver(note);
+	}, [note, takeOver]);
 
 	const flush = useCallback(
 		async (keepalive = false) => {
@@ -79,18 +110,39 @@ export function useAutosave({
 			setStatus("saving");
 			try {
 				const current = saved.current;
-				const result = current
-					? await updateNote(current.id, current.version, fields, { keepalive })
-					: await createNote({ ...draftRef.current, ...fields });
+				const sentFrom = base.current;
+				const { merge, ...result } =
+					current && sentFrom
+						? await updateNote(current.id, sentFrom, fields, { keepalive })
+						: {
+								...(await createNote({ ...draftRef.current, ...fields })),
+								merge: null,
+							};
 				saved.current = result;
+				// Older servers answer without merge.
+				const merged = merge === "clean" || merge === "conflicts";
+				if (merge === "conflicts") setConflictsKept(true);
+				// Changes made meanwhile come from what was sent; once nothing
+				// is pending, a merged note is shown (see takeOver).
+				base.current = {
+					version: result.version,
+					sent: merged,
+				};
 				queryClient.setQueryData(noteQueryOptions(result.id).queryKey, result);
-				void queryClient.invalidateQueries({
-					queryKey: notesQueryKey,
-					exact: true,
-				});
+				// The lists, with and without shared notes, not each note.
+				for (const queryKey of [
+					notesQueryKey,
+					notesWithSharedQueryOptions.queryKey,
+				]) {
+					void queryClient.invalidateQueries({ queryKey, exact: true });
+				}
 				if (!current) onCreatedRef.current?.(result);
 				onSavedRef.current?.(result);
 				setStatus("saved");
+				if (merged && !hasFields(pending.current)) {
+					running.current = false;
+					takeOver(result);
+				}
 			} catch (err) {
 				if (isVersionConflict(err)) {
 					stopped.current = true;
@@ -106,7 +158,7 @@ export function useAutosave({
 			}
 			if (hasFields(pending.current)) void flush(keepalive);
 		},
-		[queryClient],
+		[queryClient, takeOver],
 	);
 
 	/** Records changed fields and saves them after the delay. */
@@ -169,5 +221,8 @@ export function useAutosave({
 		discard,
 		drop,
 		idle,
+		takeOver,
+		conflictsKept,
+		dismissConflicts: () => setConflictsKept(false),
 	};
 }

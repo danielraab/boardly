@@ -3,6 +3,7 @@ package karakeep
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -393,7 +394,12 @@ func (s *Service) DeleteBookmark(ctx context.Context, sc Scope, id string) error
 		return err
 	}
 	if note != nil {
-		return s.Notes.DeleteNote(ctx, sc.UserID, id)
+		if err := s.Notes.DeleteScoped(ctx, sc.Notes, *note); errors.Is(err, notes.ErrNotFound) {
+			return favourites.ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		return nil
 	}
 	return s.Favourites.Delete(ctx, sc.UserID, id, favourites.DeleteKeepNone)
 }

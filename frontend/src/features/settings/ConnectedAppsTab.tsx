@@ -139,7 +139,12 @@ function AppTokenItem({
 					</span>
 				</p>
 				<p className="mt-0.5 truncate text-sm">
-					{[appNames[token.app], rootPath, notesPath]
+					{[
+						appNames[token.app],
+						rootPath,
+						notesPath,
+						token.includeShared ? t("settings.apps.sharedIncluded") : null,
+					]
 						.filter((part) => part !== null)
 						.join(" · ")}
 				</p>

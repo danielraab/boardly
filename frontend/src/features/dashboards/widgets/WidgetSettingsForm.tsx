@@ -3,10 +3,20 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryButton, secondaryButton } from "#/components/buttonStyles";
 import type { ContentWidget } from "../api";
+import { useShownDashboard } from "../currentDashboard";
 import { WidthField } from "../layout/SizeFields";
 
 /** The most characters of a widget's own title (as the server allows). */
 export const maxWidgetTitle = 200;
+
+/**
+ * The sentence after "Show to other viewers"'s hint of the note widgets,
+ * which may show notes shared with the widget's owner.
+ */
+export function SharedNotesHint() {
+	const { t } = useTranslation();
+	return <>{t("dashboards.widgets.sharedNotesHint")}</>;
+}
 
 /**
  * The frame of a widget kind's settings dialog: its title, the kind's own
@@ -34,6 +44,9 @@ export function WidgetSettingsForm({
 }) {
 	const { t } = useTranslation();
 	const [width, setWidth] = useState(widget.width);
+	// An editor's widget is never shown on the public dashboard.
+	const dashboard = useShownDashboard();
+	const notDashboardOwners = dashboard !== null && !dashboard.isOwner;
 
 	function onSubmit(event: FormEvent) {
 		event.preventDefault();
@@ -45,6 +58,11 @@ export function WidgetSettingsForm({
 			<Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
 			<form className="mt-5 space-y-4" onSubmit={onSubmit} noValidate>
 				{children}
+				{notDashboardOwners && (
+					<p className="text-sm text-muted">
+						{t("dashboards.widgetDialog.neverPublic")}
+					</p>
+				)}
 				<WidthField
 					width={width}
 					onChange={setWidth}

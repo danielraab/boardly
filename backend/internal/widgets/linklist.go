@@ -50,6 +50,8 @@ type listLink struct {
 // linkListData is the data of a link list whose folder exists.
 type linkListData struct {
 	Links []listLink `json:"links"`
+	// Shared marks a folder of someone else: no details.
+	Shared bool `json:"shared,omitempty"`
 }
 
 func validLayout(layout string) bool {
@@ -164,10 +166,11 @@ func LinkList(fav *favourites.Store, icons *images.Favicons) dashboards.Kind {
 			if err := json.Unmarshal(raw, &c); err != nil {
 				return nil, false, err
 			}
-			if !viewer.IsOwner && !c.ShowIfPublic {
-				return nil, false, nil
+			src, err := folderSourceFor(ctx, fav, viewer, c.FolderID, c.ShowIfPublic)
+			if err != nil || !src.show || src.special != nil {
+				return src.special, src.show, err
 			}
-			found, err := loadFolderLinks(ctx, fav, icons, viewer.OwnerID, c.FolderID, c.IncludeSubfolders)
+			found, err := loadFolderLinks(ctx, fav, icons, src.ownerID, c.FolderID, c.IncludeSubfolders)
 			switch {
 			case err != nil:
 				return nil, false, err
@@ -179,7 +182,7 @@ func LinkList(fav *favourites.Store, icons *images.Favicons) dashboards.Kind {
 			// The loaded links are shared, so filter and sort a copy.
 			links := slices.Clone(found)
 			if c.TagID != nil {
-				exists, err := fav.TagExists(ctx, viewer.OwnerID, *c.TagID)
+				exists, err := fav.TagExists(ctx, src.ownerID, *c.TagID)
 				switch {
 				case err != nil:
 					return nil, false, err
@@ -197,7 +200,15 @@ func LinkList(fav *favourites.Store, icons *images.Favicons) dashboards.Kind {
 			for i, l := range links {
 				out[i] = listLink{ID: l.Node.ID, Title: l.Node.Title, URL: l.Node.URL, IconImageID: l.Node.IconImageID}
 			}
-			return linkListData{Links: out}, true, nil
+			return linkListData{Links: out, Shared: src.shared}, true, nil
+		},
+		Check: func(ctx context.Context, userID string, raw, stored json.RawMessage) error {
+			var c linkListConfig
+			if err := json.Unmarshal(raw, &c); err != nil {
+				return err
+			}
+			folder, tag := storedFields(stored, "folderId")
+			return checkFolder(ctx, fav, userID, c.FolderID, c.TagID, folder, tag)
 		},
 	}
 }

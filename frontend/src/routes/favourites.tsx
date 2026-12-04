@@ -24,6 +24,7 @@ export const Route = createFileRoute("/favourites")({
 			tags: tags.length > 0 ? tags : undefined,
 			domain: normaliseDomain(text(search.domain)),
 			folder: text(search.folder),
+			shared: text(search.shared),
 		};
 	},
 	beforeLoad: async ({ context }) => {

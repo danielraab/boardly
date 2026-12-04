@@ -61,7 +61,7 @@ func TestLayoutSaveAndLookup(t *testing.T) {
 		t.Fatalf("empty dashboard = %+v", v)
 	}
 
-	saved, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, []Widget{
+	saved, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, false, []Widget{
 		sec(3, " Links "),
 		sec(6, "Work", sec(2, "Tools"), sec(2, "Docs")),
 		{Kind: KindSection, Width: 4, Title: ptr("  "), Height: 3},
@@ -99,11 +99,11 @@ func TestLayoutKeepsKnownIDs(t *testing.T) {
 	f := newFixture(t)
 	home := f.create(f.ann, Fields{Title: "Home", Slug: "home"})
 	work := f.create(f.ann, Fields{Title: "Work", Slug: "work"})
-	first, err := f.s.SaveLayout(f.ctx, f.ann, home.ID, 0, []Widget{sec(6, "A", sec(3, "B"))})
+	first, err := f.s.SaveLayout(f.ctx, f.ann, home.ID, 0, false, []Widget{sec(6, "A", sec(3, "B"))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := f.s.SaveLayout(f.ctx, f.ann, work.ID, 0, []Widget{sec(6, "W")})
+	other, err := f.s.SaveLayout(f.ctx, f.ann, work.ID, 0, false, []Widget{sec(6, "W")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestLayoutKeepsKnownIDs(t *testing.T) {
 	b.Children, a.Children = []Widget{}, []Widget{}
 	dup, foreign, unknown := sec(6, "Dup"), sec(6, "Foreign"), sec(6, "Unknown")
 	dup.ID, foreign.ID, unknown.ID = a.ID, w.ID, "x"
-	saved, err := f.s.SaveLayout(f.ctx, f.ann, home.ID, 1, []Widget{b, a, dup, foreign, unknown})
+	saved, err := f.s.SaveLayout(f.ctx, f.ann, home.ID, 1, false, []Widget{b, a, dup, foreign, unknown})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestLayoutKeepsKnownIDs(t *testing.T) {
 func TestLayoutValidation(t *testing.T) {
 	f := newFixture(t)
 	d := f.create(f.ann, Fields{Title: "Home", Slug: "home"})
-	if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, nested(MaxDepth)); err != nil {
+	if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, false, nested(MaxDepth)); err != nil {
 		t.Fatalf("%d levels: %v", MaxDepth, err)
 	}
 
@@ -152,7 +152,7 @@ func TestLayoutValidation(t *testing.T) {
 		"title 101":       {sec(6, strings.Repeat("ä", MaxSectionTitleLength+1))},
 		"too many":        many,
 	} {
-		if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 1, layout); !errors.Is(err, ErrInvalidLayout) {
+		if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 1, false, layout); !errors.Is(err, ErrInvalidLayout) {
 			t.Errorf("%s: err = %v, want ErrInvalidLayout", name, err)
 		}
 	}
@@ -164,13 +164,13 @@ func TestLayoutValidation(t *testing.T) {
 func TestLayoutConflictAndForeign(t *testing.T) {
 	f := newFixture(t)
 	d := f.create(f.ann, Fields{Title: "Home", Slug: "home"})
-	if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, []Widget{sec(6, "First")}); err != nil {
+	if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, false, []Widget{sec(6, "First")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, []Widget{sec(6, "Stale")}); !errors.Is(err, ErrLayoutConflict) {
+	if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, false, []Widget{sec(6, "Stale")}); !errors.Is(err, ErrLayoutConflict) {
 		t.Fatalf("stale save: %v", err)
 	}
-	if _, err := f.s.SaveLayout(f.ctx, f.bob, d.ID, 1, []Widget{sec(6, "Bob's")}); !errors.Is(err, ErrNotFound) {
+	if _, err := f.s.SaveLayout(f.ctx, f.bob, d.ID, 1, false, []Widget{sec(6, "Bob's")}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign save: %v", err)
 	}
 	if v := f.lookup("ann", "home", f.ann); v.LayoutVersion != 1 || titles(v.Sections) != "First" {
@@ -240,7 +240,7 @@ func TestContentWidgets(t *testing.T) {
 
 	n := note(2, `{"text":"  hi "}`)
 	n.Height, n.Data = 3, "ignored"
-	saved, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, []Widget{
+	saved, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, false, []Widget{
 		sec(6, "Work", n, sec(2, "Tools"), note(2, `{"text":"secret","private":true}`)),
 	})
 	if err != nil {
@@ -271,7 +271,7 @@ func TestContentWidgets(t *testing.T) {
 	if err != nil || strings.Contains(string(data), "secret") {
 		t.Fatalf("visitor JSON = %s, %v", data, err)
 	}
-	if !strings.Contains(string(data), `"kind":"note","width":2,"config":{"text":"hi","private":false},"data":"[hi]"}`) {
+	if !strings.Contains(string(data), `"kind":"note","width":2,"config":{"text":"hi","private":false},"data":"[hi]","mine":false,"state":"ok"}`) {
 		t.Fatalf("visitor JSON = %s", data)
 	}
 
@@ -282,7 +282,7 @@ func TestContentWidgets(t *testing.T) {
 		inner = &inner.Children[0]
 	}
 	inner.Children = []Widget{note(1, `{"text":"deep"}`)}
-	if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 1, deep); err != nil {
+	if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 1, false, deep); err != nil {
 		t.Fatalf("widget at level %d: %v", MaxDepth, err)
 	}
 }
@@ -309,7 +309,7 @@ func TestContentWidgetValidation(t *testing.T) {
 		"width 13":       {sec(6, "", note(13, `{"text":"a"}`))},
 		"section config": {sectionConfig},
 	} {
-		if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, layout); !errors.Is(err, ErrInvalidLayout) {
+		if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, false, layout); !errors.Is(err, ErrInvalidLayout) {
 			t.Errorf("%s: err = %v, want ErrInvalidLayout", name, err)
 		}
 	}
@@ -326,7 +326,7 @@ func TestContentWidgetHeightIsIgnored(t *testing.T) {
 	for version, rows := range []Height{3, MaxHeightRows + 1} {
 		tall := note(2, `{"text":"a"}`)
 		tall.Height = rows
-		saved, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, version, []Widget{sec(6, "", tall)})
+		saved, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, version, false, []Widget{sec(6, "", tall)})
 		if err != nil {
 			t.Fatalf("height %d: %v", rows, err)
 		}
@@ -348,7 +348,7 @@ func TestResolveCache(t *testing.T) {
 		},
 	}
 	w := func(config string) Widget { return Widget{Kind: "counter", Width: 1, Config: json.RawMessage(config)} }
-	if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, []Widget{sec(6, "", w(`"a"`), w(`"b"`), sec(3, "", w(`"a"`)))}); err != nil {
+	if _, err := f.s.SaveLayout(f.ctx, f.ann, d.ID, 0, false, []Widget{sec(6, "", w(`"a"`), w(`"b"`), sec(3, "", w(`"a"`)))}); err != nil {
 		t.Fatal(err)
 	}
 	if loads != 2 {

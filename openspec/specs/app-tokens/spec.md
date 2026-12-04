@@ -2,9 +2,7 @@
 
 ## Purpose
 App tokens let external apps such as the Karakeep browser extension and mobile app and the Linkwarden mobile app and browser extension connect to Boardly with a bearer API key. Each token is bound to one app and one folder in the user's favourites tree, and it only sees that folder's subtree; Karakeep tokens also see the notes of a root category, or all notes.
-
 ## Requirements
-
 ### Requirement: App token properties
 An app token SHALL belong to one user and have a name, an app, a root folder (except `memos` tokens), a note scope, a creation date, a last-used date (empty until first use), an optional expiry date and an optional revocation date. The name is 1 to 100 characters after trimming. The app is `karakeep`, `linkwarden` or `memos`; other apps are added by later changes. The root folder is any folder of the user's favourites tree, including the top-level folder; a `memos` token has no root folder, because Memos has no bookmarks. The note scope of a `karakeep` or `memos` token is either the top level (`all`: every note of the user) or a root category (`category`: one category of the user with all its subcategories); a `linkwarden` token has no note access (`none`). A token's secret starts with `bdly_`, is followed by at least 32 random characters, and is never stored in plain text. The first 12 characters of the secret are the token's public prefix, which identifies it in the list.
 
@@ -274,7 +272,7 @@ Boardly SHALL implement the procedures the extension and the mobile app need to 
 - **THEN** the server responds 404
 
 ### Requirement: Token subtree scope
-A request authenticated with an app token SHALL only read and change nodes in the subtree of the token's root folder: the root and everything below it, and notes in the token's note scope: every note of the user for `all`, the notes in the root category and in all its subcategories at every depth for `category`, and none for `none`. Nodes and notes outside it are treated as if they didn't exist. A node can't be created in, moved to, or moved from a folder outside the subtree, and the root folder itself can't be deleted, moved or renamed through the token. Notes created through the token go into the root category, or are uncategorized for `all`. A `memos` token reaches no nodes at all. This applies to every procedure and endpoint under `/api/karakeep/`, `/api/linkwarden/` and `/api/memos/`.
+A request authenticated with an app token SHALL only read and change nodes in the subtree of the token's root folder: the root and everything below it, and notes in the token's note scope: every note of the user for `all`, the notes in the root category and in all its subcategories at every depth for `category`, and none for `none`. A `karakeep` or `memos` token with "Include notes shared with me" (see "Notes shared with the token's owner") also reaches the notes shared with its owner. Nodes and notes outside all this are treated as if they didn't exist. A node can't be created in, moved to, or moved from a folder outside the subtree, and the root folder itself can't be deleted, moved or renamed through the token. Notes created through the token go into the root category, or are uncategorized for `all`. A `memos` token reaches no nodes at all. This applies to every procedure and endpoint under `/api/karakeep/`, `/api/linkwarden/` and `/api/memos/`.
 
 #### Scenario: Node outside the subtree
 - **WHEN** a token rooted at "Reading" asks for a link in "Work"
@@ -297,7 +295,7 @@ A request authenticated with an app token SHALL only read and change nodes in th
 - **THEN** the token can't see that note, while a token with the note scope `all` can
 
 ### Requirement: Edit an app token
-`PATCH /api/app-tokens/{id}` with `rootId` and/or `rootCategoryId` SHALL change the root folder of an active `karakeep` or `linkwarden` token and the note scope of an active `karakeep` or `memos` token of the signed-in user and respond 200 with the token. `rootCategoryId` `null` sets the note scope `all`, and a category ID sets `category`. The same validation as on create applies (`invalid_root`, also for any `rootId` other than `null` on a `memos` token, and `invalid_root_category`). Any other field, including `name`, `app`, `expiresAt` and `secret`, responds 400 with `invalid_request` and changes nothing. A token that isn't active is rejected with 409 and `token_inactive`. An unknown ID or another user's token responds 404 with `not_found`. The token's secret, prefix, dates and status stay the same, and the next request with it uses the new scope.
+`PATCH /api/app-tokens/{id}` with `rootId`, `rootCategoryId` and/or `includeShared` SHALL change the root folder of an active `karakeep` or `linkwarden` token, and the note scope and `includeShared` of an active `karakeep` or `memos` token of the signed-in user, and respond 200 with the token. `includeShared` must be a boolean, and is only accepted for `karakeep` and `memos` tokens; otherwise the server responds 400 with `invalid_request`. `rootCategoryId` `null` sets the note scope `all`, and a category ID sets `category`. The same validation as on create applies (`invalid_root`, also for any `rootId` other than `null` on a `memos` token, and `invalid_root_category`). Any other field, including `name`, `app`, `expiresAt` and `secret`, responds 400 with `invalid_request` and changes nothing. A token that isn't active is rejected with 409 and `token_inactive`. An unknown ID or another user's token responds 404 with `not_found`. The token's secret, prefix, dates and status stay the same, and the next request with it uses the new scope.
 
 #### Scenario: Move to another folder
 - **WHEN** the user changes the root folder of their active token "Phone" from "Reading" to "Work"
@@ -319,6 +317,10 @@ A request authenticated with an app token SHALL only read and change nodes in th
 - **WHEN** a client sends `PATCH /api/app-tokens/{id}` with a `name`
 - **THEN** the server responds 400 with `invalid_request`, and the token is unchanged
 
+#### Scenario: Include shared notes
+- **WHEN** the user sends `PATCH /api/app-tokens/{id}` with `{"includeShared": true}` for an active Memos token
+- **THEN** the server responds 200 with `includeShared` `true`, and the next memo list with it also contains the notes shared with the user
+
 ### Requirement: Edit dialog
 The edit dialog SHALL show the token's name and app as text, and ask, for Karakeep and Linkwarden tokens, for the root folder (picked like in the create dialog, the current one preselected) and, for Karakeep and Memos tokens, for the root category (picked like in the create dialog, the current one preselected). Saving sends only the changed values and closes the dialog; the list then shows the new folder and category. A failed save shows a translated error and keeps the dialog open. All text SHALL be translated (English and German).
 
@@ -333,3 +335,57 @@ The edit dialog SHALL show the token's name and app as text, and ask, for Karake
 #### Scenario: Memos token
 - **WHEN** the user opens "Edit" on a Memos token
 - **THEN** the dialog shows only the root category choice
+
+### Requirement: Notes shared with the token's owner
+A `karakeep` or `memos` token SHALL have the setting `includeShared`, `false` unless it is set. `POST /api/app-tokens` SHALL accept `includeShared` as a boolean for these apps; for a `linkwarden` token, or when it isn't a boolean, the server responds 400 with `invalid_request`. `GET /api/app-tokens` and every token response SHALL contain `includeShared`, always `false` for `linkwarden` tokens and for tokens created before this setting.
+
+With `includeShared`, the token SHALL also reach every note shared with its owner (see the `note-sharing` capability), whatever the token's note scope, with the owner's level on it:
+- the note is listed and found with the token owner's own pinned and archived flags as its pinned and archived state; changing that state through the app changes only these flags, at either level;
+- changing its title or content needs the level `edit`; otherwise the app's not-found error is returned and nothing changes;
+- deleting it returns the app's not-found error and changes nothing, and attaching a file that isn't the note owner's fails as for any unknown attachment;
+- new notes are never created among the shared notes.
+
+In the Memos API, such a memo has the `creator` `users/<token owner id>`, because MoeMemos only knows its own user. The create dialog and the edit dialog SHALL show, for Karakeep and Memos tokens, a checkbox "Include notes shared with me" / "Mit mir geteilte Notizen einbeziehen", off by default, with the hint that the app can change them as far as the shares allow. The list of tokens SHALL show "Shared notes included" / "Inkl. geteilter Notizen" for a token with the setting on.
+
+#### Scenario: Off by default
+- **WHEN** Ann shared "Groceries" with Bob and Bob's Memos token was created without the setting
+- **THEN** MoeMemos doesn't list "Groceries"
+
+#### Scenario: Shared notes in Memos
+- **WHEN** Bob turns on "Include notes shared with me" for that token
+- **THEN** MoeMemos lists "Groceries" with Bob's own pinned state
+
+#### Scenario: Read level in the app
+- **WHEN** Bob has the level `read` on "Groceries" and changes its content in MoeMemos
+- **THEN** the server responds 404 with code `5`, and the note is unchanged
+
+#### Scenario: Pin in the app
+- **WHEN** Bob pins "Groceries" in MoeMemos
+- **THEN** it is pinned for Bob, and Ann's note keeps its version
+
+#### Scenario: Delete in the app
+- **WHEN** Bob deletes the memo "Groceries" with the level `edit`
+- **THEN** the server responds 404 with code `5`, and the note still exists
+
+#### Scenario: Karakeep favourite
+- **WHEN** Bob's Karakeep token has the setting on and the app sets `favourited: true` on the text bookmark "Groceries"
+- **THEN** "Groceries" is pinned for Bob only
+
+#### Scenario: Linkwarden
+- **WHEN** a client creates a `linkwarden` token with `includeShared` `true`
+- **THEN** the server responds 400 with `invalid_request`
+
+### Requirement: Notes shared through categories in apps
+With "Include notes shared with me", a `karakeep` or `memos` token SHALL also reach the notes in categories shared with its owner, with the owner's level on each note and their own pinned and archived flags, as for notes shared on their own (see "Notes shared with the token's owner"). Through a token, such notes can't be deleted, and new notes are never created in a shared category. The root category of a token SHALL be one of the user's own categories; the ID of a category shared with them responds 400 with `invalid_root_category`.
+
+#### Scenario: Notes of a shared category
+- **WHEN** Ann shared "Errands" with Bob, and Bob's Memos token has "Include notes shared with me"
+- **THEN** MoeMemos lists the notes of "Errands" with Bob's own pinned state
+
+#### Scenario: Delete through the app
+- **WHEN** Bob has the level `edit` on "Errands" and deletes the memo "Groceries" in MoeMemos
+- **THEN** the server responds 404 with code `5`, and the note still exists
+
+#### Scenario: Shared category as root
+- **WHEN** Bob creates a Karakeep token with `rootCategoryId` of Ann's shared "Errands"
+- **THEN** the server responds 400 with `invalid_root_category`

@@ -89,6 +89,16 @@ describe("edit mode", () => {
 });
 
 describe("editing controls", () => {
+	it("draws the heading line for titled sections only", async () => {
+		await openEditor([section("News"), section("Plain", { title: null })]);
+		expect(document.querySelector('[data-section-heading="News"]')).toHaveClass(
+			"border-b",
+		);
+		expect(
+			document.querySelector('[data-section-heading="Plain"]'),
+		).not.toHaveClass("border-b");
+	});
+
 	it("shows the controls on every section, also a borderless one", async () => {
 		await openEditor([section("Plain", { border: false })]);
 		expect(frame("Plain")).toHaveClass("outline-dashed");
@@ -240,6 +250,9 @@ describe("saving", () => {
 		const body = call.body as { version: number; sections: Section[] };
 		expect(body.version).toBe(3);
 		expect(body.sections.map((s) => s.title)).toEqual(["Links", "News"]);
+		// The new section is sent without an ID; the server creates it.
+		expect(body.sections[0].id).not.toBe("");
+		expect(body.sections[1].id).toBe("");
 		expect(
 			await screen.findByRole("heading", { level: 2, name: "News" }),
 		).toBeVisible();
@@ -262,27 +275,81 @@ describe("saving", () => {
 		expect(screen.getByRole("heading", { name: "News" })).toBeVisible();
 	});
 
-	it("reports a conflict and reloads the current layout", async () => {
-		const { api, user } = await openEditor([section("Links")], {
+	it("asks after a conflict and saves anyway with override", async () => {
+		const { api, user, router } = await openEditor([section("Links")], {
+			"PUT /api/dashboards/d1/layout": ({ body }: { body: unknown }) => {
+				const sent = body as { override: boolean; sections: Section[] };
+				return sent.override
+					? {
+							body: {
+								version: 6,
+								sections: [...sent.sections, section("Theirs")],
+							},
+						}
+					: apiError(409, "layout_conflict");
+			},
+		});
+		await addTopLevel(user, "News");
+		await user.click(screen.getByRole("button", { name: "Save and exit" }));
+		const alert = await screen.findByRole("alert");
+		expect(alert).toHaveTextContent(
+			"This dashboard was changed while you were editing. Save your version anyway?",
+		);
+
+		await user.click(
+			within(alert).getByRole("button", { name: "Save anyway" }),
+		);
+		await waitFor(() => expect(router.state.location.search).toEqual({}));
+		const calls = api.callsTo("PUT", "/api/dashboards/d1/layout");
+		expect(
+			calls.map((c) => (c.body as { override: boolean }).override),
+		).toEqual([false, true]);
+		expect((calls[1].body as { version: number }).version).toBe(3);
+		expect(
+			await screen.findByRole("heading", { level: 2, name: "Theirs" }),
+		).toBeVisible();
+		expect(
+			screen.getByRole("heading", { level: 2, name: "News" }),
+		).toBeVisible();
+	});
+
+	it("discards the draft after a conflict and shows the current layout", async () => {
+		const { api, user, router } = await openEditor([section("Links")], {
 			"PUT /api/dashboards/d1/layout": apiError(409, "layout_conflict"),
 		});
 		await addTopLevel(user, "News");
 		await user.click(screen.getByRole("button", { name: "Save and exit" }));
 		const alert = await screen.findByRole("alert");
-		expect(alert).toHaveTextContent("This dashboard was changed elsewhere.");
 
 		api.set({
 			"GET /api/u/ann/home": {
 				body: viewData([section("Theirs")], { layoutVersion: 5 }),
 			},
 		});
-		await user.click(within(alert).getByRole("button", { name: "Reload" }));
+		await user.click(
+			within(alert).getByRole("button", { name: "Discard my changes" }),
+		);
+		await waitFor(() => expect(router.state.location.search).toEqual({}));
 		expect(
-			await screen.findByRole("heading", { name: "Theirs" }),
+			await screen.findByRole("heading", { level: 2, name: "Theirs" }),
 		).toBeVisible();
 		expect(screen.queryByRole("heading", { name: "News" })).toBeNull();
-		expect(screen.getByRole("button", { name: "Save and exit" })).toBeVisible();
-		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it("keeps editing after a conflict", async () => {
+		const { user, router } = await openEditor([section("Links")], {
+			"PUT /api/dashboards/d1/layout": apiError(409, "layout_conflict"),
+		});
+		await addTopLevel(user, "News");
+		await user.click(screen.getByRole("button", { name: "Save and exit" }));
+		const alert = await screen.findByRole("alert");
+		await user.click(
+			within(alert).getByRole("button", { name: "Keep editing" }),
+		);
+
+		await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+		expect(router.state.location.search).toEqual({ edit: true });
+		expect(screen.getByRole("heading", { name: "News" })).toBeVisible();
 	});
 });
 
@@ -495,7 +562,7 @@ describe("dashboard settings", () => {
 		expect(within(dialog).getByLabelText("Title")).toHaveValue("Home");
 		expect(within(dialog).getByLabelText("Address")).toHaveValue("home");
 		expect(within(dialog).getByLabelText("Default dashboard")).toBeChecked();
-		expect(within(dialog).getByLabelText("Public")).toBeChecked();
+		expect(within(dialog).queryByLabelText("Public")).toBeNull();
 	});
 
 	it("stays on the page after a title change", async () => {

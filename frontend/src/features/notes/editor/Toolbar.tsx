@@ -98,7 +98,13 @@ const keepSelection = (event: { preventDefault: () => void }) =>
 	event.preventDefault();
 
 /** The formatting toolbar of the note editor. */
-export function Toolbar({ disabled }: { disabled: boolean }) {
+export function Toolbar({
+	disabled,
+	attachDisabled = false,
+}: {
+	disabled: boolean;
+	attachDisabled?: boolean;
+}) {
 	const { t } = useTranslation();
 	const [editor] = useLexicalComposerContext();
 	const [active, setActive] = useState<Active>(none);
@@ -191,7 +197,7 @@ export function Toolbar({ disabled }: { disabled: boolean }) {
 				</button>
 			))}
 			<LinkButton current={active.link} disabled={disabled} />
-			<AttachButton disabled={disabled} />
+			<AttachButton disabled={disabled || attachDisabled} />
 			<button
 				type="button"
 				className={toolButton}

@@ -27,15 +27,26 @@ export type CategoryDialogTarget =
 
 export const maxCategoryTitle = 200;
 
-/** onSaved gets the created or edited category, before the dialog closes. */
+/**
+ * onSaved gets the created or edited category, before the dialog closes.
+ * categories are those the target's subtree is looked up in. parentChoices,
+ * for a category of someone else, are the only parents offered, without
+ * "None"; by default every category outside the subtree and "None" are.
+ * With symbolsOnly, only a symbol can be chosen as icon, and the icon is sent
+ * only when it was changed.
+ */
 export function CategoryDialog({
 	target,
 	categories,
+	parentChoices,
+	symbolsOnly = false,
 	onClose,
 	onSaved,
 }: {
 	target: CategoryDialogTarget | null;
 	categories: NoteCategory[];
+	parentChoices?: NoteCategory[];
+	symbolsOnly?: boolean;
 	onClose: () => void;
 	onSaved?: (category: NoteCategory) => void;
 }) {
@@ -54,6 +65,8 @@ export function CategoryDialog({
 							key={"category" in target ? target.category.id : "new"}
 							target={target}
 							categories={categories}
+							parentChoices={parentChoices}
+							symbolsOnly={symbolsOnly}
 							onClose={onClose}
 							onSaved={onSaved}
 						/>
@@ -67,11 +80,15 @@ export function CategoryDialog({
 function CategoryForm({
 	target,
 	categories,
+	parentChoices,
+	symbolsOnly,
 	onClose,
 	onSaved,
 }: {
 	target: CategoryDialogTarget;
 	categories: NoteCategory[];
+	parentChoices?: NoteCategory[];
+	symbolsOnly: boolean;
 	onClose: () => void;
 	onSaved?: (category: NoteCategory) => void;
 }) {
@@ -82,6 +99,7 @@ function CategoryForm({
 	const [icon, setIcon] = useState<IconChoice>(
 		iconChoice(editing?.icon ?? null),
 	);
+	const [iconChanged, setIconChanged] = useState(false);
 	const [colour, setColour] = useState<NoteColour | null>(
 		editing?.color ?? null,
 	);
@@ -96,9 +114,9 @@ function CategoryForm({
 	const excluded = editing
 		? subtreeIds(categories, editing.id)
 		: new Set<string>();
-	const parents = flatten(buildTree(categories, i18n.language)).filter(
-		(n) => !excluded.has(n.category.id),
-	);
+	const parents = flatten(
+		buildTree(parentChoices ?? categories, i18n.language),
+	).filter((n) => !excluded.has(n.category.id));
 
 	const trimmed = title.trim();
 	const titleError = !trimmed
@@ -109,15 +127,16 @@ function CategoryForm({
 
 	const save = useMutation({
 		mutationFn: () => {
-			const fields = {
-				title: trimmed,
-				icon: noteIcon(icon),
-				color: colour,
-				parentId,
-			};
+			const fields = { title: trimmed, color: colour, parentId };
+			const withIcon = { ...fields, icon: noteIcon(icon) };
+			// The icon of someone else's category may be an image of its owner,
+			// which only the owner can set: keep it unless it was changed.
 			return editing
-				? updateCategory(editing.id, fields)
-				: createCategory(fields);
+				? updateCategory(
+						editing.id,
+						symbolsOnly && !iconChanged ? fields : withIcon,
+					)
+				: createCategory(withIcon);
 		},
 		onSuccess: (category) => {
 			void queryClient.invalidateQueries({ queryKey: noteCategoriesQueryKey });
@@ -161,7 +180,14 @@ function CategoryForm({
 					{titleError}
 				</p>
 			)}
-			<IconChooser value={icon} onChange={setIcon} />
+			<IconChooser
+				value={icon}
+				onChange={(choice) => {
+					setIcon(choice);
+					setIconChanged(true);
+				}}
+				symbolsOnly={symbolsOnly}
+			/>
 			<fieldset>
 				<legend className="text-sm font-medium">
 					{t("notes.colours.label")}
@@ -181,7 +207,9 @@ function CategoryForm({
 					onChange={(e) => setParentId(e.target.value || null)}
 					className={textInput}
 				>
-					<option value="">{t("notes.categories.dialog.noParent")}</option>
+					{!parentChoices && (
+						<option value="">{t("notes.categories.dialog.noParent")}</option>
+					)}
 					{parents.map((n) => (
 						<option key={n.category.id} value={n.category.id}>
 							{`${" ".repeat(n.depth)}${n.category.title}`}

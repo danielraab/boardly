@@ -34,6 +34,8 @@ export type AppToken = {
 	noteScope: NoteScope;
 	/** The root category for the scope "category", null once it was deleted. */
 	rootCategoryId: string | null;
+	/** Karakeep and Memos: the app also reaches the notes shared with the user. */
+	includeShared: boolean;
 	createdAt: string;
 	lastUsedAt: string | null;
 	expiresAt: string | null;
@@ -51,6 +53,8 @@ export type NewAppToken = {
 	rootId?: string;
 	/** Karakeep and Memos only: a root category, or null for all notes. */
 	rootCategoryId?: string | null;
+	/** Karakeep and Memos only: also reach the notes shared with the user. */
+	includeShared?: boolean;
 	/** RFC 3339, or null for no expiry. */
 	expiresAt: string | null;
 };
@@ -73,6 +77,7 @@ export function createAppToken(token: NewAppToken) {
 export type AppTokenPatch = {
 	rootId?: string;
 	rootCategoryId?: string | null;
+	includeShared?: boolean;
 };
 
 export function updateAppToken(id: string, patch: AppTokenPatch) {

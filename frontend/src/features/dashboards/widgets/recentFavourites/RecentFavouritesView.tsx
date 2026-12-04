@@ -44,7 +44,9 @@ export function RecentFavouritesView({
 	if ("missing" in data) {
 		body = (
 			<p className="text-muted">
-				{t("dashboards.widgets.recentFavourites.missing")}
+				{data.missing === "access"
+					? t("dashboards.widgets.folderUnavailable")
+					: t("dashboards.widgets.recentFavourites.missing")}
 			</p>
 		);
 	} else if (data.links.length === 0) {

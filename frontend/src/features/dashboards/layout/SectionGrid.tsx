@@ -7,6 +7,8 @@ import {
 import {
 	ChevronDown,
 	ChevronRight,
+	CircleSlash,
+	EyeOff,
 	GripVertical,
 	LayoutGrid,
 	Plus,
@@ -24,9 +26,11 @@ import { useStoredIdSet } from "#/lib/useStoredIdSet";
 import {
 	type ContentWidget,
 	isSection,
+	ownerName,
 	type Section,
 	type Widget,
 } from "../api";
+import { useOwnsWidget } from "../currentDashboard";
 import { findKind, widgetKinds, widgetLabel } from "../widgets/registry";
 import { containerId, useEditor } from "./editor";
 import { maxDepth } from "./layoutTree";
@@ -353,7 +357,12 @@ function SectionFrame({
 			}}
 		>
 			{(section.title || editor) && (
-				<div className="flex min-w-0 items-center gap-2">
+				// A line under the title shows where the section's content starts
+				// and how wide the section is, also without a border.
+				<div
+					data-section-heading={section.id}
+					className={`flex min-w-0 items-center gap-2 ${section.title && !collapsed ? "border-b border-line pb-2" : ""}`}
+				>
 					{handle}
 					{collapsible && (
 						<button
@@ -541,6 +550,10 @@ function WidgetFrame({
 			? `rounded-xl p-2 outline-2 -outline-offset-2 outline-dashed ${editor.dropTarget?.blocked ? "outline-red-700" : "outline-ink"}`
 			: "rounded-xl p-2 outline-2 outline-dashed -outline-offset-2 outline-line";
 	const Icon = kind?.icon ?? LayoutGrid;
+	const mine = useOwnsWidget(widget);
+	// Someone else's widget shows its saved data in edit mode too, and can't
+	// be used there: only its owner gets the live preview.
+	const editingOther = editor !== null && !mine;
 
 	return (
 		<div
@@ -570,15 +583,52 @@ function WidgetFrame({
 					</button>
 				</div>
 			)}
-			<div className="min-w-0 flex-1 overflow-x-auto">
-				{kind && (
-					<kind.View
-						widget={widget}
-						editing={editor !== null}
-						headingLevel={Math.min(level + 1, 6)}
-					/>
+			<div
+				className="min-w-0 flex-1 overflow-x-auto"
+				inert={editingOther || undefined}
+			>
+				{widget.state === "hidden" || widget.state === "unavailable" ? (
+					<WidgetPlaceholder widget={widget} />
+				) : (
+					kind && (
+						<kind.View
+							widget={widget}
+							editing={editor !== null && mine}
+							headingLevel={Math.min(level + 1, 6)}
+						/>
+					)
 				)}
 			</div>
+		</div>
+	);
+}
+
+/**
+ * What stands in for a widget the viewer may not see: a placeholder naming
+ * its owner, for people who can edit, or a widget whose owner lost access.
+ */
+function WidgetPlaceholder({ widget }: { widget: ContentWidget }) {
+	const { t } = useTranslation();
+	const name = ownerName(widget.owner);
+	const hidden = widget.state === "hidden";
+	const Icon = hidden ? EyeOff : CircleSlash;
+	return (
+		<div className="flex items-start gap-2 rounded-lg border border-dashed border-line px-3 py-3 text-sm text-muted">
+			<Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+			<p className="min-w-0">
+				{hidden ? (
+					t("dashboards.widgets.onlyVisibleTo", { name })
+				) : (
+					<>
+						{t("dashboards.widgets.unavailable")}
+						{name && (
+							<span className="block">
+								{t("dashboards.widgets.noAccess", { name })}
+							</span>
+						)}
+					</>
+				)}
+			</p>
 		</div>
 	);
 }

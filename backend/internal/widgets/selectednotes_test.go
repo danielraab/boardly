@@ -80,11 +80,15 @@ func TestSelectedNotesResolve(t *testing.T) {
 		raw, _ := json.Marshal(selectedNotesConfig{NoteIDs: ids, Size: "M", ShowIfPublic: public})
 		return selectedNotesWidget(string(raw))
 	}
+	// A note of someone else that isn't shared with Ann is refused.
+	if err := f.save(cfg(true, roses.ID, bobs.ID)); !errors.Is(err, dashboards.ErrInvalidLayout) {
+		t.Fatalf("other user's note: err = %v, want ErrInvalidLayout", err)
+	}
 	if err := f.save(
 		cfg(false, roses.ID, plumber.ID),
-		cfg(true, roses.ID, gone.ID, plumber.ID, bobs.ID),
+		cfg(true, roses.ID, gone.ID, plumber.ID),
 		cfg(true, draft.ID, roses.ID),
-		cfg(true, gone.ID, bobs.ID),
+		cfg(true, gone.ID),
 	); err != nil {
 		t.Fatal(err)
 	}

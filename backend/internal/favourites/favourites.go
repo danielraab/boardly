@@ -39,8 +39,25 @@ type Node struct {
 	// Create and Update), never by the loaders that widgets use.
 	Description    *string `json:"description,omitempty"`
 	PreviewImageID *string `json:"previewImageId,omitempty"`
-	// CreatedAt is only set by Tree.
+	// CreatedAt is only set by Tree and SharedTree.
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
+	// CreatedBy is the person who added the node when it isn't the tree's
+	// owner and their account still exists. Only Tree, SharedTree and
+	// SetCreatedBy set it, never the loaders that widgets use.
+	CreatedBy *Person `json:"createdBy,omitempty"`
+	// Level is set by the shared listing on folders where the viewer's level
+	// is higher than on the folder above.
+	Level Level `json:"level,omitempty"`
+	// Shared marks the owner's folders that are shared with someone. Only
+	// Tree sets it.
+	Shared bool `json:"shared,omitempty"`
+}
+
+// Person is a user as others see them: never with an email address.
+type Person struct {
+	ID   string  `json:"id"`
+	Slug string  `json:"slug"`
+	Name *string `json:"name"`
 }
 
 // Tag is a tag of a user.
@@ -106,6 +123,9 @@ type NewNode struct {
 	Tags        []string
 	Description *string
 	First       bool
+	// CreatedBy is the user who creates the node: someone the folder is
+	// shared with, or empty for the tree's owner.
+	CreatedBy string
 }
 
 // Patch changes a node. Nil fields stay unchanged. An empty link title or
@@ -138,10 +158,10 @@ type row struct {
 func (s *Store) EnsureRoot(ctx context.Context, q db.Querier, userID string) (string, error) {
 	now := db.FormatTime(s.Now())
 	if _, err := q.ExecContext(ctx,
-		`INSERT INTO favourite_nodes (id, user_id, parent_id, kind, position, title, url, created_at, updated_at)
-		 VALUES (?, ?, NULL, 'folder', 0, NULL, NULL, ?, ?)
+		`INSERT INTO favourite_nodes (id, user_id, parent_id, kind, position, title, url, created_by, created_at, updated_at)
+		 VALUES (?, ?, NULL, 'folder', 0, NULL, NULL, ?, ?, ?)
 		 ON CONFLICT (user_id) WHERE parent_id IS NULL DO NOTHING`,
-		uuid.NewString(), userID, now, now,
+		uuid.NewString(), userID, userID, now, now,
 	); err != nil {
 		return "", err
 	}
@@ -159,10 +179,75 @@ func (s *Store) Tree(ctx context.Context, userID string) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	n, err := s.tree(ctx, userID, rootID, false)
+	if err != nil || n == nil {
+		return n, err
+	}
+	return n, s.markShared(ctx, userID, n)
+}
 
+// markShared sets Shared on the folders of the owner's tree that have a share.
+func (s *Store) markShared(ctx context.Context, ownerID string, root *Node) error {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT id, parent_id, kind, position, title, url, description, preview_image_id, created_at FROM favourite_nodes
-		 WHERE user_id = ? ORDER BY parent_id, position`, userID)
+		`SELECT DISTINCT favourite_folder_id FROM shares WHERE owner_id = ? AND favourite_folder_id IS NOT NULL`, ownerID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	shared := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		shared[id] = true
+	}
+	if err := rows.Err(); err != nil || len(shared) == 0 {
+		return err
+	}
+	var walk func(n *Node)
+	walk = func(n *Node) {
+		n.Shared = shared[n.ID]
+		for _, c := range n.Children {
+			walk(c)
+		}
+	}
+	walk(root)
+	return nil
+}
+
+// SharedTree returns the owner's folder rootID with everything below it, as
+// Tree does for a whole tree. It returns ErrNotFound when the owner has no
+// folder with that ID. Callers check the viewer's access first.
+func (s *Store) SharedTree(ctx context.Context, ownerID, rootID string) (*Node, error) {
+	n, err := s.tree(ctx, ownerID, rootID, true)
+	if err != nil {
+		return nil, err
+	}
+	if n == nil || n.Kind != KindFolder {
+		return nil, ErrNotFound
+	}
+	return n, nil
+}
+
+// tree loads the owner's nodes, all of them or with scoped only those below
+// rootID, and returns the node rootID with its children.
+func (s *Store) tree(ctx context.Context, userID, rootID string, scoped bool) (*Node, error) {
+	from, where, args := `favourite_nodes n`, `WHERE n.user_id = ?`, []any{userID}
+	tagFrom, tagArgs := `favourite_node_tags nt JOIN tags t ON t.id = nt.tag_id WHERE t.user_id = ?`, []any{userID}
+	prefix := ""
+	if scoped {
+		prefix = subtreeCTE
+		from, where, args = `favourite_nodes n JOIN sub ON sub.id = n.id`, ``, []any{rootID, userID}
+		tagFrom, tagArgs = `favourite_node_tags nt JOIN sub ON sub.id = nt.node_id JOIN tags t ON t.id = nt.tag_id`, []any{rootID, userID}
+	}
+	rows, err := s.DB.QueryContext(ctx, prefix+`
+		SELECT n.id, n.parent_id, n.kind, n.position, n.title, n.url, n.description, n.preview_image_id, n.created_at,
+		       c.id, c.slug, c.name
+		FROM `+from+`
+		LEFT JOIN users c ON c.id = n.created_by AND n.created_by <> n.user_id
+		`+where+`
+		ORDER BY n.parent_id, n.position`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +257,10 @@ func (s *Store) Tree(ctx context.Context, userID string) (*Node, error) {
 	for rows.Next() {
 		var r row
 		var created string
-		if err := rows.Scan(&r.id, &r.parentID, &r.kind, &r.position, &r.title, &r.url, &r.description, &r.previewImageID, &created); err != nil {
+		var byID, bySlug sql.NullString
+		var byName *string
+		if err := rows.Scan(&r.id, &r.parentID, &r.kind, &r.position, &r.title, &r.url, &r.description, &r.previewImageID, &created,
+			&byID, &bySlug, &byName); err != nil {
 			return nil, err
 		}
 		n := r.node()
@@ -182,6 +270,9 @@ func (s *Store) Tree(ctx context.Context, userID string) (*Node, error) {
 			return nil, err
 		}
 		n.CreatedAt = &createdAt
+		if byID.Valid {
+			n.CreatedBy = &Person{ID: byID.String, Slug: bySlug.String, Name: byName}
+		}
 		nodes[r.id] = n
 		order = append(order, r)
 	}
@@ -189,14 +280,13 @@ func (s *Store) Tree(ctx context.Context, userID string) (*Node, error) {
 		return nil, err
 	}
 	for _, r := range order {
-		if parent := nodes[r.parentID.String]; r.parentID.Valid && parent != nil {
+		if parent := nodes[r.parentID.String]; r.parentID.Valid && parent != nil && r.id != rootID {
 			parent.Children = append(parent.Children, nodes[r.id])
 		}
 	}
 
-	tagRows, err := s.DB.QueryContext(ctx,
-		`SELECT nt.node_id, t.name FROM favourite_node_tags nt JOIN tags t ON t.id = nt.tag_id
-		 WHERE t.user_id = ? ORDER BY t.name_key`, userID)
+	tagRows, err := s.DB.QueryContext(ctx, prefix+`
+		SELECT nt.node_id, t.name FROM `+tagFrom+` ORDER BY t.name_key`, tagArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -214,6 +304,28 @@ func (s *Store) Tree(ctx context.Context, userID string) (*Node, error) {
 		return nil, err
 	}
 	return nodes[rootID], nil
+}
+
+// SetCreatedBy sets CreatedBy on each node that someone other than its
+// owner created, as Tree does.
+func (s *Store) SetCreatedBy(ctx context.Context, nodes ...*Node) error {
+	for _, n := range nodes {
+		var byID, bySlug sql.NullString
+		var byName *string
+		err := s.DB.QueryRowContext(ctx,
+			`SELECT c.id, c.slug, c.name FROM favourite_nodes n
+			 JOIN users c ON c.id = n.created_by AND n.created_by <> n.user_id WHERE n.id = ?`, n.ID,
+		).Scan(&byID, &bySlug, &byName)
+		if errors.Is(err, sql.ErrNoRows) {
+			n.CreatedBy = nil
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		n.CreatedBy = &Person{ID: byID.String, Slug: bySlug.String, Name: byName}
+	}
+	return nil
 }
 
 // Subtree returns the user's folder folderID with everything inside it, in
@@ -342,12 +454,16 @@ func (s *Store) Create(ctx context.Context, userID string, n NewNode) (*Node, er
 		return nil, err
 	}
 
+	createdBy := n.CreatedBy
+	if createdBy == "" {
+		createdBy = userID
+	}
 	id := uuid.NewString()
 	now := db.FormatTime(s.Now())
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO favourite_nodes (id, user_id, parent_id, kind, position, title, url, description, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, userID, parentID, n.Kind, position, title, link, description, now, now,
+		`INSERT INTO favourite_nodes (id, user_id, parent_id, kind, position, title, url, description, created_by, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, userID, parentID, n.Kind, position, title, link, description, createdBy, now, now,
 	); err != nil {
 		return nil, err
 	}

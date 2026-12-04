@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"boardly/internal/presence"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,12 +20,15 @@ import (
 	"boardly/internal/export"
 	"boardly/internal/favourites"
 	"boardly/internal/feeds"
+	"boardly/internal/groups"
 	"boardly/internal/images"
+	"boardly/internal/invitations"
 	"boardly/internal/legal"
 	"boardly/internal/media"
 	"boardly/internal/notes"
 	"boardly/internal/offline"
 	"boardly/internal/ratelimit"
+	"boardly/internal/shares"
 	"boardly/internal/users"
 )
 
@@ -41,14 +45,22 @@ const (
 const maxBodyBytes = 64 << 10
 
 type api struct {
-	auth        *auth.Service
-	users       *users.Store
-	favourites  *favourites.Store
-	dashboards  *dashboards.Store
-	notes       *notes.Store
+	auth       *auth.Service
+	users      *users.Store
+	favourites *favourites.Store
+	dashboards *dashboards.Store
+	notes      *notes.Store
+	// presence records which editors have a note open.
+	presence    *presence.Registry
 	media       *media.Store
 	feeds       *feeds.Store
 	feedLimiter *ratelimit.Limiter
+	// groups, shares and invitations let users give others access;
+	// invitationLimiter limits the invitations per user.
+	groups            *groups.Store
+	shares            *shares.Store
+	invitations       *invitations.Store
+	invitationLimiter *ratelimit.Window
 	// directory searches radio-browser.info; searchLimiter limits it per user.
 	directory     *media.Directory
 	searchLimiter *ratelimit.Limiter

@@ -23,6 +23,8 @@ func dashboardsError(err error) error {
 		return NewError(http.StatusBadRequest, "invalid_layout", err.Error())
 	case errors.Is(err, dashboards.ErrLayoutConflict):
 		return NewError(http.StatusConflict, "layout_conflict", "The dashboard was changed elsewhere")
+	case errors.Is(err, dashboards.ErrLayoutForbidden):
+		return NewError(http.StatusForbidden, "layout_forbidden", "Only a widget's owner and the dashboard's owner can delete it")
 	case errors.Is(err, dashboards.ErrInvalidColumns):
 		return NewError(http.StatusBadRequest, "invalid_columns",
 			"Column counts need 1 to 12 with mobile not above desktop, and the breakpoint 640, 768 or 1024")
@@ -108,10 +110,12 @@ func (a *api) viewDashboard(w http.ResponseWriter, r *http.Request) error {
 // maxLayoutBytes caps a layout request; 500 widgets fit well within it.
 const maxLayoutBytes = 256 << 10
 
-// saveLayout replaces a dashboard's layout if the submitted version is current.
+// saveLayout saves the layout of a dashboard the user owns or can edit, if
+// the submitted version is current or override is set.
 func (a *api) saveLayout(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
 		Version  *int                `json:"version"`
+		Override bool                `json:"override"`
 		Sections []dashboards.Widget `json:"sections"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxLayoutBytes))
@@ -123,7 +127,7 @@ func (a *api) saveLayout(w http.ResponseWriter, r *http.Request) error {
 		return NewError(http.StatusBadRequest, "invalid_layout", "The layout needs a version and sections")
 	}
 	user, _ := CurrentUser(r.Context())
-	l, err := a.dashboards.SaveLayout(r.Context(), user.ID, r.PathValue("id"), *body.Version, body.Sections)
+	l, err := a.dashboards.SaveLayout(r.Context(), user.ID, r.PathValue("id"), *body.Version, body.Override, body.Sections)
 	if err != nil {
 		return dashboardsError(err)
 	}

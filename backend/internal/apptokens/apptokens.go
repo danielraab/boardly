@@ -83,6 +83,9 @@ var (
 	ErrInvalidExpiry       = errors.New("expiry is not in the future")
 	ErrInactive            = errors.New("app token is not active")
 	ErrActive              = errors.New("app token is active")
+	// ErrInvalidIncludeShared means shared notes were asked for a token
+	// without notes.
+	ErrInvalidIncludeShared = errors.New("shared notes need a token with notes")
 	// ErrInvalidToken is returned by Authenticate for every rejected secret.
 	ErrInvalidToken = errors.New("invalid app token")
 )
@@ -98,12 +101,15 @@ type Token struct {
 	NoteScope NoteScope `json:"noteScope"`
 	// RootCategoryID is the root category for NoteScopeCategory, nil when
 	// it was deleted, and nil for the other scopes.
-	RootCategoryID *string    `json:"rootCategoryId"`
-	CreatedAt      time.Time  `json:"createdAt"`
-	LastUsedAt     *time.Time `json:"lastUsedAt"`
-	ExpiresAt      *time.Time `json:"expiresAt"`
-	RevokedAt      *time.Time `json:"revokedAt"`
-	Status         Status     `json:"status"`
+	RootCategoryID *string `json:"rootCategoryId"`
+	// IncludeShared lets a Karakeep or Memos token also reach the notes
+	// shared with its owner. It is always false for Linkwarden tokens.
+	IncludeShared bool       `json:"includeShared"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	LastUsedAt    *time.Time `json:"lastUsedAt"`
+	ExpiresAt     *time.Time `json:"expiresAt"`
+	RevokedAt     *time.Time `json:"revokedAt"`
+	Status        Status     `json:"status"`
 }
 
 // NewToken is a token to create. A nil ExpiresAt means it never expires.
@@ -114,6 +120,7 @@ type NewToken struct {
 	App            App
 	RootID         string
 	RootCategoryID *string
+	IncludeShared  bool
 	ExpiresAt      *time.Time
 }
 
@@ -123,6 +130,7 @@ type NewToken struct {
 type Patch struct {
 	RootID         *string
 	RootCategoryID **string
+	IncludeShared  *bool
 }
 
 // Store reads and writes app tokens.
@@ -136,7 +144,7 @@ func NewStore(database *sql.DB) *Store {
 	return &Store{DB: database, Now: time.Now}
 }
 
-const columns = `id, user_id, name, app, prefix, root_id, note_scope, root_category_id, created_at, last_used_at, expires_at, revoked_at`
+const columns = `id, user_id, name, app, prefix, root_id, note_scope, root_category_id, include_shared, created_at, last_used_at, expires_at, revoked_at`
 
 // Create stores a new token for the user and returns it with its secret.
 // The secret can't be read again later.
@@ -163,6 +171,9 @@ func (s *Store) Create(ctx context.Context, userID string, n NewToken) (Token, s
 	if err != nil {
 		return Token{}, "", err
 	}
+	if n.IncludeShared && !n.App.hasNotes() {
+		return Token{}, "", ErrInvalidIncludeShared
+	}
 
 	secret := NewSecret()
 	var expires *string
@@ -172,9 +183,9 @@ func (s *Store) Create(ctx context.Context, userID string, n NewToken) (Token, s
 	}
 	id := uuid.NewString()
 	if _, err := s.DB.ExecContext(ctx,
-		`INSERT INTO app_tokens (id, user_id, name, app, root_id, note_scope, root_category_id, token_hash, prefix, created_at, expires_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, userID, name, n.App, rootID, scope, n.RootCategoryID, Hash(secret), secret[:PrefixLength], db.FormatTime(now), expires,
+		`INSERT INTO app_tokens (id, user_id, name, app, root_id, note_scope, root_category_id, include_shared, token_hash, prefix, created_at, expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, userID, name, n.App, rootID, scope, n.RootCategoryID, n.IncludeShared, Hash(secret), secret[:PrefixLength], db.FormatTime(now), expires,
 	); err != nil {
 		return Token{}, "", err
 	}
@@ -262,6 +273,14 @@ func (s *Store) Update(ctx context.Context, userID, id string, p Patch) (Token, 
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE app_tokens SET note_scope = ?, root_category_id = ? WHERE id = ?`, scope, *p.RootCategoryID, id,
 		); err != nil {
+			return Token{}, err
+		}
+	}
+	if p.IncludeShared != nil {
+		if !t.App.hasNotes() {
+			return Token{}, ErrInvalidIncludeShared
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE app_tokens SET include_shared = ? WHERE id = ?`, *p.IncludeShared, id); err != nil {
 			return Token{}, err
 		}
 	}
@@ -407,7 +426,7 @@ func scan(row scanner, now time.Time) (Token, error) {
 	var t Token
 	var rootID, rootCategoryID, lastUsed, expires, revoked sql.NullString
 	var created string
-	if err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.App, &t.Prefix, &rootID, &t.NoteScope, &rootCategoryID, &created, &lastUsed, &expires, &revoked); err != nil {
+	if err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.App, &t.Prefix, &rootID, &t.NoteScope, &rootCategoryID, &t.IncludeShared, &created, &lastUsed, &expires, &revoked); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Token{}, ErrNotFound
 		}

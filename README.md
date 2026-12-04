@@ -26,7 +26,9 @@ There are no passwords. Users sign in with:
 By default anyone can sign up. Set `BOARDLY_ALLOW_REGISTRATION=false` to close registration once your
 users have accounts (see [Sign-in](#sign-in)).
 
-All data (dashboards, favourites, API tokens) belongs to a single user.
+All data (dashboards, favourites, API tokens) belongs to a single user. Dashboards, favourite
+folders, notes and note categories can be shared with other people and groups (see [Sharing dashboards](#sharing-dashboards),
+[Sharing favourite folders](#sharing-favourite-folders) and [Sharing notes](#sharing-notes)).
 
 Users can download all their data on **Settings → Import / Export** (see
 [Exporting your data](#exporting-your-data)), and delete their own account on **Settings → Profile**,
@@ -190,7 +192,9 @@ user menu). Each dashboard has a title, an address, and two flags:
 - **Default**: the default dashboard is shown on `/` when you're signed in. You can have at most one.
   Without one, `/` asks you to create your first dashboard or pick a default.
 - **Public**: anyone with the address can see a public dashboard, also without signing in. Private
-  dashboards are only visible to their owner. Everyone else gets "page not found".
+  dashboards are only visible to their owner and the people they are
+  [shared with](#sharing-dashboards). Everyone else gets "page not found". This is set in the
+  dashboard's **Share** dialog.
 
 Every dashboard has its own address, `/<user-slug>/<dashboard-slug>`, for example `/ann/home`:
 
@@ -205,7 +209,71 @@ Every dashboard has its own address, `/<user-slug>/<dashboard-slug>`, for exampl
 - `/<user-slug>` alone redirects to `/`.
 
 With more than one dashboard to choose from, the header shows the current dashboard's title next to
-"Boardly" as a dropdown for switching. Visitors only see the owner's public dashboards there.
+"Boardly" as a dropdown for switching. Visitors only see the owner's dashboards they have access to
+there.
+
+#### Sharing dashboards
+
+**Share** in a dashboard's actions menu, or on the **Dashboards** page, gives other people access
+without making the dashboard public: **Can view** or **Can edit**, chosen for each invitation and
+group and changeable later in the list. There is no way to look up other users. Instead:
+
+- **Invite by email address.** The address is listed as "Invited" whether or not it has an account,
+  so inviting never reveals who uses this Boardly. An address with an account gets a link to accept.
+  An address without one gets a notice that someone tried to share something on Boardly, with no
+  details and no link, at most once a day. After signing up with that address within 14 days, the
+  invitation is waiting on the **Shared with me** page. Each user can create 30 invitations per hour.
+- **Share with a group.** On the **Groups** page (`/groups`), any user can create a group and invite
+  people to it. Group admins manage the members and roles, and a group always keeps at least one.
+  Anyone a group admin adds gets access to what is shared with the group. Leaving a group ends the
+  shares you made with it.
+
+Nobody gets access without accepting. Dashboards shared with you are listed on **Shared with me**
+(`/shared`). With **Can view**, you see them like a visitor of a public dashboard: read-only, and
+only with widgets that have **Show to other viewers** on.
+
+With **Can edit**, **Edit layout** is in the dashboard's actions menu. Title, address, columns,
+**Public** and sharing stay with the dashboard's owner. Every widget belongs to whoever added it:
+
+- A widget shows its owner's data, and only its owner can change its settings or use its data, for
+  example tick a task in a note. That also applies to the dashboard's owner.
+- Anyone who can edit can move and resize every widget. Editors delete their own widgets. The
+  dashboard's owner can delete any widget, and editors can't delete a section that holds someone
+  else's.
+- A widget added by an editor is never shown on the public dashboard, only to people the dashboard
+  is shared with, and only with **Show to other viewers** on. People who can edit see a placeholder
+  with the owner's name for widgets whose data they can't see, so they can still move them.
+- When an editor loses edit access, their widgets show "This content isn't available" until they
+  get it back. When their account is deleted, their widgets go with it.
+
+When someone saved the layout while you were editing, saving asks whether to **Save anyway**. That
+keeps your layout, but never removes widgets added in the meantime or brings back ones deleted in
+the meantime.
+
+#### Sharing favourite folders
+
+On the **Favourites** page, **Share** on any of your folders (except the top level) opens the same
+dialog, without **Public**. Sharing a folder shares everything in it, also what is added later, with
+**Can view** or **Can edit**, by invitation or with a group. Shared folders show a share icon in
+your tree.
+
+Folders shared with you are listed under **Favourite folders** on **Shared with me** and open in
+their own view of the **Favourites** page (`/favourites?shared=<id>`), with search and the tag
+filter. They are never mixed into your own tree.
+
+- **Can view**: browse the links and open them.
+- **Can edit**: add, change, move and delete links and folders inside the shared folder. The shared
+  folder itself is renamed, moved or deleted only by its owner, and nothing moves between trees.
+  Everything added stays in the owner's tree; links someone else added show **Added by** with their
+  name.
+- Tags, bulk changes and connected apps stay with the folder's owner. A shared folder inside another
+  one with a higher level is also listed on its own.
+
+A favourite explorer, link list or recent favourites widget can show a folder shared with you; the
+folder picker lists them under **Shared with me**. Such a widget has no details and no adding, and
+other viewers only see it when the folder is shared with them too. It is never shown to visitors
+who aren't signed in. When the folder is no longer shared with you, the widget says it isn't
+available.
 
 #### Layout
 
@@ -251,8 +319,11 @@ A new dashboard is empty. Sections can only be added in edit mode.
 | **Link** | Icon or thumbnail, title and URL. Links always open in a new tab. |
 | **Section** | A container for other widgets, including nested sections (at most 5 levels). It has a width in columns, an optional title, a border that can be turned off, and a height: fitting its content, or a fixed number of rows (4rem each) with a scrollbar when the content is taller. Inside, it has a grid as many columns wide as the section. Widgets other than sections take the full width of their section; use a borderless section to place them side by side. |
 | **Navigation tree** | Shows part of the user's favourites tree. When you add one, you choose a node of the tree as its root, and the widget shows that node and everything below it. A dashboard can have several navigation trees, each with a different root. Changes to the favourites tree show up in the widget right away. On your own dashboard, the + button next to "Expand all" adds a link to the shown folder or another one. |
-| **Link list** | Shows the links of one folder of the favourites tree as a flat list, optionally including the links of all its subfolders. The links are shown as a list (title and URL), a compact list (title only) or tiles, in three sizes. Links open in a new tab. Like the navigation tree, it is hidden from visitors of a public dashboard unless "Show on public dashboard" is on. |
-| **Media** | Stations you pick from your [media library](#media), as a list or tiles, in three sizes. Clicking one plays it in the player, or pauses it. With "Show on public dashboard" on, visitors can play them too. |
+| **Link list** | Shows the links of one folder of the favourites tree as a flat list, optionally including the links of all its subfolders. The links are shown as a list (title and URL), a compact list (title only) or tiles, in three sizes. Links open in a new tab. Like the navigation tree, it is hidden from visitors of a public dashboard unless "Show to other viewers" is on. |
+| **Media** | Stations you pick from your [media library](#media), as a list or tiles, in three sizes. Clicking one plays it in the player, or pauses it. With "Show to other viewers" on, visitors can play them too. |
+
+Note widgets, note lists, recent notes and selected notes can also show notes shared with you (see
+[Sharing notes](#sharing-notes)).
 
 Sections are available now. Link and navigation-tree widgets will follow. More widget types can be
 added later. The widget model is meant to be extended.
@@ -291,7 +362,8 @@ click it to open the note.
   colour, and can be nested. They are listed in the side panel of the Notes page (a drawer on
   phones), with the number of notes in each, including their subcategories. Choose one to show its
   notes; create, edit, move and delete categories from there. A category stays when it has no
-  notes. Deleting one makes its notes uncategorized and moves its subcategories up a level. The
+  notes. Deleting one moves its notes and subcategories up to its parent category; the notes of a
+  top-level category become uncategorized. The
   category of a note is shown as a badge; click the badge to change it.
 - **Pinning and archiving**: the menu of a note has **Pin note** and **Archive note**. Pinned
   notes come first and show a pin, on the Notes page within the chosen category and in the note
@@ -317,6 +389,59 @@ marked for deletion and those you keep. A file that no note uses is marked for d
 day old and deleted after `BOARDLY_ATTACHMENT_DELETE_AFTER_DAYS` days (30), unless a note uses it
 again or you choose **Keep**. A file can only be deleted by hand when no note uses it, archived
 notes included.
+
+#### Sharing notes
+
+**Share note** in a note's menu opens the share dialog, without **Public**: share the note with
+**Can view** or **Can edit**, by invitation or with a group. Your own notes that are shared show a
+share icon on their card.
+
+Notes shared with you are listed under **Notes** on **Shared with me**, and they are also on the
+**Notes** page: in "All notes" and "Archived", and under **Shared with me** in the side panel, with
+an entry per person who shares notes with you. Their cards show a share icon; hover it to see who
+shared the note. Of the owner's category you see only its title.
+
+- **Can view**: read the note and open its attachments.
+- **Can edit**: also change its title, a symbol as its icon, its colour and its content, tick its
+  todos and add attachments. Files you add belong to the note's owner. Changes made at the same
+  time are merged, and the editor shows **Also open elsewhere** while someone else has the note open.
+- **Pin note** and **Archive note** are your own: they don't change the note for anyone else.
+- Deleting, sharing and the category stay with the note's owner. The data export holds a note only
+  in its owner's export.
+
+**Share** in the menu of one of your categories in the side panel shares the category with its
+subcategories and every note in them, also notes added later, with **Can view** or **Can edit**.
+Your shared categories show a share icon. Categories shared with you are listed under
+**Categories** on **Shared with me**, and in the side panel below the person who shares them, as a
+tree with icons, colours and counts (`/notes?category=<id>`). You see nothing of the categories
+above a shared one. Your level on a note is the highest of its own shares and its category's.
+
+- **Can view**: see the categories and their notes, and pin and archive them for yourself.
+- **Can edit**: also add notes, which belong to the category's owner and show **Added by** with your
+  name, change and delete notes, and move them between the categories you can edit there. A new
+  note started from such a category is created in it. Add subcategories with **New subcategory**;
+  they belong to the category's owner. Below a category you can edit, **Edit** and **Delete**
+  rename, recolour (with a symbol as icon), move and delete subcategories. They move only within
+  the shared category, and deleting one moves its notes to its parent. A subcategory that is
+  shared on its own or used by a connected app of its owner can only be deleted by its owner.
+- The shared category itself, sharing categories, moving notes out of the shared category, your
+  default category for new notes and the root category of connected apps stay with the owner.
+  Deleting a shared category ends its sharing.
+
+Notes shared with you, on their own or through a category, also work in the note widgets of your
+dashboards. The note widget and selected notes offer them in their search, with a share icon and the
+owner's name, and the note list offers shared categories under **Shared with me**. "All notes" in
+a note list and the recent notes widget include every note shared with you; recent notes go by when
+a note was created or changed, not when it was shared. "Uncategorized" stays your own notes. Rows
+and the note widget show the share icon, with your own pinned and archived flags. In a note widget,
+ticking todos needs **Can edit**, and **Open note** opens the editor as on the Notes page.
+
+With **Show to other viewers** on, other people only get a shared note when they have their own
+access to it: a note widget or note list on a shared note or category is left out for them, and
+lists leave out the shared notes they can't see. Visitors who aren't signed in never see shared
+notes. When a note or category is no longer shared with you, its widget says it is no longer
+available. A layout can only be saved with someone else's note or category when it is shared with
+you.
 
 ### Media
 
@@ -358,8 +483,8 @@ plays at a time.
   first asks you to confirm that your browser will connect to Spotify, which can set cookies (such
   as a one-year `sp_t`) and see your IP address. As with maps, your answer holds until you reload
   the page, unless you tick **Always open Spotify in this browser**; a link in the player panel
-  takes that back. Embeds are never shown on public dashboards,
-  whatever "Show on public dashboard" says, so visitors don't connect to Spotify. If you run an
+  takes that back. Embeds are never shown to other viewers,
+  whatever "Show to other viewers" says, so they don't connect to Spotify. If you run an
   instance for others, mention this in your privacy policy.
 
 ### Feeds
@@ -392,7 +517,7 @@ shows the same items as a short list on a dashboard.
   **Listened** view lists the episodes you started or finished, and an episode's menu marks it as
   played or unplayed or removes it from the history. Episodes whose audio only exists over
   `http://` can't be played on an https page.
-- **Public dashboards**: a Feed widget with **Show on public dashboard** shows visitors the titles
+- **Public dashboards**: a Feed widget with **Show to other viewers** shows visitors the titles
   and links of its items, and lets them play episodes. They never get the address of the feed, but
   a private podcast's episode URLs do reach them.
 
@@ -414,7 +539,10 @@ Apps are connected on **Settings → Connected apps** (`/settings?tab=apps`):
   `<BOARDLY_BASE_URL>/api/karakeep`. Boardly stores only a hash of it. In the app, enter the
   server address and log in with **API key**; email and password login isn't available, because
   Boardly has no passwords.
-- **Edit** changes the folder and the category of an active key. The app keeps its key and sees
+- For Karakeep and Memos, **Include notes shared with me** also gives the app the notes others
+  share with you (see [Sharing notes](#sharing-notes)), with your own pinned and archived state.
+  The app can change them only with **Can edit**, and it can't delete them.
+- **Edit** changes the folder, the category and **Include notes shared with me** of an active key. The app keeps its key and sees
   the new folder and category with its next request. Name, app and expiry can't be changed. An
   active key can be **revoked**, which is final. Only revoked or expired keys can be deleted from
   the list.
@@ -1033,6 +1161,9 @@ services:
 - **Templates** for both pages are in [docs/legal-example](docs/legal-example). The privacy
   policy lists what Boardly processes, but it is only a starting point: adapt it to your instance
   (operator, hosting, mail provider, analytics) and have it checked if you are unsure.
+- **Invited addresses** are personal data of people who may not have an account: an address invited
+  to a dashboard or a group is stored for up to 15 days (14 days until the invitation expires, and a
+  day for the cleanup) and receives one email. Mention this in your privacy policy.
 - The Vite dev server (`make dev-frontend`) serves the web app without the server's settings, so
   it shows no legal links. Use a build (`make build`) to try them.
 

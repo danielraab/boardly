@@ -19,7 +19,9 @@
 			"legalLinks": "Rechtliches",
 			"cookieSettings": "Cookie-Einstellungen"
 		},
-		"feeds": "Feeds"
+		"feeds": "Feeds",
+		"shared": "Mit mir geteilt",
+		"groups": "Gruppen"
 	},
 	"theme": {
 		"system": "System",
@@ -185,7 +187,9 @@
 				"rootCategory": "Kategorie für Notizen",
 				"rootCategoryHint": "Text-Lesezeichen aus der App werden als Notizen in dieser Kategorie gespeichert. Die App sieht die Notizen dieser Kategorie und ihrer Unterkategorien.",
 				"rootCategoryHintMemos": "Neue Memos aus der App werden als Notizen in dieser Kategorie gespeichert. Die App sieht die Notizen dieser Kategorie und ihrer Unterkategorien.",
-				"rootCategoryInvalid": "Wähle eine deiner Kategorien."
+				"rootCategoryInvalid": "Wähle eine deiner Kategorien.",
+				"includeShared": "Mit mir geteilte Notizen einbeziehen",
+				"includeSharedHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Sie bleiben in den Kategorien ihrer Besitzer."
 			},
 			"secret": {
 				"title": "App verbunden",
@@ -206,7 +210,8 @@
 				"save": "Speichern",
 				"saving": "Wird gespeichert…",
 				"inactive": "Diese App ist nicht mehr aktiv."
-			}
+			},
+			"sharedIncluded": "Inkl. geteilter Notizen"
 		},
 		"import": {
 			"title": "Importieren",
@@ -368,7 +373,7 @@
 		"whatIsDeleted": "Alle deine Dashboards, Favoriten, Notizen, hochgeladenen Dateien, Passkeys und Einstellungen werden gelöscht.",
 		"otherDevices": "Alle deine anderen Geräte werden sofort abgemeldet.",
 		"apps": "Alle verbundenen Apps verlieren sofort den Zugriff. Sie bleiben gesperrt, auch wenn du die Löschung abbrichst.",
-		"publicDashboards": "Deine öffentlichen Dashboards sind für andere sofort nicht mehr sichtbar.",
+		"publicDashboards": "Deine öffentlichen und geteilten Dashboards sind für andere sofort nicht mehr sichtbar.",
 		"slugFree": "Nach der Löschung kann deine Adresse {{address}} von anderen verwendet werden.",
 		"emailLabel": "Gib zur Bestätigung deine E-Mail-Adresse ({{email}}) ein",
 		"emailMismatch": "Die E-Mail-Adresse passt nicht zu deinem Konto.",
@@ -422,10 +427,30 @@
 		"move": "{{name}} verschieben",
 		"expand": "{{name}} aufklappen",
 		"collapse": "{{name}} zuklappen",
+		"rowActions": "Weitere Aktionen für {{name}}",
+		"rowMenu": {
+			"addFolder": "Ordner hinzufügen",
+			"addLink": "Link hinzufügen",
+			"share": "Teilen",
+			"edit": "Bearbeiten",
+			"delete": "Löschen"
+		},
 		"dropAtEnd": "Hier ablegen, um auf die oberste Ebene zu verschieben",
 		"emptyTitle": "Noch keine Favoriten",
 		"emptyText": "Lege einen Ordner an, um deine Links zu gruppieren, oder füge gleich deinen ersten Link hinzu.",
 		"expandAll": "Alle aufklappen",
+		"addedBy": "Hinzugefügt von {{name}}",
+		"sharedMarker": "Geteilt",
+		"shared": {
+			"by": "Geteilt von {{name}}",
+			"dropAtEnd": "Hier ablegen, um direkt in diesen Ordner zu verschieben",
+			"emptyTitle": "Dieser Ordner ist leer",
+			"emptyTextEdit": "Füge einen Link oder einen Ordner hinzu.",
+			"emptyTextRead": "Links, die hinzugefügt werden, erscheinen hier.",
+			"unavailableTitle": "Dieser Ordner ist nicht verfügbar",
+			"unavailableText": "Er ist nicht mehr mit dir geteilt oder wurde gelöscht.",
+			"backToShared": "Zu „Mit mir geteilt“"
+		},
 		"collapseAll": "Alle zuklappen",
 		"search": {
 			"label": "Favoriten durchsuchen",
@@ -576,7 +601,9 @@
 			"loading": "Favoriten werden geladen…",
 			"noMatches": "Nichts passt zu deiner Suche.",
 			"noLinks": "In deinen Favoriten gibt es noch keine Links.",
-			"selected": "Ausgewählt: {{path}}"
+			"selected": "Ausgewählt: {{path}}",
+			"sharedBy": "Geteilt von {{name}}",
+			"sharedPath": "{{name}} (geteilt von {{owner}})"
 		},
 		"details": {
 			"button": "Details zu {{title}}",
@@ -686,12 +713,14 @@
 			"moveSection": "{{title}} verschieben",
 			"editSection": "{{title}} bearbeiten",
 			"saveFailed": "Das Dashboard konnte nicht gespeichert werden. Bitte versuche es noch einmal.",
-			"conflict": "Dieses Dashboard wurde an anderer Stelle geändert. Lade es neu, um mit der aktuellen Version weiterzumachen. Deine Änderungen hier gehen dabei verloren.",
-			"reload": "Neu laden",
+			"conflict": "Dieses Dashboard wurde geändert, während du es bearbeitet hast. Deine Version trotzdem speichern?",
 			"tooDeep": "Abschnitte können höchstens 5 Ebenen tief verschachtelt werden.",
 			"addWidget": "Widget hinzufügen",
 			"editWidget": "{{title}} bearbeiten",
-			"topLevel": "Widgets können nur innerhalb eines Abschnitts platziert werden."
+			"topLevel": "Widgets können nur innerhalb eines Abschnitts platziert werden.",
+			"saveAnyway": "Trotzdem speichern",
+			"discardMine": "Meine Änderungen verwerfen",
+			"keepEditing": "Weiter bearbeiten"
 		},
 		"sectionDialog": {
 			"newTitle": "Neuer Abschnitt",
@@ -712,7 +741,8 @@
 			"rowsInvalid": "Verwende 1 bis 50 Zeilen.",
 			"apply": "Übernehmen",
 			"cancel": "Abbrechen",
-			"delete": "Abschnitt löschen"
+			"delete": "Abschnitt löschen",
+			"holdsOthers": "Dieser Abschnitt enthält Widgets anderer Personen."
 		},
 		"deleteSection": {
 			"title": "Abschnitt löschen?",
@@ -732,7 +762,9 @@
 			"add": "Hinzufügen",
 			"apply": "Übernehmen",
 			"cancel": "Abbrechen",
-			"delete": "Widget löschen"
+			"delete": "Widget löschen",
+			"belongsTo": "Dieses Widget gehört {{name}}. Nur diese Person kann seine Einstellungen ändern.",
+			"neverPublic": "Nur für Personen, mit denen dieses Dashboard geteilt ist, nie öffentlich."
 		},
 		"widgetPicker": {
 			"title": "Widget hinzufügen",
@@ -764,6 +796,9 @@
 		},
 		"widgets": {
 			"sizeLabel": "Größe",
+			"sharedFolderHint": "Dieser Ordner ist mit dir geteilt. Andere sehen das Widget nur, wenn der Ordner auch mit ihnen geteilt ist.",
+			"folderUnavailable": "Dieser Ordner ist für dich nicht mehr verfügbar.",
+			"sharedNotesHint": "Geteilte Notizen sehen nur Personen, die auch Zugriff darauf haben.",
 			"size": {
 				"S": "Klein",
 				"M": "Mittel",
@@ -775,8 +810,8 @@
 				"addTitle": "Favoriten-Explorer hinzufügen",
 				"editTitle": "Favoriten-Explorer bearbeiten",
 				"folderLabel": "Ordner",
-				"publicLabel": "Auf öffentlichem Dashboard zeigen",
-				"publicHint": "Besucher eines öffentlichen Dashboards sehen die Links dieses Ordners. Sonst siehst nur du das Widget.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen die Links dieses Ordners. Sonst siehst nur du das Widget.",
 				"empty": "Dieser Ordner ist leer",
 				"missing": "Dieser Ordner existiert nicht mehr",
 				"expandAll": "Alle aufklappen",
@@ -834,8 +869,8 @@
 					"compact": "Kompakt",
 					"tiles": "Kacheln"
 				},
-				"publicLabel": "Auf öffentlichem Dashboard zeigen",
-				"publicHint": "Besucher eines öffentlichen Dashboards sehen diese Links. Sonst siehst nur du das Widget.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen diese Links. Sonst siehst nur du das Widget.",
 				"empty": "Keine Links in diesem Ordner",
 				"missing": "Dieser Ordner existiert nicht mehr",
 				"emptyTag": "Keine Links mit diesem „Tag“ in diesem Ordner",
@@ -854,8 +889,8 @@
 				"limitHint": "1 bis {{max}}.",
 				"daysLabel": "Nur die letzten … Tage",
 				"daysHint": "Optional, 1 bis {{max}}. Leer zeigt Links jeden Alters.",
-				"publicLabel": "Auf öffentlichem Dashboard zeigen",
-				"publicHint": "Besucher eines öffentlichen Dashboards sehen die neuesten Links dieses Ordners. Sonst siehst nur du das Widget.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen die neuesten Links dieses Ordners. Sonst siehst nur du das Widget.",
 				"empty": "Keine Favoriten",
 				"emptyDays_one": "Keine Favoriten am letzten Tag",
 				"emptyDays_other": "Keine Favoriten in den letzten {{count}} Tagen",
@@ -869,11 +904,12 @@
 				"noteLabel": "Notiz",
 				"notePlaceholder": "Notiz wählen",
 				"noMatches": "Keine passenden Notizen",
-				"publicLabel": "Auf öffentlichem Dashboard zeigen",
-				"publicHint": "Besucher eines öffentlichen Dashboards sehen die ganze Notiz, können sie aber nicht ändern. Sonst siehst nur du das Widget.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen die ganze Notiz, können sie aber nicht ändern. Sonst siehst nur du das Widget.",
 				"missing": "Diese Notiz existiert nicht mehr",
 				"changeFailed": "Die Notiz konnte nicht geändert werden. Bitte versuch es noch einmal.",
-				"changedElsewhere": "Die Notiz wurde woanders geändert. Das Widget zeigt den aktuellen Stand."
+				"changedElsewhere": "Die Notiz wurde woanders geändert. Das Widget zeigt den aktuellen Stand.",
+				"unavailable": "Diese Notiz ist nicht mehr verfügbar"
 			},
 			"recentNotes": {
 				"name": "Neueste Notizen",
@@ -892,8 +928,8 @@
 				"limitHint": "1 bis {{max}}.",
 				"daysLabel": "Nur die letzten … Tage",
 				"daysHint": "Optional, 1 bis {{max}}. Leer zeigt Notizen jeden Alters.",
-				"publicLabel": "Auf öffentlichem Dashboard zeigen",
-				"publicHint": "Besucher eines öffentlichen Dashboards sehen die Titel deiner neuesten Notizen, aber nicht ihren Inhalt. Sonst siehst nur du das Widget.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen die Titel deiner neuesten Notizen, aber nicht ihren Inhalt. Sonst siehst nur du das Widget.",
 				"empty": "Keine Notizen",
 				"emptyDays_one": "Keine Notizen am letzten Tag",
 				"emptyDays_other": "Keine Notizen in den letzten {{count}} Tagen"
@@ -915,11 +951,12 @@
 				},
 				"limitLabel": "Anzahl Notizen",
 				"limitHint": "1 bis {{max}}.",
-				"publicLabel": "Auf öffentlichem Dashboard zeigen",
-				"publicHint": "Besucher eines öffentlichen Dashboards sehen die Titel der aufgelisteten Notizen, aber nicht ihren Inhalt. Sonst siehst nur du das Widget.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen die Titel der aufgelisteten Notizen, aber nicht ihren Inhalt. Sonst siehst nur du das Widget.",
 				"empty": "Keine Notizen",
 				"emptyCategory": "Keine Notizen in dieser Kategorie",
-				"missing": "Diese Kategorie existiert nicht mehr"
+				"missing": "Diese Kategorie existiert nicht mehr",
+				"unavailable": "Diese Kategorie ist nicht mehr verfügbar"
 			},
 			"selectedNotes": {
 				"name": "Ausgewählte Notizen",
@@ -937,8 +974,8 @@
 				"gone": "Diese Notiz existiert nicht mehr",
 				"titleLabel": "Titel",
 				"titleHint": "Optional. Wird über den Notizen angezeigt.",
-				"publicLabel": "Auf öffentlichem Dashboard zeigen",
-				"publicHint": "Besucher eines öffentlichen Dashboards sehen die Titel der aufgelisteten Notizen, aber nicht ihren Inhalt. Sonst siehst nur du das Widget.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen die Titel der aufgelisteten Notizen, aber nicht ihren Inhalt. Sonst siehst nur du das Widget.",
 				"missing": "Keine der ausgewählten Notizen existiert mehr"
 			},
 			"media": {
@@ -962,12 +999,12 @@
 					"list": "Liste",
 					"tiles": "Kacheln"
 				},
-				"publicLabel": "Auf öffentlichem Dashboard zeigen",
-				"publicHint": "Besucher eines öffentlichen Dashboards können diese Sender abspielen. Sonst siehst nur du das Widget.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard können diese Sender abspielen. Sonst siehst nur du das Widget.",
 				"missing": "Diese Medien existieren nicht mehr",
 				"emptyLibrary": "Deine Mediathek ist leer.",
 				"openLibrary": "Medien hinzufügen",
-				"publicEmbedHint": "Spotify und andere eingebettete Player werden auf öffentlichen Dashboards nie angezeigt."
+				"publicEmbedHint": "Spotify und andere eingebettete Player werden anderen Betrachtern nie angezeigt."
 			},
 			"feed": {
 				"name": "Feed",
@@ -989,15 +1026,18 @@
 				"summaryLabel": "Zusammenfassung zeigen",
 				"audioOnlyLabel": "Nur Einträge mit Audio",
 				"titleLabel": "Titel",
-				"publicLabel": "Auf öffentlichem Dashboard zeigen",
-				"publicHint": "Besucher eines öffentlichen Dashboards sehen Titel und Links dieser Einträge. Sonst siehst nur du das Widget.",
-				"publicHintAll": "Besucher eines öffentlichen Dashboards sehen Titel und Links dieser Einträge, auch von Feeds, die du später hinzufügst. Sonst siehst nur du das Widget.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen Titel und Links dieser Einträge. Sonst siehst nur du das Widget.",
+				"publicHintAll": "Andere mit Zugriff auf dieses Dashboard sehen Titel und Links dieser Einträge, auch von Feeds, die du später hinzufügst. Sonst siehst nur du das Widget.",
 				"missing": "Diese Feeds existieren nicht mehr",
 				"paused": "Diese Feeds sind pausiert",
 				"empty": "Keine Einträge",
 				"emptyLibrary": "Du hast noch keine Feeds.",
 				"openLibrary": "Feeds hinzufügen"
-			}
+			},
+			"onlyVisibleTo": "Nur für {{name}} sichtbar",
+			"unavailable": "Dieser Inhalt ist nicht verfügbar",
+			"noAccess": "{{name}} hat keinen Zugriff mehr."
 		}
 	},
 	"share": {
@@ -1181,7 +1221,11 @@
 				"confirm": "Löschen",
 				"cancel": "Abbrechen",
 				"appsWarning_one": "1 verbundene App verwendet diese Kategorie. Sie wird widerrufen und funktioniert nicht mehr.",
-				"appsWarning_other": "{{count}} verbundene Apps verwenden diese Kategorie. Sie werden widerrufen und funktionieren nicht mehr."
+				"appsWarning_other": "{{count}} verbundene Apps verwenden diese Kategorie. Sie werden widerrufen und funktionieren nicht mehr.",
+				"sharingEnds": "Das Teilen von „{{title}}“ endet, auch für offene Einladungen.",
+				"notesToParent_one": "Ihre Notiz wird nach „{{parent}}“ verschoben.",
+				"notesToParent_other": "Ihre {{count}} Notizen werden nach „{{parent}}“ verschoben.",
+				"inUse": "Diese Kategorie kann nicht gelöscht werden: Sie ist eigens geteilt oder wird von einer verbundenen App verwendet. Nur wer sie besitzt, kann sie löschen."
 			},
 			"badge": {
 				"change": "Kategorie: {{path}}. Kategorie ändern",
@@ -1191,7 +1235,10 @@
 			},
 			"picker": {
 				"loading": "Kategorien werden geladen…"
-			}
+			},
+			"shared": "Mit mir geteilt",
+			"share": "Teilen",
+			"sharedMarker": "Geteilt"
 		},
 		"editor": {
 			"back": "Notizen",
@@ -1239,7 +1286,13 @@
 				"apply": "Übernehmen",
 				"remove": "Link entfernen",
 				"invalid": "Gib eine http-, https- oder mailto-Adresse ein."
-			}
+			},
+			"presence": "Auch anderswo geöffnet",
+			"presenceBy": "Anderswo geöffnet von {{names}}",
+			"merged": "Diese Notiz wurde auch anderswo geändert. Wo beide denselben Teil geändert haben, sind beide Fassungen erhalten.",
+			"dismissMerged": "Ausblenden",
+			"share": "Notiz teilen",
+			"sharedNote": "Mit dir geteilte Notiz"
 		},
 		"locations": {
 			"chip": "Ort: {{name}}",
@@ -1272,7 +1325,12 @@
 				"cancel": "Abbrechen",
 				"save": "Speichern"
 			}
-		}
+		},
+		"mergedConflicts": "Diese Notiz wurde auch anderswo geändert. Von demselben Teil sind beide Fassungen erhalten.",
+		"sharedBy": "Geteilt von {{name}}",
+		"sharedMarker": "Geteilt",
+		"emptyShared": "Keine mit dir geteilten Notizen, die nicht archiviert sind",
+		"addedBy": "Hinzugefügt von {{name}}"
 	},
 	"attachments": {
 		"missing": "Anhang fehlt",
@@ -1508,6 +1566,124 @@
 				"already": "Diesen Feed hast du schon.",
 				"rateLimited": "Zu viele Feeds hinzugefügt. Versuch es gleich noch einmal."
 			}
+		}
+	},
+	"sharing": {
+		"share": "Teilen",
+		"shareNamed": "{{title}} teilen",
+		"invited": "Eingeladen",
+		"canView": "Kann ansehen",
+		"remove": "{{name}} entfernen",
+		"revoke": "Einladung von {{email}} zurückziehen",
+		"dialog": {
+			"title": "{{title}} teilen",
+			"emailLabel": "Per E-Mail-Adresse einladen",
+			"emailHint": "Registrierte Personen erhalten einen Link zum Annehmen. Alle werden als eingeladen angezeigt.",
+			"invite": "Einladen",
+			"groupLabel": "Mit einer Gruppe teilen",
+			"chooseGroup": "Gruppe wählen",
+			"shareWithGroup": "Teilen",
+			"noGroups": "Du bist noch in keiner Gruppe.",
+			"manageGroups": "Zu den Gruppen",
+			"groupHint": "Gruppen-Admins entscheiden, wer in einer Gruppe ist. Alle, die sie hinzufügen, erhalten Zugriff.",
+			"accessList": "Personen und Gruppen mit Zugriff",
+			"levelLabel": "Zugriff",
+			"levelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt eigene Widgets hinzu und ordnet das Layout um.",
+			"folderHint": "Alles in diesem Ordner wird geteilt, auch was später dazukommt. Nur du kannst den Ordner selbst umbenennen, verschieben oder löschen.",
+			"folderLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt Links und Ordner darin hinzu, ändert, verschiebt und löscht sie.",
+			"noteHint": "Wer die Notiz bekommt, sieht den Titel ihrer Kategorie, aber nicht deine anderen Notizen oder Kategorien. Nur du kannst sie löschen oder teilen.",
+			"noteLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, ändert Titel, Symbol, Farbe und Inhalt und fügt Anhänge hinzu.",
+			"categoryHint": "Ihre Unterkategorien und alle Notizen darin werden geteilt, auch was später dazukommt. Kategorien darüber bleiben verborgen. Nur du kannst die Kategorie selbst ändern, löschen oder teilen.",
+			"categoryLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt darin Notizen hinzu, ändert und löscht sie und verschiebt sie zwischen ihren Unterkategorien."
+		},
+		"page": {
+			"title": "Mit mir geteilt",
+			"invitations": "Einladungen",
+			"emptyTitle": "Noch nichts mit dir geteilt",
+			"emptyText": "Dashboards, Favoritenordner, Notizkategorien und Notizen, die andere mit dir teilen, und deine Einladungen erscheinen hier.",
+			"dashboards": "Dashboards",
+			"folders": "Favoritenordner",
+			"notes": "Notizen",
+			"categories": "Kategorien"
+		},
+		"errors": {
+			"invalid_email": "Diese E-Mail-Adresse ist nicht gültig.",
+			"already_invited": "Diese Adresse ist bereits eingeladen.",
+			"cannot_invite_self": "Du kannst deine eigene Adresse nicht einladen.",
+			"deletion_scheduled": "Dein Konto ist zur Löschung vorgemerkt, daher kannst du niemanden einladen.",
+			"rate_limited": "Du hast zu viele Einladungen verschickt. Versuche es später noch einmal.",
+			"already_shared": "Es ist bereits mit dieser Gruppe geteilt.",
+			"group_not_found": "Diese Gruppe gibt es nicht mehr."
+		},
+		"canEdit": "Kann bearbeiten",
+		"levelFor": "Zugriff von {{name}}"
+	},
+	"invitations": {
+		"title": "Einladung",
+		"accept": "Annehmen",
+		"acceptNamed": "Einladung zu {{title}} annehmen",
+		"invalid": "Diese Einladung ist nicht mehr gültig.",
+		"wrongAccount": "Diese Einladung wurde an eine andere Adresse geschickt. Melde dich mit der Adresse an, an die sie geschickt wurde.",
+		"text": {
+			"dashboard": "{{name}} hat dich eingeladen, das Dashboard „{{title}}“ anzusehen.",
+			"group": "{{name}} hat dich eingeladen, der Gruppe „{{title}}“ beizutreten.",
+			"dashboardEdit": "{{name}} hat dich eingeladen, das Dashboard „{{title}}“ zu bearbeiten.",
+			"folder": "{{name}} hat dich eingeladen, den Favoritenordner „{{title}}“ anzusehen.",
+			"folderEdit": "{{name}} hat dich eingeladen, den Favoritenordner „{{title}}“ zu bearbeiten.",
+			"note": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ anzusehen.",
+			"noteEdit": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ zu bearbeiten.",
+			"category": "{{name}} hat dich eingeladen, die Notizen der Kategorie „{{title}}“ anzusehen.",
+			"categoryEdit": "{{name}} hat dich eingeladen, die Notizen der Kategorie „{{title}}“ zu bearbeiten."
+		}
+	},
+	"groups": {
+		"title": "Gruppen",
+		"intro": "Mit Gruppen teilst du Dashboards mit mehreren Personen auf einmal.",
+		"create": "Neue Gruppe",
+		"back": "Alle Gruppen",
+		"notFound": "Diese Gruppe gibt es nicht oder du bist kein Mitglied.",
+		"members": "Mitglieder",
+		"memberCount_one": "{{count}} Mitglied",
+		"memberCount_other": "{{count}} Mitglieder",
+		"role": {
+			"admin": "Gruppen-Admin",
+			"member": "Gruppenmitglied"
+		},
+		"roleOf": "Rolle von {{name}}",
+		"inviteRole": "Rolle der eingeladenen Person",
+		"nameLabel": "Name",
+		"cancel": "Abbrechen",
+		"save": "Speichern",
+		"rename": "Umbenennen",
+		"leave": "Gruppe verlassen",
+		"delete": "Gruppe löschen",
+		"remove": "Entfernen",
+		"removeNamed": "{{name}} entfernen",
+		"empty": {
+			"title": "Noch keine Gruppen",
+			"text": "Erstelle eine Gruppe und lade Personen dazu ein."
+		},
+		"createDialog": {
+			"title": "Neue Gruppe"
+		},
+		"renameDialog": {
+			"title": "Gruppe umbenennen"
+		},
+		"leaveDialog": {
+			"title": "Diese Gruppe verlassen?",
+			"text": "Du verlässt „{{name}}“. Was du mit dieser Gruppe geteilt hast, ist dann nicht mehr geteilt."
+		},
+		"deleteDialog": {
+			"title": "Diese Gruppe löschen?",
+			"text": "„{{name}}“ wird für alle Mitglieder gelöscht, und alles, was damit geteilt ist, ist nicht mehr geteilt."
+		},
+		"removeDialog": {
+			"title": "Dieses Mitglied entfernen?",
+			"text": "{{name}} wird aus der Gruppe entfernt, und was diese Person damit geteilt hat, ist nicht mehr geteilt."
+		},
+		"errors": {
+			"lastAdmin": "Diese Gruppe braucht zuerst einen weiteren Gruppen-Admin.",
+			"invalidName": "Gruppennamen brauchen 1 bis 100 Zeichen."
 		}
 	}
 }

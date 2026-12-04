@@ -40,9 +40,9 @@ func TestSweep(t *testing.T) {
 		args  []any
 	}{
 		{`INSERT INTO dashboards (id, user_id, slug, title, created_at, updated_at) VALUES ('d1', ?, 'home', 'Home', ?, ?)`, []any{ann, ts, ts}},
-		{`INSERT INTO dashboard_widgets (id, dashboard_id, kind, position, width, config) VALUES ('s1', 'd1', 'section', 0, 6, '{}')`, nil},
-		{`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config)
-		  VALUES ('w1', 'd1', 's1', 'link', 0, 2, json_object('height', 'auto', 'config', json_object('imageId', ?)))`, []any{referenced}},
+		{`INSERT INTO dashboard_widgets (id, dashboard_id, kind, position, width, config, owner_id) VALUES ('s1', 'd1', 'section', 0, 6, '{}', ?)`, []any{ann}},
+		{`INSERT INTO dashboard_widgets (id, dashboard_id, parent_id, kind, position, width, config, owner_id)
+		  VALUES ('w1', 'd1', 's1', 'link', 0, 2, json_object('height', 'auto', 'config', json_object('imageId', ?)), ?)`, []any{referenced, ann}},
 		// Notes and note categories refer to their icon image.
 		{`INSERT INTO notes (id, user_id, icon_image_id, content, created_at, updated_at) VALUES ('n1', ?, ?, '{}', ?, ?)`, []any{ann, noteIcon, ts, ts}},
 		{`INSERT INTO note_categories (id, user_id, title, icon_image_id, created_at, updated_at) VALUES ('c1', ?, 'C', ?, ?, ?)`, []any{ann, categoryIcon, ts, ts}},

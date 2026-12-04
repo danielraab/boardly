@@ -3,9 +3,7 @@
 ## Purpose
 
 Dashboards of a user: their title, address (`/<user-slug>/<dashboard-slug>`), default and public flags, the `/dashboards` management page, the shared slug rules and the header dashboard switcher.
-
 ## Requirements
-
 ### Requirement: Slug format
 User slugs and dashboard slugs SHALL use the same format: 1–32 characters from `a-z`, `0-9` and `-`. Hyphens are allowed anywhere, also at the start or end. They are stored in lowercase. The server lowercases a submitted slug before checking it, and a value that still doesn't match is rejected with 400 and `error.code` `invalid_slug`. In the web app, slug inputs turn typed uppercase letters into lowercase as you type. They show a validation hint and block saving while the value doesn't match.
 
@@ -88,7 +86,7 @@ Another user's dashboard ID is answered with 404 `not_found`. Requests without a
 - **THEN** the response shows 8 desktop columns and the other fields are unchanged
 
 ### Requirement: Dashboards page
-`/dashboards` SHALL be available only to signed-in users; signed-out visitors are sent to `/login`. It shows the heading "Dashboards" / "Dashboards" and lists the user's dashboards with title, address (`/<user-slug>/<dashboard-slug>`, as a link), a "Default" badge and a "Public" badge where they apply. Each dashboard has edit and delete actions. Without dashboards, the page shows an empty state with a create action.
+`/dashboards` SHALL be available only to signed-in users; signed-out visitors are sent to `/login`. It shows the heading "Dashboards" / "Dashboards" and lists the user's dashboards with title, address (`/<user-slug>/<dashboard-slug>`, as a link), a "Default" badge and a "Public" badge where they apply. Each dashboard has share, edit and delete actions. The share action opens the share dialog (see the `sharing` capability). Without dashboards, the page shows an empty state with a create action.
 
 #### Scenario: Signed out
 - **WHEN** a signed-out visitor opens `/dashboards`
@@ -99,7 +97,7 @@ Another user's dashboard ID is answered with 404 `not_found`. Requests without a
 - **THEN** the page shows "Home" with the link `/ann/home` and the badges "Default" and "Public"
 
 ### Requirement: Create and edit dashboards
-The dashboards page SHALL offer a dialog to create a dashboard and the same dialog to edit one, with fields for title, slug, "Default dashboard", "Public", desktop columns, mobile columns and the mobile breakpoint (a choice of 640, 768 and 1024 px). The column fields start with the defaults when creating. The mobile column count can't be set higher than the desktop count. When creating, the slug follows the title until the user edits the slug field: the title is lowercased, `ä`, `ö`, `ü` and `ß` become `ae`, `oe`, `ue` and `ss`, other accents are removed, each run of other characters becomes one hyphen, and the result is trimmed of hyphens and cut to 32 characters. Server errors such as `slug_taken` are shown at the matching field.
+The dashboards page SHALL offer a dialog to create a dashboard and the same dialog to edit one, with fields for title, slug, "Default dashboard", desktop columns, mobile columns and the mobile breakpoint (a choice of 640, 768 and 1024 px). The column fields start with the defaults when creating. The mobile column count can't be set higher than the desktop count. When creating, the slug follows the title until the user edits the slug field: the title is lowercased, `ä`, `ö`, `ü` and `ß` become `ae`, `oe`, `ue` and `ss`, other accents are removed, each run of other characters becomes one hyphen, and the result is trimmed of hyphens and cut to 32 characters. Server errors such as `slug_taken` are shown at the matching field. Whether a dashboard is public is set in the share dialog (see the `sharing` capability); a new dashboard starts as not public.
 
 #### Scenario: Slug from title
 - **WHEN** the user types the title "Küche & Haus" in the create dialog
@@ -140,9 +138,9 @@ Deleting a dashboard SHALL ask for confirmation with the dashboard's title, and 
 - **THEN** "Work" disappears from the list and its address shows not found
 
 ### Requirement: Dashboard address
-A dashboard SHALL be shown at `/<user-slug>/<dashboard-slug>`. Both parts are matched ignoring case. The page shows the dashboard's title and its sections, or a translated placeholder that says the dashboard is empty when it has none. The owner can always see their dashboards. Anyone else, signed in or not, can see a dashboard only if it is public and the owner's account isn't scheduled for deletion. In every other case (unknown user, unknown dashboard, a private dashboard of another user, any dashboard of another user whose account is scheduled for deletion) the page shows the not-found page. Fixed routes of the app, such as `/login/verify`, always take precedence over this route.
+A dashboard SHALL be shown at `/<user-slug>/<dashboard-slug>`. Both parts are matched ignoring case. The page shows the dashboard's title and its sections, or a translated placeholder that says the dashboard is empty when it has none. The owner can always see their dashboards. Anyone else can see a dashboard only if the owner's account isn't scheduled for deletion and the dashboard is public or, for a signed-in viewer, shared with them directly or through a group they belong to (see the `sharing` capability). In every other case (unknown user, unknown dashboard, a dashboard of another user that is neither public nor shared with the viewer, any dashboard of another user whose account is scheduled for deletion) the page shows the not-found page. Fixed routes of the app, such as `/login/verify`, always take precedence over this route.
 
-The web app loads it with `GET /api/u/{userSlug}/{dashboardSlug}`. This works with or without a session and responds 404 `not_found` in exactly the cases above. The response contains the dashboard (`slug`, `title`), its column settings and layout, whether the viewer is the owner, the owner's slug, and the switcher entries (`slug`, `title`): all of the owner's dashboards for the owner, only public ones for everyone else. For the owner, the response also contains the dashboard's `id`, `isDefault` and `isPublic`. For anyone else, these three fields are left out.
+The web app loads it with `GET /api/u/{userSlug}/{dashboardSlug}`. This works with or without a session and responds 404 `not_found` in exactly the cases above. The response contains the dashboard (`slug`, `title`), its column settings and layout, whether the viewer is the owner, the viewer's `access` (`owner`, `edit`, `read` or `public`, the highest that applies), the owner's slug, and the switcher entries (`slug`, `title`): all of the owner's dashboards for the owner, only the ones the viewer can see for everyone else. For the owner, the response also contains the dashboard's `id`, `isDefault` and `isPublic`. A viewer who can edit the dashboard also gets its `id`, which they need to save the layout. For anyone else, these fields are left out.
 
 #### Scenario: Owner opens private dashboard
 - **WHEN** Ann opens `/ann/work`, which isn't public and has no sections
@@ -153,7 +151,7 @@ The web app loads it with `GET /api/u/{userSlug}/{dashboardSlug}`. This works wi
 - **THEN** they see the title and the sections
 
 #### Scenario: Visitor opens private dashboard
-- **WHEN** Bob opens `/ann/work`, which isn't public
+- **WHEN** Bob opens `/ann/work`, which isn't public and isn't shared with Bob
 - **THEN** the not-found page is shown, the same as for `/ann/no-such-dashboard`
 
 #### Scenario: Owner scheduled for deletion
@@ -176,6 +174,22 @@ The web app loads it with `GET /api/u/{userSlug}/{dashboardSlug}`. This works wi
 - **WHEN** a signed-out visitor requests `GET /api/u/ann/home`
 - **THEN** the response contains no `id`, `isDefault` or `isPublic`
 
+#### Scenario: Viewer opens a shared dashboard
+- **WHEN** Ann shared her private dashboard `/ann/work` with Bob and Bob opens it
+- **THEN** Bob sees the title and the sections
+
+#### Scenario: Shared dashboard signed out
+- **WHEN** a signed-out visitor opens `/ann/work`, which is shared with Bob but isn't public
+- **THEN** the not-found page is shown
+
+#### Scenario: Fields for a shared viewer
+- **WHEN** Bob requests `GET /api/u/ann/work` for a dashboard shared with Bob at the level `read`
+- **THEN** the response contains `access` `read` and no `id`, `isDefault` or `isPublic`
+
+#### Scenario: Fields for an editor
+- **WHEN** Bob requests `GET /api/u/ann/work` for a dashboard shared with Bob at the level `edit`
+- **THEN** the response contains `access` `edit` and the dashboard's `id`, and no `isDefault` or `isPublic`
+
 ### Requirement: User address redirects home
 Opening `/<user-slug>` alone SHALL redirect to `/`, whether or not the user slug exists.
 
@@ -184,7 +198,7 @@ Opening `/<user-slug>` alone SHALL redirect to `/`, whether or not the user slug
 - **THEN** the browser shows `/`
 
 ### Requirement: Dashboard switcher
-On pages that show a dashboard (`/<user-slug>/<dashboard-slug>`, and `/` when it shows the default dashboard), the header SHALL show the dashboard's title next to the product name when there is more than one dashboard to choose from. For the owner, those are all of their dashboards. For anyone else, they are the owner's public dashboards. The title is a dropdown trigger. The dropdown lists the choices, sorted by title, with the current one marked. Picking another one navigates to `/<user-slug>/<dashboard-slug>`. With only one choice, or on any other page, no switcher is shown.
+On pages that show a dashboard (`/<user-slug>/<dashboard-slug>`, and `/` when it shows the default dashboard), the header SHALL show the dashboard's title next to the product name when there is more than one dashboard to choose from. For the owner, those are all of their dashboards. For anyone else, they are the owner's dashboards that the viewer can see. The title is a dropdown trigger. The dropdown lists the choices, sorted by title, with the current one marked. Picking another one navigates to `/<user-slug>/<dashboard-slug>`. With only one choice, or on any other page, no switcher is shown.
 
 #### Scenario: Owner switches
 - **WHEN** Ann, who has "Home" and "Work", is on `/` showing "Home" and picks "Work" in the switcher
@@ -206,6 +220,10 @@ On pages that show a dashboard (`/<user-slug>/<dashboard-slug>`, and `/` when it
 - **WHEN** Ann, who has several dashboards, opens `/settings`
 - **THEN** the header shows no switcher
 
+#### Scenario: Viewer sees shared and public dashboards
+- **WHEN** Ann has the public dashboard "Home", "Work" shared with Bob and the private "Taxes", and Bob opens `/ann/work`
+- **THEN** the switcher lists "Home" and "Work" but not "Taxes"
+
 ### Requirement: Dashboard settings from the dashboard page
 "Settings" in the dashboard actions menu SHALL open the same dialog as the edit action on `/dashboards`, filled with the dashboard's current values, including the slug rename confirmation. Cancelling saves nothing and keeps the page as it was. After a successful save, the page shows the updated dashboard:
 - On `/<user-slug>/<dashboard-slug>`, when the slug changed, the browser navigates to `/<user-slug>/<new-slug>`.
@@ -216,7 +234,7 @@ Navigating to the new address doesn't redirect the old one: the old address show
 
 #### Scenario: Open with current values
 - **WHEN** Ann picks "Settings" on `/ann/home`, a public default dashboard titled "Home"
-- **THEN** the dialog shows the title "Home", the slug `home`, and "Default dashboard" and "Public" both checked
+- **THEN** the dialog shows the title "Home", the slug `home`, and "Default dashboard" checked
 
 #### Scenario: Change the title
 - **WHEN** Ann changes the title to "Start" in the dialog on `/ann/home` and saves
@@ -233,3 +251,4 @@ Navigating to the new address doesn't redirect the old one: the old address show
 #### Scenario: Change the slug on /
 - **WHEN** Ann is on `/` showing her default dashboard, changes only its slug, saves and confirms
 - **THEN** the browser stays at `/` and shows the dashboard
+

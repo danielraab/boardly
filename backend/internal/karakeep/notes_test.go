@@ -202,14 +202,17 @@ func TestUpdateNoteBookmark(t *testing.T) {
 		t.Errorf("text on a link: err = %v", err)
 	}
 
-	// A change made elsewhere in the meantime is a conflict.
+	// A change made elsewhere in the meantime is merged.
 	stale := got
 	if _, err := f.notes.UpdateNote(f.ctx, f.user, n.ID, got.Version, notes.NotePatch{Title: ptrTo(ptrTo("Web"))}); err != nil {
 		t.Fatal(err)
 	}
 	other := "- [ ] other"
-	if _, err := f.s.updateNote(f.ctx, f.sc, stale, UpdateBookmarkInput{BookmarkID: n.ID, Text: &other}); !errors.Is(err, notes.ErrVersionConflict) {
+	if _, err := f.s.updateNote(f.ctx, f.sc, stale, UpdateBookmarkInput{BookmarkID: n.ID, Text: &other}); err != nil {
 		t.Errorf("stale note: err = %v", err)
+	}
+	if merged, _ := f.notes.Note(f.ctx, f.user, n.ID); *merged.Title != "Web" || !strings.Contains(notes.ToMarkdown(merged.Content, nil), "other") {
+		t.Errorf("merged = %+v", merged)
 	}
 }
 

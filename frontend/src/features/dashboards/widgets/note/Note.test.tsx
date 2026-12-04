@@ -275,6 +275,39 @@ describe("the note widget", () => {
 		);
 	});
 
+	it("merges a tick into a note changed elsewhere", async () => {
+		dashboard(
+			() => [
+				section(
+					"Work",
+					{},
+					noteWidget("w1", {}, resolved(true, { version: 3 })),
+				),
+			],
+			{
+				"PATCH /api/notes/groceries": ({ body }: { body: unknown }) => ({
+					body: {
+						...note("groceries", { version: 5 }),
+						content: {
+							...(body as { content: NoteDoc }).content,
+							blocks: [
+								...(body as { content: NoteDoc }).content.blocks,
+								...paragraphs("bread from another tab").blocks,
+							],
+						},
+						merge: "clean",
+					},
+				}),
+			},
+		);
+		const { user } = renderApp("/ann/home");
+		await screen.findByRole("button", { name: "Open Groceries" });
+		await user.click(screen.getByRole("checkbox", { name: "milk" }));
+		expect(await screen.findByText("bread from another tab")).toBeVisible();
+		expect(screen.getByRole("checkbox", { name: "milk" })).toBeChecked();
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
 	it("opens the note in a modal and shows its changes on the widget", async () => {
 		const server = dashboard(() => {
 			const n = server.notes.find((x) => x.id === "groceries");
@@ -342,6 +375,25 @@ describe("the note widget", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 
+	it("offers no actions on someone else's widget, also to the dashboard's owner", async () => {
+		dashboard(() => [
+			section(
+				"Work",
+				{},
+				noteWidget("w1", { showIfPublic: true }, resolved(false), {
+					mine: false,
+					owner: { slug: "bob", name: "Bob" },
+				}),
+			),
+		]);
+		renderApp("/ann/home");
+		expect(
+			await screen.findByRole("heading", { name: "Groceries" }),
+		).toBeVisible();
+		expect(screen.getByRole("checkbox", { name: "milk" })).toBeDisabled();
+		expect(screen.queryByRole("button", { name: /^Open/ })).toBeNull();
+	});
+
 	it("shows the owner's current note in edit mode, without toggling", async () => {
 		const { api } = dashboard(() => [
 			section("Work", {}, noteWidget("w1", {}, resolved(true))),
@@ -378,7 +430,7 @@ describe("the note widget", () => {
 		expect(add).toBeDisabled();
 		expect(within(dialog).getByLabelText("Size")).toHaveValue("M");
 		expect(
-			within(dialog).getByLabelText("Show on public dashboard"),
+			within(dialog).getByLabelText("Show to other viewers"),
 		).not.toBeChecked();
 
 		const search = await within(dialog).findByRole("combobox", {
@@ -394,7 +446,7 @@ describe("the note widget", () => {
 		await user.click(screen.getByRole("option", { name: /Groceries/ }));
 		expect(search).toHaveValue("Groceries");
 		await user.selectOptions(within(dialog).getByLabelText("Size"), "L");
-		await user.click(within(dialog).getByLabelText("Show on public dashboard"));
+		await user.click(within(dialog).getByLabelText("Show to other viewers"));
 		await user.click(add);
 
 		expect(await screen.findByRole("checkbox", { name: "milk" })).toBeVisible();

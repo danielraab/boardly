@@ -210,7 +210,7 @@ func (r reader) dashboards(doc *Document) error {
 	err = r.each(
 		`SELECT w.id, w.dashboard_id, w.parent_id, w.kind, w.width, w.config
 		 FROM dashboard_widgets w JOIN dashboards d ON d.id = w.dashboard_id
-		 WHERE d.user_id = ? ORDER BY w.position, w.id`,
+		 WHERE d.user_id = ? AND w.owner_id = d.user_id ORDER BY w.position, w.id`,
 		func(rows *sql.Rows) error {
 			row := widgetRow{w: &Widget{}}
 			var config string

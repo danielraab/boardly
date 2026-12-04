@@ -2,15 +2,13 @@
 
 ## Purpose
 A dashboard widget that lists notes the owner picked by hand, in the order the owner set, and opens them in the note editor modal.
-
 ## Requirements
-
 ### Requirement: Selected notes settings
-The widget kind "Selected notes" / "Ausgewählte Notizen" SHALL have a list of notes (at least 1 and at most 100, each at most once, in the order the owner set), an optional title (at most 200 characters after trimming; empty means none), a size (`S`, `M` or `L`, default `M`) and "Show on public dashboard" / "Auf öffentlichem Dashboard zeigen" (default off), besides the common width. There is no sort setting: the notes are always shown in the order of the list. Next to "Show on public dashboard", the dialog SHALL say that visitors then see the titles of the listed notes. The settings dialog can't be confirmed while the list is empty. A layout with selected notes without a note, with more than 100 notes, with a note ID that is empty or longer than an ID can be, with the same note ID twice, with a title longer than 200 characters, or with a size other than `S`, `M` or `L`, is rejected with 400 and `invalid_layout`. The notes don't have to exist when the layout is saved.
+The widget kind "Selected notes" / "Ausgewählte Notizen" SHALL have a list of notes (at least 1 and at most 100, each at most once, in the order the owner set), an optional title (at most 200 characters after trimming; empty means none), a size (`S`, `M` or `L`, default `M`) and "Show to other viewers" / "Anderen Betrachtern zeigen" (default off), besides the common width. There is no sort setting: the notes are always shown in the order of the list. Next to "Show to other viewers", the dialog SHALL say that visitors then see the titles of the listed notes. The settings dialog can't be confirmed while the list is empty. A layout with selected notes without a note, with more than 100 notes, with a note ID that is empty or longer than an ID can be, with the same note ID twice, with a title longer than 200 characters, or with a size other than `S`, `M` or `L`, is rejected with 400 and `invalid_layout`. The notes don't have to exist when the layout is saved.
 
 #### Scenario: Add selected notes
 - **WHEN** Ann picks "Selected notes" in the widget picker
-- **THEN** its settings dialog opens with no notes, no title, size M and "Show on public dashboard" off, and it can't be confirmed until she adds a note
+- **THEN** its settings dialog opens with no notes, no title, size M and "Show to other viewers" off, and it can't be confirmed until she adds a note
 
 #### Scenario: Duplicate note
 - **WHEN** a layout is saved with selected notes that contain the same note ID twice
@@ -21,7 +19,7 @@ The widget kind "Selected notes" / "Ausgewählte Notizen" SHALL have a list of n
 - **THEN** the server responds 400 with `invalid_layout`
 
 ### Requirement: Adding notes
-The settings dialog SHALL offer an "Add a note…" / "Notiz hinzufügen …" search field over the owner's notes that aren't in the list yet, archived ones included. Each result SHALL show the note's icon, its display title (see "Display title" in the `notes` capability) and, if it has a category, the category's path (e.g. "Home › Garden"). An archived note's result SHALL show an archive icon with the tooltip "Archived" / "Archiviert" and be dimmed. Typing filters the results to notes whose display title or category path contains the typed text, ignoring case and accents. Results are ordered by display title, with untitled notes without text last. Choosing a result, with the pointer or the keyboard, adds the note at the end of the list and removes it from the results. When no note matches, the results show "No matching notes" / "Keine passenden Notizen".
+The settings dialog SHALL offer an "Add a note…" / "Notiz hinzufügen …" search field over the owner's notes and the notes shared with them that aren't in the list yet, archived ones included, with the owner's own archived flag for shared notes. A shared note's result SHALL show a share icon and its owner's name. Each result SHALL show the note's icon, its display title (see "Display title" in the `notes` capability) and, if it has a category, the category's path (e.g. "Home › Garden"). An archived note's result SHALL show an archive icon with the tooltip "Archived" / "Archiviert" and be dimmed. Typing filters the results to notes whose display title or category path contains the typed text, ignoring case and accents. Results are ordered by display title, with untitled notes without text last. Choosing a result, with the pointer or the keyboard, adds the note at the end of the list and removes it from the results. When no note matches, the results show "No matching notes" / "Keine passenden Notizen".
 
 #### Scenario: Search
 - **WHEN** Ann types "plum" and she has the notes "Plumber" in "Home" and "Groceries"
@@ -42,6 +40,10 @@ The settings dialog SHALL offer an "Add a note…" / "Notiz hinzufügen …" sea
 #### Scenario: Limit reached
 - **WHEN** the list holds 100 notes
 - **THEN** the search field is disabled and says that at most 100 notes can be selected
+
+#### Scenario: Add a shared note
+- **WHEN** Ann shared "Groceries" with Bob and Bob chooses it in the search of his selected notes
+- **THEN** the list holds "Groceries" with a share icon
 
 ### Requirement: Ordering and removing notes
 The settings dialog SHALL show the list of notes in their order, each with its icon, its display title, its category's path (e.g. "Home › Garden") if it has a category, a drag handle, "Move up" / "Nach oben", "Move down" / "Nach unten" and "Remove" / "Entfernen" buttons. An archived note SHALL show an archive icon with the tooltip "Archived" / "Archiviert" and its entry is dimmed. When the title and the path don't both fit, they are cut off with "…" and the entry has the display title and path as a tooltip. Dragging a note by its handle, with the pointer, by touch or with the keyboard, moves it to the place where it is dropped. "Move up" is disabled for the first note and "Move down" for the last. "Remove" takes the note out of the list and offers it again in the search. Changes take effect only when the dialog is confirmed.
@@ -150,10 +152,10 @@ Selected notes with a title SHALL show it as a heading at the top of the widget,
 - **THEN** the rows start at the top of the widget
 
 ### Requirement: Selected notes on public dashboards
-For anyone other than the owner, selected notes with "Show on public dashboard" off, or of which no note exists anymore, SHALL be left out of the dashboard lookup response entirely, together with their notes. With the flag on, visitors get the widget with the notes it shows, in its order, each with its display title, icon, colour, whether it is pinned and archived, and, if it has a category, its category's title, and nothing else from the owner's notes: no content, note IDs in the rows, versions, times, category paths or other notes. Like every widget's settings, the widget's own settings, including the list of note IDs, are part of the response. The display title of an untitled note is worked out on the server, so only its first line of text up to the display title's length is sent. For visitors, the second line's tooltip is the category's title, and rows can't be activated.
+For anyone other than the owner, selected notes with "Show to other viewers" off, or of which no note exists anymore, SHALL be left out of the dashboard lookup response entirely, together with their notes. With the flag on, visitors get the widget with the notes it shows, in its order, each with its display title, icon, colour, whether it is pinned and archived, and, if it has a category, its category's title, and nothing else from the owner's notes: no content, note IDs in the rows, versions, times, category paths or other notes. Like every widget's settings, the widget's own settings, including the list of note IDs, are part of the response. The display title of an untitled note is worked out on the server, so only its first line of text up to the display title's length is sent. For visitors, the second line's tooltip is the category's title, and rows can't be activated.
 
 #### Scenario: Flag off
-- **WHEN** a visitor opens Ann's public dashboard with selected notes whose "Show on public dashboard" is off
+- **WHEN** a visitor opens Ann's public dashboard with selected notes whose "Show to other viewers" is off
 - **THEN** the response contains no trace of the widget or its notes, and the page doesn't show it
 
 #### Scenario: Flag on

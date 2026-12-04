@@ -1,7 +1,13 @@
-import type { Note, NoteCategory, NoteIcon } from "#/features/notes/api";
-import { categoryPath, subtreeIds } from "#/features/notes/categories/tree";
+import {
+	isOwnNote,
+	type Note,
+	type NoteCategory,
+	type NoteIcon,
+} from "#/features/notes/api";
+import { subtreeIds } from "#/features/notes/categories/tree";
 import type { NoteColour } from "#/features/notes/colours";
 import { displayTitle } from "#/features/notes/document/text";
+import { rowCategory, type WidgetNoteOwner, widgetOwner } from "../sharedNotes";
 
 /** Which notes a note list shows: all, the uncategorized ones, or a category's. */
 export type NoteListCategory = "all" | "none" | "category";
@@ -20,15 +26,23 @@ export type ListedNote = {
 	archived: boolean;
 	/** The category of a note that isn't directly in the chosen one. */
 	category: { title: string; path?: string[] } | null;
+	/** The owner of a note shared with the widget's owner. */
+	owner?: WidgetNoteOwner;
 };
 
-/** What a note list shows: its notes, or that its category is gone. */
-export type NoteListData = { notes: ListedNote[] } | { missing: true };
+/**
+ * What a note list shows: its notes, or that its category is gone, or no
+ * longer shared with the widget's owner ("access").
+ */
+export type NoteListData =
+	| { notes: ListedNote[] }
+	| { missing: true | "access" };
 
 const byID = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The notes a note list shows, as the server picks and orders them: pinned
+ * The notes a note list shows, as the server picks and orders them, from the
+ * user's notes and those shared with them: "none" only the user's own; pinned
  * notes first, then each by the sort: "updated" and "created" newest first, then by ID descending; "title" by display title
  * ignoring case and accents, untitled last, then by ID; at most limit. The
  * server's collation may differ in rare cases.
@@ -48,7 +62,7 @@ export function noteList(
 	let shown: Note[];
 	if (config.category === "all") shown = notes;
 	else if (config.category === "none")
-		shown = notes.filter((n) => n.categoryId === null);
+		shown = notes.filter((n) => isOwnNote(n) && n.categoryId === null);
 	else {
 		if (!chosen || !categories.some((c) => c.id === chosen))
 			return { missing: true };
@@ -82,25 +96,18 @@ export function noteList(
 	}
 
 	return {
-		notes: titled.slice(0, config.limit).map(({ note, title }) => {
-			const category =
-				note.categoryId !== null && note.categoryId !== chosen
-					? categories.find((c) => c.id === note.categoryId)
-					: undefined;
-			return {
-				id: note.id,
-				title,
-				icon: note.icon,
-				color: note.color,
-				pinned: note.pinned,
-				archived: note.archived,
-				category: category
-					? {
-							title: category.title,
-							path: categoryPath(categories, category.id),
-						}
-					: null,
-			};
-		}),
+		notes: titled.slice(0, config.limit).map(({ note, title }) => ({
+			id: note.id,
+			title,
+			icon: note.icon,
+			color: note.color,
+			pinned: note.pinned,
+			archived: note.archived,
+			category:
+				note.categoryId !== null && note.categoryId === chosen
+					? null
+					: rowCategory(note, categories),
+			owner: widgetOwner(note),
+		})),
 	};
 }

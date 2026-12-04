@@ -91,7 +91,7 @@ export function LayoutEditor({
 	const { t } = useTranslation();
 	const queryClient = useQueryClient();
 	// The version the draft is based on; a newer saved one means a conflict.
-	const [baseVersion, setBaseVersion] = useState(view.layoutVersion);
+	const [baseVersion] = useState(view.layoutVersion);
 	const [saved, setSaved] = useState(view.sections);
 	const [draft, dispatch] = useReducer(layoutReducer, view.sections);
 	const dirty = !isSameTree(draft, saved);
@@ -121,7 +121,8 @@ export function LayoutEditor({
 	});
 
 	const save = useMutation({
-		mutationFn: () => saveLayout(view.id ?? "", baseVersion, draft),
+		mutationFn: (override: boolean) =>
+			saveLayout(view.id ?? "", baseVersion, draft, saved, override),
 		onSuccess: (layout) => {
 			queryClient.setQueriesData<DashboardViewData>(
 				{ queryKey: dashboardViewQueryKey },
@@ -139,19 +140,19 @@ export function LayoutEditor({
 		},
 	});
 
-	/** After a conflict: drops the draft and starts over from the current layout. */
-	async function reload() {
+	/** After a conflict: drops the draft and shows the current layout. */
+	async function discardAfterConflict() {
+		leave();
 		await queryClient.invalidateQueries({ queryKey: dashboardViewQueryKey });
-		const fresh = queryClient
-			.getQueriesData<DashboardViewData>({ queryKey: dashboardViewQueryKey })
-			.map(([, data]) => data)
-			.find((data) => data?.id === view.id);
-		if (!fresh) return;
-		setBaseVersion(fresh.layoutVersion);
-		setSaved(fresh.sections);
-		dispatch({ type: "reset", sections: fresh.sections });
-		save.reset();
 	}
+
+	// Only the dashboard's owner can delete other people's widgets, and a
+	// section that holds one.
+	const holdsOthers = (widget: Widget): boolean =>
+		isSection(widget)
+			? widget.children.some(holdsOthers)
+			: widget.mine === false;
+	const canDelete = (widget: Widget) => view.isOwner || !holdsOthers(widget);
 
 	function leave() {
 		leaving.current = true;
@@ -386,7 +387,7 @@ export function LayoutEditor({
 				<>
 					<button
 						type="button"
-						onClick={() => save.mutate()}
+						onClick={() => save.mutate(false)}
 						disabled={save.isPending}
 						className={primaryButton}
 					>
@@ -413,14 +414,33 @@ export function LayoutEditor({
 						role="alert"
 						className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm"
 					>
-						<p className="min-w-0 flex-1">{t("dashboards.editor.conflict")}</p>
-						<button
-							type="button"
-							className={secondaryButton}
-							onClick={() => void reload()}
-						>
-							{t("dashboards.editor.reload")}
-						</button>
+						<p className="min-w-0 flex-1 basis-60">
+							{t("dashboards.editor.conflict")}
+						</p>
+						<div className="flex flex-wrap items-center gap-2">
+							<button
+								type="button"
+								className={primaryButton}
+								disabled={save.isPending}
+								onClick={() => save.mutate(true)}
+							>
+								{t("dashboards.editor.saveAnyway")}
+							</button>
+							<button
+								type="button"
+								className={secondaryButton}
+								onClick={() => void discardAfterConflict()}
+							>
+								{t("dashboards.editor.discardMine")}
+							</button>
+							<button
+								type="button"
+								className={secondaryButton}
+								onClick={() => save.reset()}
+							>
+								{t("dashboards.editor.keepEditing")}
+							</button>
+						</div>
 					</div>
 				) : (
 					<p role="alert" className="mb-4 text-sm text-red-700">
@@ -501,6 +521,7 @@ export function LayoutEditor({
 			</output>
 			<SectionDialog
 				target={dialog}
+				canDelete={dialog?.section ? canDelete(dialog.section) : true}
 				desktopColumns={view.columns.desktopColumns}
 				onClose={() => setDialog(null)}
 				onApply={(settings) => {
@@ -537,6 +558,8 @@ export function LayoutEditor({
 							kind: kind.kind,
 							width: fullWidth,
 							config: kind.defaultConfig(),
+							mine: true,
+							state: "ok",
 						},
 						isNew: true,
 						parentId: picking,
@@ -546,6 +569,7 @@ export function LayoutEditor({
 			/>
 			<WidgetDialog
 				target={widgetDialog}
+				canDelete={widgetDialog ? canDelete(widgetDialog.widget) : false}
 				desktopColumns={view.columns.desktopColumns}
 				onClose={() => setWidgetDialog(null)}
 				onApply={(widget) => {

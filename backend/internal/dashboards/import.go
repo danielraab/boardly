@@ -70,7 +70,9 @@ func (s *Store) ImportTx(ctx context.Context, q db.Querier, userID, title, slug 
 	}
 
 	kept, dropped := s.pruneLayout(ctx, userID, sections)
-	if err := s.normalizeLayout(ctx, userID, kept); err != nil {
+	// An import keeps references it can't resolve, as it always has; they
+	// show as missing.
+	if err := s.normalizeLayout(ctx, userID, kept, false); err != nil {
 		dropped += countWidgets(kept)
 		kept = []Widget{}
 	}
@@ -85,7 +87,8 @@ func (s *Store) ImportTx(ctx context.Context, q db.Querier, userID, title, slug 
 	if err != nil {
 		return Dashboard{}, 0, err
 	}
-	if err := insertWidgets(ctx, q, id, nil, kept, map[string]bool{}); err != nil {
+	claim(kept, userID)
+	if err := insertWidgets(ctx, q, id, nil, kept); err != nil {
 		return Dashboard{}, 0, err
 	}
 	return d, dropped, nil

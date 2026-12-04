@@ -52,12 +52,22 @@ func (a *api) uploadAttachment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return a.attachmentsError(err)
 	}
+	// An attachment for a note shared with the user at the level edit belongs
+	// to the note's owner, because a note only refers to its owner's files.
+	user, _ := CurrentUser(r.Context())
+	ownerID := user.ID
+	if noteID := r.URL.Query().Get("noteId"); noteID != "" {
+		acc, err := a.notes.Access(r.Context(), user.ID, noteID)
+		if err != nil || !acc.Level.CanEdit() {
+			return NewError(http.StatusNotFound, "not_found", "Not found")
+		}
+		ownerID = acc.OwnerID
+	}
 	data, err := a.attachments.ReadLimited(r.Body)
 	if err != nil {
 		return a.attachmentsError(err)
 	}
-	user, _ := CurrentUser(r.Context())
-	att, err := a.attachments.Create(r.Context(), user.ID, name, data)
+	att, err := a.attachments.Create(r.Context(), ownerID, name, data)
 	if err != nil {
 		return a.attachmentsError(err)
 	}

@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { ShareLevel } from "#/features/sharing/api";
 import { api } from "#/lib/api";
 
 /** A folder or link of the favourites tree. The root folder has no title. */
@@ -17,6 +18,25 @@ export type FavouriteNode = {
 	previewImageId?: string;
 	/** When the node was created, as RFC 3339; set in the owner's tree. */
 	createdAt?: string;
+	/** Who added the node, when that isn't the tree's owner. */
+	createdBy?: Person;
+	/** In a shared folder: the user's level, where it is higher than above. */
+	level?: ShareLevel;
+	/** In the own tree: the folder is shared with someone. */
+	shared?: boolean;
+};
+
+/** A user as others see them. */
+export type Person = { id: string; slug: string; name: string | null };
+
+/** What a person may do in a folder: read, edit, or everything as its owner. */
+export type NodeLevel = ShareLevel | "owner";
+
+/** A folder of someone else shared with the user, with everything below it. */
+export type SharedFavourites = {
+	node: FavouriteNode;
+	owner: Person;
+	level: ShareLevel;
 };
 
 export type Tag = { id: string; name: string };
@@ -29,6 +49,20 @@ export const favouritesQueryOptions = queryOptions({
 	queryKey: favouritesQueryKey,
 	queryFn: () => api<FavouriteNode>("/api/favourites"),
 });
+
+export function sharedFavouritesQueryKey(id: string) {
+	return [...favouritesQueryKey, "shared", id] as const;
+}
+
+/** The shared folder id with its contents, owner and the user's level. */
+export function sharedFavouritesQueryOptions(id: string) {
+	return queryOptions({
+		queryKey: sharedFavouritesQueryKey(id),
+		queryFn: () =>
+			api<SharedFavourites>(`/api/favourites?shared=${encodeURIComponent(id)}`),
+		retry: false,
+	});
+}
 
 export type NewFavourite =
 	| { parentId: string; kind: "folder"; title: string }
@@ -103,8 +137,15 @@ export function bulkFavourites(op: BulkOp, keepalive = false) {
 	});
 }
 
-export function suggestTags(prefix: string) {
-	return api<Tag[]>(`/api/tags?q=${encodeURIComponent(prefix)}`);
+function sharedParam(shared: string | undefined) {
+	return shared ? `&shared=${encodeURIComponent(shared)}` : "";
+}
+
+/** Tags starting with prefix; with shared, only those inside that folder. */
+export function suggestTags(prefix: string, shared?: string) {
+	return api<Tag[]>(
+		`/api/tags?q=${encodeURIComponent(prefix)}${sharedParam(shared)}`,
+	);
 }
 
 /** A tag with how many links have it. */
@@ -112,8 +153,9 @@ export type TagUsage = Tag & { linkCount: number };
 
 export const tagUsageQueryKey = ["tagUsage"] as const;
 
-export function listTags() {
-	return api<TagUsage[]>("/api/tags?all=true");
+/** All tags with their link counts; with shared, those inside that folder. */
+export function listTags(shared?: string) {
+	return api<TagUsage[]>(`/api/tags?all=true${sharedParam(shared)}`);
 }
 
 /** Renames a tag; with merge, a name another tag has merges this tag into it. */

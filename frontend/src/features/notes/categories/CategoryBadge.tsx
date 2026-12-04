@@ -3,11 +3,11 @@ import { Check, FolderPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ChosenIcon } from "#/components/icons/ChosenIcon";
 import { menuItem, menuPopup } from "#/components/menuStyles";
-import type { NoteCategory } from "../api";
+import { type NoteCategory, ownCategories } from "../api";
 import type { NoteColour } from "../colours";
 import { noteBackground } from "../colours";
 import { iconProps } from "../noteIcon";
-import { buildTree, categoryPath, flatten } from "./tree";
+import { buildTree, categoryPath, flatten, sharedCategoryScope } from "./tree";
 
 /** The value of the picker for "No category". */
 const noCategory = "";
@@ -42,19 +42,90 @@ export function ReadOnlyCategoryBadge({
 }
 
 /**
+ * The category badge of a note: for the user's own note one that changes the
+ * category; for a note in a category shared with them the category with its
+ * path from the topmost shared category, changeable only within what they
+ * may edit and never to "No category"; for a note in a category they have
+ * no access to only its title. categories holds the user's own and the
+ * shared ones.
+ */
+export function NoteCategoryBadge({
+	own,
+	categoryId,
+	categoryTitle,
+	categories,
+	onChange,
+	showAdd = false,
+	disabled = false,
+}: {
+	own: boolean;
+	categoryId: string | null;
+	categoryTitle?: string | null;
+	categories: NoteCategory[];
+	onChange: (categoryId: string | null) => void;
+	showAdd?: boolean;
+	disabled?: boolean;
+}) {
+	if (own) {
+		return (
+			<CategoryBadge
+				categoryId={categoryId}
+				categories={ownCategories(categories)}
+				onChange={onChange}
+				showAdd={showAdd}
+				disabled={disabled}
+			/>
+		);
+	}
+	const shared = sharedCategoryScope(categories, categoryId);
+	if (shared?.canMove) {
+		return (
+			<CategoryBadge
+				categoryId={categoryId}
+				categories={shared.scope}
+				options={shared.options}
+				allowNone={false}
+				onChange={onChange}
+				disabled={disabled}
+			/>
+		);
+	}
+	if (shared) {
+		return (
+			<ReadOnlyCategoryBadge
+				category={shared.category}
+				tooltip={categoryPath(shared.scope, shared.category.id).join(" › ")}
+			/>
+		);
+	}
+	if (!categoryTitle) return null;
+	return (
+		<ReadOnlyCategoryBadge
+			category={{ title: categoryTitle, icon: null, color: null }}
+			tooltip={categoryTitle}
+		/>
+	);
+}
+
+/**
  * A note's category as a badge that opens a picker for another category.
  * Without a category it shows nothing, or with showAdd an "Add category"
- * button that opens the same picker.
+ * button that opens the same picker. The picker offers options, by default
+ * every category, and "No category" unless allowNone is false.
  */
 export function CategoryBadge({
 	categoryId,
 	categories,
+	options: choices = categories,
+	allowNone = true,
 	onChange,
 	showAdd = false,
 	disabled = false,
 }: {
 	categoryId: string | null;
 	categories: NoteCategory[];
+	options?: NoteCategory[];
+	allowNone?: boolean;
 	onChange: (categoryId: string | null) => void;
 	showAdd?: boolean;
 	disabled?: boolean;
@@ -65,7 +136,7 @@ export function CategoryBadge({
 	const path = category
 		? categoryPath(categories, category.id).join(" › ")
 		: "";
-	const options = flatten(buildTree(categories, i18n.language));
+	const options = flatten(buildTree(choices, i18n.language));
 
 	return (
 		<Menu.Root>
@@ -104,12 +175,16 @@ export function CategoryBadge({
 							}
 						>
 							{[
-								{
-									id: noCategory,
-									title: t("notes.categories.badge.none"),
-									depth: 0,
-									icon: null,
-								},
+								...(allowNone
+									? [
+											{
+												id: noCategory,
+												title: t("notes.categories.badge.none"),
+												depth: 0,
+												icon: null,
+											},
+										]
+									: []),
 								...options.map((o) => ({
 									id: o.category.id,
 									title: o.category.title,

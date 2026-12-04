@@ -12,6 +12,7 @@ export const Route = createFileRoute("/notes/")({
 	// params are merged under the validated ones.
 	validateSearch: (search: Record<string, unknown>): NotesSearch => ({
 		category: text(search.category),
+		owner: text(search.owner),
 	}),
 	component: NotesRoute,
 });

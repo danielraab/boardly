@@ -1,9 +1,12 @@
 package httpapi
 
 import (
+	"boardly/internal/users"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"boardly/internal/notes"
 )
@@ -80,7 +83,7 @@ func unknownFields(body map[string]json.RawMessage, code string) error {
 
 func (a *api) listNotes(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
-	list, err := a.notes.Notes(r.Context(), user.ID)
+	list, err := a.notes.ViewedNotes(r.Context(), user.ID, r.URL.Query().Get("include") == "shared")
 	if err != nil {
 		return err
 	}
@@ -90,7 +93,7 @@ func (a *api) listNotes(w http.ResponseWriter, r *http.Request) error {
 
 func (a *api) getNote(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
-	n, err := a.notes.Note(r.Context(), user.ID, r.PathValue("id"))
+	n, err := a.notes.View(r.Context(), user.ID, r.PathValue("id"))
 	if err != nil {
 		return notesError(err, "invalid_note")
 	}
@@ -189,12 +192,47 @@ func (a *api) createNote(w http.ResponseWriter, r *http.Request) error {
 		n.Archived = *p.Archived
 	}
 	user, _ := CurrentUser(r.Context())
-	created, err := a.notes.CreateNote(r.Context(), user.ID, n)
+	// A note in a category shared with the user at the level edit is the
+	// category owner's note, created by the user. Its flags are the user's
+	// own.
+	ownerID := user.ID
+	var pinned, archived *bool
+	if n.CategoryID != nil {
+		acc, err := a.notes.CategoryAccess(r.Context(), user.ID, *n.CategoryID)
+		if err != nil && !errors.Is(err, notes.ErrNotFound) {
+			return err
+		}
+		if err == nil && acc.Level != notes.LevelOwner {
+			if acc.Level != notes.LevelEdit {
+				return notesError(notes.ErrInvalidCategory, "invalid_note")
+			}
+			if n.Icon != nil && n.Icon.Type == notes.IconImage {
+				return notesError(notes.ErrInvalidIcon, "invalid_note")
+			}
+			ownerID, n.CreatedBy = acc.OwnerID, user.ID
+			pinned, archived, n.Pinned, n.Archived = p.Pinned, p.Archived, false, false
+		}
+	}
+	created, err := a.notes.CreateNote(r.Context(), ownerID, n)
 	if err != nil {
 		return notesError(err, "invalid_note")
 	}
-	WriteJSON(w, http.StatusCreated, created)
+	if err := a.notes.SetFlags(r.Context(), user.ID, created.ID, pinned, archived); err != nil {
+		return err
+	}
+	viewed, err := a.notes.View(r.Context(), user.ID, created.ID)
+	if err != nil {
+		return err
+	}
+	WriteJSON(w, http.StatusCreated, viewed)
 	return nil
+}
+
+// savedNote is the answer to a PATCH: the note and how the change was
+// merged, null when it was based on the current version.
+type savedNote struct {
+	notes.Viewed
+	Merge *notes.Merge `json:"merge"`
 }
 
 func (a *api) updateNote(w http.ResponseWriter, r *http.Request) error {
@@ -206,26 +244,126 @@ func (a *api) updateNote(w http.ResponseWriter, r *http.Request) error {
 	if ok, err := field(body, "version", &version, nil); err != nil || !ok || version == nil {
 		return invalid("invalid_request", "The version the change is based on is required")
 	}
+	var baseSent *bool
+	if _, err := field(body, "baseSent", &baseSent, invalid("invalid_request", "baseSent must be a boolean")); err != nil {
+		return err
+	}
 	var p notes.NotePatch
 	if err := noteFields(body, &p); err != nil {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	n, err := a.notes.UpdateNote(r.Context(), user.ID, r.PathValue("id"), *version, p)
+	id := r.PathValue("id")
+	acc, err := a.notes.Access(r.Context(), user.ID, id)
 	if err != nil {
 		return notesError(err, "invalid_note")
 	}
-	WriteJSON(w, http.StatusOK, n)
+	ownerID := acc.OwnerID
+	// People a note is shared with have their own flags, which never change
+	// the note. Its category changes only within a category shared with them
+	// at the level edit.
+	var pinned, archived *bool
+	save := true
+	if acc.Level != notes.LevelOwner {
+		pinned, archived, p.Pinned, p.Archived = p.Pinned, p.Archived, nil, nil
+		hasChanges := p.Title != nil || p.Icon != nil || p.Color != nil || p.CategoryID != nil || p.Content != nil
+		if hasChanges && !acc.Level.CanEdit() {
+			return notesError(notes.ErrNotFound, "")
+		}
+		if p.CategoryID != nil {
+			if err := a.checkNoteMove(r, user.ID, acc, *p.CategoryID); err != nil {
+				return err
+			}
+		}
+		// Only the flags of someone else need no version.
+		save = hasChanges
+	}
+	merge := notes.MergeNone
+	if save {
+		base := notes.Base{Version: *version, Sent: baseSent != nil && *baseSent}
+		if _, merge, err = a.notes.SaveNote(r.Context(), ownerID, id, base, p, mergeMarker(r)); err != nil {
+			return notesError(err, "invalid_note")
+		}
+	}
+	if err := a.notes.SetFlags(r.Context(), user.ID, id, pinned, archived); err != nil {
+		return err
+	}
+	n, err := a.notes.View(r.Context(), user.ID, id)
+	if err != nil {
+		return notesError(err, "invalid_note")
+	}
+	out := savedNote{Viewed: n}
+	if merge != notes.MergeNone {
+		out.Merge = &merge
+	}
+	WriteJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// mergeMarker is the conflict marker in the language the request prefers:
+// German when Accept-Language names German before English, else English.
+func mergeMarker(r *http.Request) string {
+	for _, part := range strings.Split(r.Header.Get("Accept-Language"), ",") {
+		tag, _, _ := strings.Cut(strings.TrimSpace(part), ";")
+		lang, _, _ := strings.Cut(strings.ToLower(tag), "-")
+		switch lang {
+		case "de":
+			return notes.MergeMarkerGerman
+		case "en":
+			return notes.MergeMarkerEnglish
+		}
+	}
+	return notes.MergeMarkerEnglish
+}
+
+// checkNoteMove answers 400 invalid_note unless someone other than the
+// note's owner may move it to the category target: they need the level edit
+// on its category and on target, which has to be a category of the same
+// owner.
+func (a *api) checkNoteMove(r *http.Request, viewerID string, acc notes.Access, target *string) error {
+	refused := invalid("invalid_note", "The note can only be moved between categories you can edit, within the same owner's categories")
+	if !acc.CanChangeCategory() || target == nil {
+		return refused
+	}
+	to, err := a.notes.CategoryAccess(r.Context(), viewerID, *target)
+	if errors.Is(err, notes.ErrNotFound) {
+		return refused
+	}
+	if err != nil {
+		return err
+	}
+	if to.OwnerID != acc.OwnerID || to.Level != notes.LevelEdit {
+		return refused
+	}
 	return nil
 }
 
 func (a *api) deleteNote(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
-	if err := a.notes.DeleteNote(r.Context(), user.ID, r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	// Others may delete a note only with the level edit on its category.
+	acc, err := a.notes.Access(r.Context(), user.ID, id)
+	if err != nil {
+		return notesError(err, "invalid_note")
+	}
+	if !acc.CanChangeCategory() {
+		return notesError(notes.ErrNotFound, "invalid_note")
+	}
+	if err := a.notes.DeleteNote(r.Context(), acc.OwnerID, id); err != nil {
 		return notesError(err, "invalid_note")
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// listedCategory is a category in the list with include=shared: the
+// user's own with owner, level owner and shared, and those shared with them
+// with owner and their level.
+type listedCategory struct {
+	notes.Category
+	Owner  notes.Person `json:"owner"`
+	Level  notes.Level  `json:"level"`
+	Shared *bool        `json:"shared,omitempty"`
 }
 
 func (a *api) listNoteCategories(w http.ResponseWriter, r *http.Request) error {
@@ -234,7 +372,28 @@ func (a *api) listNoteCategories(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	WriteJSON(w, http.StatusOK, list)
+	if r.URL.Query().Get("include") != "shared" {
+		WriteJSON(w, http.StatusOK, list)
+		return nil
+	}
+	sharedOwn, err := a.notes.OwnSharedCategories(r.Context(), user.ID)
+	if err != nil {
+		return err
+	}
+	others, err := a.notes.SharedCategories(r.Context(), user.ID)
+	if err != nil {
+		return err
+	}
+	me := notes.Person{ID: user.ID, Slug: user.Slug, Name: user.Name}
+	out := make([]listedCategory, 0, len(list)+len(others))
+	for _, c := range list {
+		shared := sharedOwn[c.ID]
+		out = append(out, listedCategory{Category: c, Owner: me, Level: notes.LevelOwner, Shared: &shared})
+	}
+	for _, c := range others {
+		out = append(out, listedCategory{Category: c.Category, Owner: c.Owner, Level: c.Level})
+	}
+	WriteJSON(w, http.StatusOK, out)
 	return nil
 }
 
@@ -294,12 +453,81 @@ func (a *api) createNoteCategory(w http.ResponseWriter, r *http.Request) error {
 		n.ParentID = *p.ParentID
 	}
 	user, _ := CurrentUser(r.Context())
-	c, err := a.notes.CreateCategory(r.Context(), user.ID, n)
+	// A subcategory of a category shared with the user at the level edit
+	// belongs to that category's owner.
+	ownerID := user.ID
+	if n.ParentID != nil {
+		acc, err := a.notes.CategoryAccess(r.Context(), user.ID, *n.ParentID)
+		if err != nil {
+			return notesError(parentErr(err), "invalid_category")
+		}
+		if acc.Level != notes.LevelOwner {
+			if acc.Level != notes.LevelEdit {
+				return notesError(notes.ErrInvalidParent, "invalid_category")
+			}
+			if err := checkSharedCategoryIcon(p); err != nil {
+				return err
+			}
+			ownerID = acc.OwnerID
+		}
+	}
+	c, err := a.notes.CreateCategory(r.Context(), ownerID, n)
 	if err != nil {
 		return notesError(err, "invalid_category")
 	}
-	WriteJSON(w, http.StatusCreated, c)
+	return a.writeCategory(w, r, http.StatusCreated, user.ID, ownerID, c)
+}
+
+// parentErr turns ErrNotFound for a parent category into ErrInvalidParent.
+func parentErr(err error) error {
+	if errors.Is(err, notes.ErrNotFound) {
+		return notes.ErrInvalidParent
+	}
+	return err
+}
+
+// checkSharedCategoryIcon refuses image icons on others' categories: only
+// symbols or no icon.
+func checkSharedCategoryIcon(p notes.CategoryPatch) error {
+	if p.Icon != nil && *p.Icon != nil && (*p.Icon).Type == notes.IconImage {
+		return notesError(notes.ErrInvalidIcon, "invalid_category")
+	}
 	return nil
+}
+
+// writeCategory answers with the category c of ownerID. A category of
+// someone else is answered with its owner and the viewer's level, as in the
+// list with include=shared.
+func (a *api) writeCategory(w http.ResponseWriter, r *http.Request, status int, viewerID, ownerID string, c notes.Category) error {
+	if ownerID == viewerID {
+		WriteJSON(w, status, c)
+		return nil
+	}
+	others, err := a.notes.SharedCategories(r.Context(), viewerID)
+	if err != nil {
+		return err
+	}
+	for _, s := range others {
+		if s.ID == c.ID {
+			WriteJSON(w, status, listedCategory{Category: s.Category, Owner: s.Owner, Level: s.Level})
+			return nil
+		}
+	}
+	return notesError(notes.ErrNotFound, "invalid_category")
+}
+
+// changeableCategory resolves the viewer's access to the category id and
+// returns its owner, when the viewer may change it: they own it, or have the
+// level edit on its parent. Everything else answers 404.
+func (a *api) changeableCategory(r *http.Request, viewerID, id string) (notes.CategoryAccess, error) {
+	acc, err := a.notes.CategoryAccess(r.Context(), viewerID, id)
+	if err != nil {
+		return acc, notesError(err, "invalid_category")
+	}
+	if acc.Level != notes.LevelOwner && !acc.Parent.CanEdit() {
+		return acc, notesError(notes.ErrNotFound, "invalid_category")
+	}
+	return acc, nil
 }
 
 func (a *api) updateNoteCategory(w http.ResponseWriter, r *http.Request) error {
@@ -312,19 +540,108 @@ func (a *api) updateNoteCategory(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	c, err := a.notes.UpdateCategory(r.Context(), user.ID, r.PathValue("id"), p)
+	id := r.PathValue("id")
+	acc, err := a.changeableCategory(r, user.ID, id)
+	if err != nil {
+		return err
+	}
+	if acc.Level != notes.LevelOwner {
+		if err := checkSharedCategoryIcon(p); err != nil {
+			return err
+		}
+		// Others move categories only to a parent of the same owner on which
+		// they have the level edit, never to the top level.
+		if p.ParentID != nil {
+			target := *p.ParentID
+			if target == nil {
+				return notesError(notes.ErrInvalidParent, "invalid_category")
+			}
+			to, err := a.notes.CategoryAccess(r.Context(), user.ID, *target)
+			if err != nil {
+				return notesError(parentErr(err), "invalid_category")
+			}
+			if to.OwnerID != acc.OwnerID || to.Level != notes.LevelEdit {
+				return notesError(notes.ErrInvalidParent, "invalid_category")
+			}
+		}
+	}
+	c, err := a.notes.UpdateCategory(r.Context(), acc.OwnerID, id, p)
 	if err != nil {
 		return notesError(err, "invalid_category")
 	}
-	WriteJSON(w, http.StatusOK, c)
-	return nil
+	return a.writeCategory(w, r, http.StatusOK, user.ID, acc.OwnerID, c)
 }
 
 func (a *api) deleteNoteCategory(w http.ResponseWriter, r *http.Request) error {
 	user, _ := CurrentUser(r.Context())
-	if err := a.notes.DeleteCategory(r.Context(), user.ID, r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	acc, err := a.changeableCategory(r, user.ID, id)
+	if err != nil {
+		return err
+	}
+	// Others may not end the owner's shares or revoke the owner's app tokens
+	// by deleting a category.
+	if acc.Level != notes.LevelOwner {
+		used, err := a.notes.CategoryInUse(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		if used {
+			return NewError(http.StatusConflict, "category_in_use", "The category is shared on its own or used by a connected app of its owner")
+		}
+	}
+	if err := a.notes.DeleteCategory(r.Context(), acc.OwnerID, id); err != nil {
 		return notesError(err, "invalid_category")
 	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// clientIDRe matches the client ID an editor chooses for presence.
+var clientIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// presenceKey keeps the client IDs of people who share a note apart, so
+// nobody can renew or remove another person's record.
+func presenceKey(userID, clientID string) string { return userID + "/" + clientID }
+
+// presenceName is how a user is listed to other editors of a note.
+func presenceName(u users.User) string {
+	if u.Name != nil && strings.TrimSpace(*u.Name) != "" {
+		return *u.Name
+	}
+	return u.Slug
+}
+
+func (a *api) notePresence(w http.ResponseWriter, r *http.Request) error {
+	var body struct {
+		ClientID string `json:"clientId"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<10)).Decode(&body); err != nil || !clientIDRe.MatchString(body.ClientID) {
+		return invalid("invalid_request", "A client ID of 1 to 64 letters, digits, - or _ is required")
+	}
+	user, _ := CurrentUser(r.Context())
+	n, err := a.notes.View(r.Context(), user.ID, r.PathValue("id"))
+	if err != nil {
+		return notesError(err, "")
+	}
+	others := []map[string]string{}
+	for _, name := range a.presence.Record(n.ID, presenceKey(user.ID, body.ClientID), presenceName(user)) {
+		others = append(others, map[string]string{"name": name})
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"version": n.Version, "others": others})
+	return nil
+}
+
+func (a *api) leaveNote(w http.ResponseWriter, r *http.Request) error {
+	clientID := r.PathValue("clientId")
+	if !clientIDRe.MatchString(clientID) {
+		return invalid("invalid_request", "A client ID of 1 to 64 letters, digits, - or _ is required")
+	}
+	user, _ := CurrentUser(r.Context())
+	if _, err := a.notes.Access(r.Context(), user.ID, r.PathValue("id")); err != nil {
+		return notesError(err, "")
+	}
+	a.presence.Remove(r.PathValue("id"), presenceKey(user.ID, clientID))
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

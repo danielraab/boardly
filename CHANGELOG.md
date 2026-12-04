@@ -6,6 +6,85 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Sharing: notes shared with you, on their own or through a category, work in the note widget, note
+  list, recent notes and selected notes. The widget settings offer them with a share icon and their
+  owner, and the note list's category setting has the shared categories under **Shared with me**.
+  "All notes" and recent notes include every note shared with you, with your own pinned and archived
+  flags; "Uncategorized" stays your own. Ticking todos in a note widget needs **Can edit**. Other
+  viewers get a shared note only with their own access to it, and visitors who aren't signed in
+  never. Widgets on a note or category no longer shared with you say it is no longer available.
+  Saving a layout with someone else's note or category needs it to be shared with you. Widget data
+  has `owner` on shared notes, `level` on a shared note in a note widget, and `missing: "access"`.
+  The data export format is unchanged.
+- Sharing: people who can edit a shared note category add subcategories to it with **New
+  subcategory**, which belong to the category's owner, and rename, recolour, move and delete the
+  subcategories below a category they can edit, within the shared category. The shared category
+  itself stays fixed. They can't delete a category that is shared on its own or the root category
+  of a connected app of its owner: `DELETE /api/note-categories/{id}` answers 409
+  `category_in_use`. `POST`, `PATCH` and `DELETE /api/note-categories` accept people with access,
+  and answer with `owner` and `level` for a category of someone else. The data export format is
+  unchanged.
+- Sharing: share a note category, with its subcategories and every note in them, with **Can view**
+  or **Can edit**, by invitation or with a group, from **Share** in the category's menu on the
+  Notes page. Categories shared with you are on **Shared with me** and in the Notes side panel below
+  the person who shares them, as trees with icons, colours and counts (`/notes?category=<id>`).
+  People who can edit add notes there, which belong to the category's owner and show **Added by**,
+  and delete and move notes within the shared category. Connected Karakeep and Memos apps with
+  **Include notes shared with me** reach these notes too. New routes
+  `POST /api/shares/category/{id}/invitations` and
+  `DELETE /api/shares/category/{id}/invitations/{invitationId}`, the share type `category`,
+  `include=shared` on `GET /api/note-categories` with `owner`, `level` and `shared`, `createdBy`
+  on notes and `categories` in `GET /api/shared-with-me`. The data export format is unchanged;
+  who created a note isn't exported.
+- Sharing: share a single note with **Can view** or **Can edit**, by invitation or with a group,
+  from **Share note** in the note's menu. Shared notes are on **Shared with me** and on the Notes
+  page, in "All notes", "Archived" and a **Shared with me** side panel entry with one entry per
+  owner (`/notes?category=shared&owner=<slug>`). Their cards show a share icon naming the owner,
+  and of the owner's category only its title. Pinning and archiving are per person. People who can
+  edit change title, symbol icon, colour and content and add attachments, which belong to the
+  owner; presence and merging work across people. Connected Karakeep and Memos apps reach notes
+  shared with you when **Include notes shared with me** is on. New routes
+  `POST /api/shares/note/{id}/invitations` and `DELETE /api/shares/note/{id}/invitations/{invitationId}`,
+  `include=shared` on `GET /api/notes`, `owner`, `level`, `shared` and `categoryTitle` on notes,
+  `noteId` on `POST /api/attachments`, `includeShared` on app tokens and `notes` in
+  `GET /api/shared-with-me`. The data export format is unchanged.
+- Sharing: share a dashboard with **Can edit** as well as **Can view**, for an invitation or a
+  group, and change the level of a share in the share dialog. People who can edit get **Edit
+  layout**: they add their own widgets and move and resize all of them. Every widget belongs to
+  whoever added it and shows that person's data. Only its owner changes its settings, an editor's
+  widget is never shown on the public dashboard, and the dashboard's owner can remove any widget.
+  Widgets of someone without edit access show as not available. `PATCH
+  /api/shares/dashboard/{id}/{shareId}` changes a share's level, and the dashboard lookup returns
+  `access` and, per widget, `mine`, `state` and `owner`.
+- Dashboards: when the layout was saved elsewhere while you edited it, **Save anyway** saves your
+  version without removing widgets added in the meantime.
+- Sharing: share a favourite folder, with everything in it, with **Can view** or **Can edit**, by
+  invitation or with a group. Folders shared with you are listed on **Shared with me** and open in
+  their own view of the favourites page (`/favourites?shared=<id>`). People who can edit add,
+  change, move and delete what is inside; the folder itself stays with its owner. Links someone
+  else added show **Added by**. Favourite explorer, link list and recent favourites widgets can
+  show a folder shared with you; other viewers only see them when they have access to the folder
+  too. New routes `POST /api/shares/folder/{id}/invitations` and `DELETE
+  /api/shares/folder/{id}/invitations/{invitationId}`, `?shared=<id>` on `GET /api/favourites` and
+  `GET /api/tags`, `folders` in `GET /api/shared-with-me`, and `createdBy`, `level` and `shared` on
+  favourite nodes.
+
+### Changed
+
+- Notes: deleting a category moves its notes to its parent category, as its subcategories already
+  were; only the notes of a top-level category become uncategorized. The confirmation names the
+  category they move to.
+- `PUT /api/dashboards/{id}/layout` merges with the stored layout: new widgets are sent without an
+  `id`, an unknown widget `id` is no longer turned into a new widget, and `override` skips the
+  version check. Deleting a widget you may not delete answers 403 `layout_forbidden`.
+- The data export only contains the widgets a dashboard's owner added. Its format version is
+  unchanged.
+- Saving a layout refuses a favourites widget on someone else's folder that isn't shared with you
+  (400 `invalid_layout`). The data export leaves out who added a favourite; imported favourites
+  count as added by the importer.
+
 ## [1.5.1] - 2026-12-01
 
 ### Changed
@@ -85,6 +164,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sharing: share a dashboard read-only with people by inviting their email address, or with a
+  group. Inviting looks the same for every address, so it doesn't reveal who has an account. An
+  address with an account gets a link to accept; one without gets a notice and finds the invitation
+  after signing up within 14 days. Each user can create 30 invitations per hour. Operators should
+  mention in their privacy policy that invited addresses are stored for up to 15 days.
+- Groups: create groups on the new **Groups** page (`/groups`), with group admins and members.
+- **Shared with me** page (`/shared`) with the dashboards shared with you and your open invitations.
 - Feeds: subscribe to RSS, Atom and JSON feeds of news and podcasts on the new **Feeds** page
   (`/feeds`), by the address of a feed or of a website that offers one. A new **Feed** dashboard
   widget shows the latest items of your feeds, or those you marked **Read later** or **Liked**,
@@ -103,6 +189,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- "Public" moved from the dashboard dialog into the new share dialog. The widget setting "Show on
+  public dashboard" is now called "Show to other viewers" and also applies to people a dashboard is
+  shared with.
+- `shared`, `groups` and `invitation` can no longer be chosen as user slugs. Accounts that already
+  have one of them keep it, and their dashboard addresses keep working.
 - Height is now set on sections only: widgets no longer have a height of their own. A widget that is
   the only child of a fixed-height section fills it, and the section scrolls when its content needs
   more room. On upgrade, a fixed height moves to the section when the widget is alone in an

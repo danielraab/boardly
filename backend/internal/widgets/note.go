@@ -40,12 +40,16 @@ type noteData struct {
 	Pinned      bool                   `json:"pinned"`
 	Archived    bool                   `json:"archived"`
 	Category    *noteCategory          `json:"category"`
+	// Owner is set for a note shared with the widget's owner.
+	Owner *noteOwner `json:"owner,omitempty"`
 }
 
-// ownerNoteData adds what the owner needs to toggle the note's tasks.
+// ownerNoteData adds what the owner needs to toggle the note's tasks: for a
+// shared note also their level on it.
 type ownerNoteData struct {
-	ID      string `json:"id"`
-	Version int    `json:"version"`
+	ID      string      `json:"id"`
+	Version int         `json:"version"`
+	Level   notes.Level `json:"level,omitempty"`
 	noteData
 }
 
@@ -74,33 +78,51 @@ func Note(store *notes.Store) dashboards.Kind {
 			if err := json.Unmarshal(raw, &c); err != nil {
 				return nil, false, err
 			}
-			if !viewer.IsOwner && !c.ShowIfPublic {
-				return nil, false, nil
+			src, err := noteSourceFor(ctx, store, viewer, c.NoteID, false, c.ShowIfPublic)
+			if err != nil || !src.show || src.special != nil {
+				return src.special, src.show, err
 			}
-			n, err := store.Note(ctx, viewer.OwnerID, c.NoteID)
-			switch {
-			case errors.Is(err, notes.ErrNotFound) && viewer.IsOwner:
-				return missingNote, true, nil
-			case errors.Is(err, notes.ErrNotFound):
+			var n widgetNote
+			var level notes.Level
+			if src.shared {
+				v, err := store.View(ctx, viewer.OwnerID, c.NoteID)
+				if err != nil && !errors.Is(err, notes.ErrNotFound) {
+					return nil, false, err
+				}
+				n, level = sharedNote(v), v.Level
+			} else {
+				own, err := store.Note(ctx, viewer.OwnerID, c.NoteID)
+				if err != nil && !errors.Is(err, notes.ErrNotFound) {
+					return nil, false, err
+				}
+				n.Note = own
+			}
+			if n.ID == "" {
+				if viewer.IsOwner {
+					return missingNote, true, nil
+				}
 				return nil, false, nil
-			case err != nil:
-				return nil, false, err
 			}
 			data := noteData{
 				Title: n.Title, Icon: n.Icon, Color: n.Color, Content: n.Content, Attachments: n.Attachments,
-				Pinned: n.Pinned, Archived: n.Archived,
+				Pinned: n.Pinned, Archived: n.Archived, Owner: n.Owner,
 			}
-			if n.CategoryID != nil {
-				categories, err := store.Categories(ctx, viewer.OwnerID)
-				if err != nil {
-					return nil, false, err
-				}
-				data.Category = categoryOf(categories, *n.CategoryID, viewer.IsOwner)
+			categories, err := noteCategoriesOf(ctx, store, viewer.OwnerID, []widgetNote{n})
+			if err != nil {
+				return nil, false, err
 			}
+			data.Category = widgetNoteCategory(categories, n, viewer.IsOwner)
 			if !viewer.IsOwner {
 				return data, true, nil
 			}
-			return ownerNoteData{ID: n.ID, Version: n.Version, noteData: data}, true, nil
+			return ownerNoteData{ID: n.ID, Version: n.Version, Level: level, noteData: data}, true, nil
+		},
+		Check: func(ctx context.Context, userID string, raw, stored json.RawMessage) error {
+			var c noteConfig
+			if err := json.Unmarshal(raw, &c); err != nil {
+				return err
+			}
+			return checkNote(ctx, store, userID, []string{c.NoteID}, storedIDs(stored, "noteId"))
 		},
 	}
 }

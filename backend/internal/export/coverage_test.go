@@ -16,9 +16,13 @@ var exportedTables = []string{
 }
 
 // notExportedTables belong to users but are left out on purpose: sign-in
-// data, connected apps, the shared favicon cache and internal state.
+// data, connected apps, the shared favicon cache, internal state, earlier
+// versions of notes (derived data for merging), and shares, memberships,
+// invitations and the flags on notes shared with the user, which involve
+// other people.
 var notExportedTables = []string{
 	"sessions", "passkeys", "webauthn_challenges", "app_tokens", "favicons",
+	"user_group_members", "shares", "invitations", "note_revisions", "note_flags",
 }
 
 // TestEveryUserTableIsCovered fails when a table that holds user data (it

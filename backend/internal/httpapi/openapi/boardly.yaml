@@ -34,6 +34,8 @@ tags:
   - name: Favourites
   - name: Tags
   - name: Dashboards
+  - name: Groups
+  - name: Sharing
   - name: Notes
   - name: Media
   - name: Feeds
@@ -428,18 +430,38 @@ paths:
   /favourites:
     get:
       tags: [Favourites]
-      summary: The user's favourites tree
-      description: The root folder with all folders and links below it.
+      summary: The user's favourites tree, or a folder shared with them
+      description: |
+        Without `shared`, the root folder with all folders and links below it.
+        Folders shared with the user aren't part of it.
+
+        With `shared=<id>`, a folder of another user shared with the user,
+        directly or through a group, with everything below it, its owner and
+        the user's level on it (`SharedFavourites`). Folders whose level is
+        higher than their parent's carry `level`. A folder that isn't shared
+        with the user, also one of their own, answers 404.
+      parameters:
+        - name: shared
+          in: query
+          schema: { type: string }
       responses:
         "200":
-          description: The root folder (it has no title).
+          description: The root folder (it has no title), or with `shared` the shared folder.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/FavouriteNode" }
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/FavouriteNode"
+                  - $ref: "#/components/schemas/SharedFavourites"
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [Favourites]
       summary: Add a folder or link
+      description: |
+        `parentId` may be a folder of another user shared with the user at the
+        level `edit`; the node then belongs to that user's tree and records the
+        user in `createdBy`. Folders shared at the level `read` answer 404.
       requestBody:
         required: true
         content:
@@ -469,7 +491,13 @@ paths:
     patch:
       tags: [Favourites]
       summary: Change a folder or link
-      description: Only the fields that are present change. Folders only take a title.
+      description: |
+        Only the fields that are present change. Folders only take a title.
+
+        In a folder shared with the user, changing, moving and deleting a
+        node needs the level `edit` on its parent folder. The folder a share
+        is on answers 400 `root_immutable`, as the root does; everything else
+        the level doesn't allow answers 404. Moves stay within one tree.
       requestBody:
         required: true
         content:
@@ -537,8 +565,10 @@ paths:
       tags: [Favourites]
       summary: The state of a link's offline copy
       description: |
-        Only for the link's owner, with a session; app tokens can't use it.
-        Folders and other users' links get `not_found`.
+        For the link's owner and for people with at least the level `read`
+        on it through a shared folder, with a session; app tokens can't use
+        it. Folders and other users' links get `not_found`. The same holds for
+        the article and the screenshot.
       responses:
         "200":
           description: The offline copy; `status` `none` when the link never had one.
@@ -553,7 +583,9 @@ paths:
       description: |
         Queues a new capture of the link's current URL. The parts of an earlier
         capture stay until the new one succeeds. A refresh never sets the
-        link's preview. Rate limited per user (30 at once, then one every 2
+        link's preview. For the link's owner and for people with the level
+        `edit` on it through a shared folder; the copy stays the owner's.
+        Rate limited per user who asks (30 at once, then one every 2
         minutes).
       responses:
         "202":
@@ -604,7 +636,9 @@ paths:
       summary: Change many favourites at once
       description: |
         Applies one action to 1 to 1000 different nodes. Tag actions and
-        `delete` only take links; `move` takes folders and links.
+        `delete` only take links; `move` takes folders and links. The nodes
+        may all be in folders shared with the user, of one tree, when the
+        user may change each of them; a mix of trees answers 404.
       requestBody:
         required: true
         content:
@@ -684,8 +718,15 @@ paths:
       description: |
         With `all=true`, all tags with their link counts. Otherwise the tags
         whose name starts with `q`, for autocompletion.
+
+        With `shared=<id>`, only the tags on links inside that folder, which
+        may be a folder shared with the user; 404 for a folder the user can't
+        see.
       parameters:
         - name: q
+          in: query
+          schema: { type: string }
+        - name: shared
           in: query
           schema: { type: string }
         - name: all
@@ -848,10 +889,20 @@ paths:
       tags: [Dashboards]
       summary: Save a dashboard's layout
       description: |
-        Replaces the whole layout. `version` is the layout version the client
-        loaded (`layoutVersion`); when the layout was saved elsewhere since,
-        the answer is 409 `layout_conflict`. Widgets without a known `id` are
-        created.
+        For the dashboard's owner and anyone with edit access; everyone else
+        gets 404. `version` is the layout version the client loaded
+        (`layoutVersion`); when the layout was saved elsewhere since, the
+        answer is 409 `layout_conflict`, unless `override` is set.
+
+        The submitted tree is merged with the stored layout: new widgets are
+        sent with an empty `id` and belong to the saver; an unknown content
+        widget `id` is dropped and an unknown section `id` becomes a new
+        section. Widgets of someone else keep their stored owner, kind and
+        `config`; only their width and position are taken from the request.
+        A stored widget left out of the tree is deleted when the saver owns it
+        or the dashboard, kept when it was added after `version`, and
+        otherwise the answer is 403 `layout_forbidden` with nothing saved.
+        `mine`, `state`, `owner` and `data` are accepted and ignored.
       requestBody:
         required: true
         content:
@@ -861,6 +912,7 @@ paths:
               required: [version, sections]
               properties:
                 version: { type: integer }
+                override: { type: boolean, default: false, description: "Skips the version check. Widgets added after `version` are still kept." }
                 sections:
                   type: array
                   items: { $ref: "#/components/schemas/Widget" }
@@ -879,6 +931,7 @@ paths:
                     items: { $ref: "#/components/schemas/Widget" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Error" }
 
@@ -890,9 +943,16 @@ paths:
       tags: [Dashboards]
       summary: View a dashboard by its address
       description: |
-        Public for public dashboards; the owner sees their private ones too.
-        Widgets carry the `data` they show, resolved for the viewer, and
-        widgets that show nothing to the viewer are left out.
+        The owner sees all their dashboards. Anyone else sees public
+        dashboards and, when signed in, those shared with them directly or
+        through one of their groups, unless the owner's account is scheduled
+        for deletion; every other case is 404.
+        Each content widget shows its owner's data, resolved for the viewer.
+        A widget its kind hides from the viewer is left out, or, for viewers
+        who can edit, sent as a placeholder with `state` `hidden`. A widget of
+        someone other than the dashboard's owner is left out for viewers
+        without a share, and is `unavailable` when its owner no longer has
+        edit access.
       security: [{}, { session: [] }]
       responses:
         "200":
@@ -908,6 +968,11 @@ paths:
     get:
       tags: [Notes]
       summary: List the user's notes
+      parameters:
+        - name: include
+          in: query
+          description: "`shared` also lists the notes shared with the user, on their own or through a category, in the same order."
+          schema: { type: string, enum: [shared] }
       responses:
         "200":
           description: All notes with their content.
@@ -923,6 +988,13 @@ paths:
       description: |
         Send either `content` or `text` (plain text that becomes the
         content), not both. Unknown fields are rejected.
+
+        With the `categoryId` of a category of someone else that the user has
+        the level `edit` on, the note is created in it as the category owner's
+        note, with `createdBy` the user; `pinned` and `archived` set the user's
+        own flags, and an image icon answers 400 `invalid_note`. A category
+        shared with the user at the level `read` answers 400 `invalid_note`,
+        as an unknown one does.
       requestBody:
         required: true
         content:
@@ -948,6 +1020,7 @@ paths:
     get:
       tags: [Notes]
       summary: A note
+      description: The user's own note or one shared with them; any other answers 404.
       responses:
         "200":
           description: The note.
@@ -961,8 +1034,23 @@ paths:
       summary: Change a note
       description: |
         Only the fields that are present change. `version` is the note's
-        version the change is based on; when the note was changed elsewhere
-        since, the answer is 409 `version_conflict`.
+        version the change is based on. A change based on the current version
+        is applied as sent. When the note was changed elsewhere since, the
+        change is merged into the current note: sent fields replace the
+        current ones, and the content is merged by blocks and list items;
+        where both changed the same part differently, both versions are kept,
+        separated by a marker paragraph in the language of `Accept-Language`
+        (German or English). The server keeps the last 50 versions of a note;
+        a `version` that is neither current nor kept gets 409
+        `version_conflict`.
+
+        For a note shared with the user, `pinned` and `archived` set the
+        user's own flags: they don't change the note, and a request with only
+        these needs no current `version`. Other fields need the level `edit`
+        (else 404); an image icon answers 400 `invalid_note`. `categoryId`
+        needs the level `edit` on the note's category and on the target,
+        which has to be a category of the same owner; `null` and any other
+        target answer 400 `invalid_note`.
       requestBody:
         required: true
         content:
@@ -973,13 +1061,31 @@ paths:
                 - type: object
                   required: [version]
                   properties:
-                    version: { type: integer }
+                    version: { type: integer, description: The version the change is based on. }
+                    baseSent:
+                      type: boolean
+                      description: |
+                        The change is based on the content this client sent in the
+                        merged save that produced `version`, not on that version
+                        itself. Without such a save, the same as `false`.
       responses:
         "200":
-          description: The changed note.
+          description: The changed note, and how the change was merged.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Note" }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Note"
+                  - type: object
+                    required: [merge]
+                    properties:
+                      merge:
+                        type: [string, "null"]
+                        enum: [clean, conflicts, null]
+                        description: |
+                          null when the change was based on the current version;
+                          `clean` when changes made elsewhere were merged;
+                          `conflicts` when both versions of some part were kept.
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -987,8 +1093,67 @@ paths:
     delete:
       tags: [Notes]
       summary: Delete a note
+      description: Owners, and people with the level `edit` on the note's category; anyone else the note is shared with gets 404.
       responses:
         "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /notes/{id}/presence:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      tags: [Notes]
+      summary: Report that a note is open in an editor
+      description: |
+        Records that the editor with this client ID has the note open, for 30
+        seconds. Editors send it every 15 seconds while visible. Records are
+        kept in memory only. Open to the owner and everyone the note is shared
+        with; `others` names the person of each other editor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientId]
+              properties:
+                clientId: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }
+      responses:
+        "200":
+          description: The note's current version and the other editors that have it open.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, others]
+                properties:
+                  version: { type: integer }
+                  others:
+                    type: array
+                    description: Other client IDs recorded within the last 30 seconds, in the order they were first recorded.
+                    items:
+                      type: object
+                      required: [name]
+                      properties:
+                        name: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /notes/{id}/presence/{clientId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - name: clientId
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Notes]
+      summary: Report that an editor closed the note
+      responses:
+        "204": { description: Removed. }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
 
@@ -996,6 +1161,16 @@ paths:
     get:
       tags: [Notes]
       summary: List the note categories
+      parameters:
+        - name: include
+          in: query
+          description: |
+            `shared` also lists the categories shared with the user, directly,
+            through a group or through a category above them, and adds
+            `owner` and `level` to every category and `shared` to the user's
+            own. A shared category whose parent isn't shared with the user
+            has `parentId` null.
+          schema: { type: string, enum: [shared] }
       responses:
         "200":
           description: All categories; the tree is given by `parentId`.
@@ -1008,6 +1183,13 @@ paths:
     post:
       tags: [Notes]
       summary: Create a note category
+      description: |
+        With a `parentId` of a category shared with the user at the level
+        `edit`, directly or through a category above it, the category is
+        created in that tree and belongs to its owner; the answer then has
+        `owner` and the user's `level`, and the icon has to be a symbol or
+        null (`invalid_category`). A parent the user may not add to answers
+        `invalid_parent`.
       requestBody:
         required: true
         content:
@@ -1031,7 +1213,14 @@ paths:
     patch:
       tags: [Notes]
       summary: Change a note category
-      description: Only the fields that are present change.
+      description: |
+        Only the fields that are present change. Others than the owner need
+        the level `edit` on the category's parent, so the category a share
+        is on stays fixed; everything else answers 404. They may set only a
+        symbol or null as icon (`invalid_category`), and move the category
+        only below a category of the same owner on which they have the level
+        `edit`, never to the top level (`invalid_parent`). The answer to them
+        has `owner` and their `level`.
       requestBody:
         required: true
         content:
@@ -1049,11 +1238,17 @@ paths:
     delete:
       tags: [Notes]
       summary: Delete a note category
-      description: Its subcategories move to its parent, and its notes become uncategorized.
+      description: |
+        Its subcategories and notes move to its parent category, or become
+        top-level and uncategorized when it has none. Others than the owner
+        need the level `edit` on the category's parent, and get 409
+        `category_in_use` when the category has shares or open invitations of
+        its own, or is the root category of an active app token.
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
 
   # --- Feeds ----------------------------------------------------------------
 
@@ -1398,6 +1593,436 @@ paths:
 
   # --- Files ----------------------------------------------------------------
 
+  /groups:
+    get:
+      tags: [Groups]
+      summary: List the user's groups
+      responses:
+        "200":
+          description: The groups the user belongs to, sorted by name.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Group" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      tags: [Groups]
+      summary: Create a group
+      description: Answers 400 `invalid_name` for a name that is empty or longer than 100 characters.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupName" }
+      responses:
+        "201":
+          description: The new group, with the user as its first group admin.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /groups/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    get:
+      tags: [Groups]
+      summary: Get a group with its members
+      description: Member entries never contain an email address. Non-members get 404.
+      responses:
+        "200":
+          description: The group. `invitations` is only there for group admins.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupDetails" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Groups]
+      summary: Rename a group
+      description: Group admins only; others get 403 `forbidden`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupName" }
+      responses:
+        "200":
+          description: The renamed group.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Groups]
+      summary: Delete a group
+      description: Group admins only, also the last one.
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /groups/{id}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Groups]
+      summary: Change a member's role
+      description: Group admins only. Answers 400 `invalid_role`, or 409 `last_admin` when the group would be left without a group admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [role], properties: { role: { $ref: "#/components/schemas/GroupRole" } } }
+      responses:
+        "200":
+          description: The group with its members.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupDetails" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Groups]
+      summary: Remove a member, or leave
+      description: Group admins can remove anyone, and everyone can remove themselves. The shares that person made with the group end. Answers 409 `last_admin` for the last group admin.
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /groups/{id}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      tags: [Groups]
+      summary: Invite an email address to a group
+      description: Group admins only. Errors are 400 `invalid_email`, `invalid_role` and `cannot_invite_self`, 409 `already_invited`, and 429 after 30 invitations per user per hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupInvitationRequest" }
+      responses:
+        "201":
+          description: The invitation. The answer is the same whether or not the address has an account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /groups/{id}/invitations/{invitationId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - { name: invitationId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Groups]
+      summary: Revoke an invitation to a group
+      description: Group admins only.
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shares/{type}/{id}:
+    parameters:
+      - { name: type, in: path, required: true, schema: { type: string } }
+      - $ref: "#/components/parameters/id"
+    get:
+      tags: [Sharing]
+      summary: List who has access to a dashboard, folder, note or note category
+      description: The type is `dashboard`, `folder` (a favourite folder), `note` or `category` (a note category); others answer 404. Owners only; a person the resource is shared with gets 404, and so does a link or the ID of someone else's folder. The root folder of a tree answers 400 `cannot_share_root`. Entries contain no email address of a person with access.
+      responses:
+        "200":
+          description: The shares, people before groups, and the open invitations.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShareList" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Sharing]
+      summary: Share a dashboard or folder with a group
+      description: Errors are 400 `invalid_share_level` for any level other than `read` and `edit`, 400 `cannot_share_root` for the root folder of a tree, 404 `group_not_found` for a group the owner is not a member of, and 409 `already_shared`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [groupId, level], properties: { groupId: { type: string }, level: { $ref: "#/components/schemas/ShareLevel" } } }
+      responses:
+        "201":
+          description: The new share.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Share" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /shares/{type}/{id}/{shareId}:
+    parameters:
+      - { name: type, in: path, required: true, schema: { type: string } }
+      - $ref: "#/components/parameters/id"
+      - { name: shareId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Sharing]
+      summary: Change a share's level
+      description: Owners only. 400 `invalid_share_level` for any level other than `read` and `edit`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [level], properties: { level: { $ref: "#/components/schemas/ShareLevel" } } }
+      responses:
+        "200":
+          description: The changed share.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Share" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Sharing]
+      summary: Remove a share
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shares/dashboard/{id}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      tags: [Sharing]
+      summary: Invite an email address to a dashboard
+      description: Owners only. Errors are 400 `invalid_email`, `invalid_share_level` and `cannot_invite_self`, 409 `already_invited`, 409 `deletion_scheduled` while the owner's account is scheduled for deletion, and 429 after 30 invitations per user per hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DashboardInvitationRequest" }
+      responses:
+        "201":
+          description: The invitation. The answer is the same whether or not the address has an account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /shares/dashboard/{id}/invitations/{invitationId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - { name: invitationId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Sharing]
+      summary: Revoke an invitation to a dashboard
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shares/folder/{id}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      tags: [Sharing]
+      summary: Invite an email address to a favourite folder
+      description: Owners only, for any of their folders except the root, which answers 400 `cannot_share_root`. Otherwise as for a dashboard.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DashboardInvitationRequest" }
+      responses:
+        "201":
+          description: The invitation. The answer is the same whether or not the address has an account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /shares/folder/{id}/invitations/{invitationId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - { name: invitationId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Sharing]
+      summary: Revoke an invitation to a favourite folder
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shares/note/{id}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      tags: [Sharing]
+      summary: Invite an email address to a note
+      description: Owners only; otherwise as for a dashboard.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DashboardInvitationRequest" }
+      responses:
+        "201":
+          description: The invitation. The answer is the same whether or not the address has an account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /shares/note/{id}/invitations/{invitationId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - { name: invitationId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Sharing]
+      summary: Revoke an invitation to a note
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shares/category/{id}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      tags: [Sharing]
+      summary: Invite an email address to a note category
+      description: Owners only; people the category is shared with get 404, whatever their level. Otherwise as for a dashboard.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DashboardInvitationRequest" }
+      responses:
+        "201":
+          description: The invitation. The answer is the same whether or not the address has an account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /shares/category/{id}/invitations/{invitationId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - { name: invitationId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Sharing]
+      summary: Revoke an invitation to a note category
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shared-with-me:
+    get:
+      tags: [Sharing]
+      summary: List the dashboards, favourite folders, note categories and notes shared with the user
+      responses:
+        "200":
+          description: The dashboards, each once, sorted by title, the folders, each once, sorted by name, the categories, each once, sorted by title, and the notes, each once. A folder inside another shared folder, or a category below another shared category, is only listed when the user's level on it is higher; so is a note in a shared category.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dashboards, folders, categories, notes]
+                properties:
+                  dashboards: { type: array, items: { $ref: "#/components/schemas/SharedDashboard" } }
+                  folders: { type: array, items: { $ref: "#/components/schemas/SharedFolder" } }
+                  categories: { type: array, items: { $ref: "#/components/schemas/SharedCategory" } }
+                  notes: { type: array, items: { $ref: "#/components/schemas/SharedNote" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /invitations:
+    get:
+      tags: [Sharing]
+      summary: List the open invitations of the user's address
+      responses:
+        "200":
+          description: The open invitations, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/OpenInvitation" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /invitations/preview:
+    post:
+      tags: [Sharing]
+      summary: Say who invited the user to what
+      description: Answers 404 `invitation_not_found` for an unknown, expired or used token and 403 `invitation_wrong_account` for a token sent to another address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [token], properties: { token: { type: string } } }
+      responses:
+        "200":
+          description: What the invitation is for.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitationPreview" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /invitations/accept:
+    post:
+      tags: [Sharing]
+      summary: Accept an invitation
+      description: Answers 400 `invalid_request` unless exactly one of the fields is sent, 404 `invitation_not_found`, and for a token sent to another address 403 `invitation_wrong_account`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: "Exactly one of the two.", properties: { token: { type: string }, invitationId: { type: string } } }
+      responses:
+        "200":
+          description: What was accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AcceptedInvitation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /images:
     post:
       tags: [Files]
@@ -1456,6 +2081,10 @@ paths:
           in: query
           required: true
           description: The file name.
+          schema: { type: string }
+        - name: noteId
+          in: query
+          description: A note shared with the user at the level `edit`; the attachment then belongs to the note's owner. Any other note answers 404.
           schema: { type: string }
       requestBody:
         required: true
@@ -1569,6 +2198,7 @@ paths:
                 app: { $ref: "#/components/schemas/AppName" }
                 rootId: { type: string }
                 rootCategoryId: { type: [string, "null"] }
+                includeShared: { type: boolean, default: false, description: "Karakeep and Memos only: also reach the notes shared with the user." }
                 expiresAt: { type: [string, "null"], format: date-time }
       responses:
         "201":
@@ -1590,7 +2220,7 @@ paths:
       - $ref: "#/components/parameters/id"
     patch:
       tags: [App tokens]
-      summary: Change an active token's root folder or root category
+      summary: Change an active token's root folder, root category or shared notes
       requestBody:
         required: true
         content:
@@ -1600,6 +2230,7 @@ paths:
               properties:
                 rootId: { type: [string, "null"] }
                 rootCategoryId: { type: [string, "null"] }
+                includeShared: { type: boolean, description: "Karakeep and Memos only." }
       responses:
         "200":
           description: The changed token.
@@ -1841,6 +2472,33 @@ components:
         description: { type: string }
         previewImageId: { type: string }
         createdAt: { type: string, format: date-time }
+        createdBy:
+          description: Who added the node, when it isn't the tree's owner and their account still exists. Never in dashboard lookups.
+          $ref: "#/components/schemas/Person"
+        level:
+          type: string
+          enum: [read, edit]
+          description: In a shared folder listing, on the shared folder and on folders where the user's level is higher than on the folder above.
+        shared:
+          type: boolean
+          description: In the user's own tree, on folders shared with someone.
+
+    Person:
+      type: object
+      required: [id, slug, name]
+      description: A user as others see them, without an email address.
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: [string, "null"] }
+
+    SharedFavourites:
+      type: object
+      required: [node, owner, level]
+      properties:
+        node: { $ref: "#/components/schemas/FavouriteNode" }
+        owner: { $ref: "#/components/schemas/Person" }
+        level: { $ref: "#/components/schemas/ShareLevel" }
 
     OfflineCopy:
       type: object
@@ -1915,17 +2573,21 @@ components:
 
     DashboardView:
       type: object
-      required: [dashboard, ownerSlug, isOwner, dashboards, columns, layoutVersion, sections]
+      required: [dashboard, ownerSlug, isOwner, access, dashboards, columns, layoutVersion, sections]
       properties:
-        id: { type: string, description: "Owner only." }
+        id: { type: string, description: "Owner and viewers with edit access only." }
         isDefault: { type: boolean, description: "Owner only." }
         isPublic: { type: boolean, description: "Owner only." }
         dashboard: { $ref: "#/components/schemas/DashboardEntry" }
         ownerSlug: { type: string }
         isOwner: { type: boolean }
+        access:
+          type: string
+          enum: [owner, edit, read, public]
+          description: The viewer's highest access.
         dashboards:
           type: array
-          description: The switcher entries; only the public dashboards for visitors.
+          description: The switcher entries; all of the owner's dashboards for the owner, for anyone else the public ones and those shared with them.
           items: { $ref: "#/components/schemas/DashboardEntry" }
         columns: { $ref: "#/components/schemas/DashboardColumns" }
         layoutVersion: { type: integer }
@@ -1944,7 +2606,9 @@ components:
         A node of a layout. Sections are the only kind at the top level and
         the only one with children (at most 5 levels, 500 widgets in all).
         Content widgets have a kind-specific `config` and, when viewed, the
-        resolved `data`; see the widget specs for each kind's shape.
+        resolved `data`; see the widget specs for each kind's shape. In a
+        response, a content widget with `state` `hidden` or `unavailable` has
+        neither.
       oneOf:
         - type: object
           title: Section
@@ -1961,7 +2625,7 @@ components:
               items: { $ref: "#/components/schemas/Widget" }
         - type: object
           title: Content widget
-          required: [kind, width, config]
+          required: [kind, width]
           properties:
             id: { type: string }
             kind:
@@ -1969,7 +2633,36 @@ components:
               enum: [link, link_list, favourite_explorer, recent_favourites, media, feed, note, note_list, recent_notes, selected_notes]
             width: { type: integer, minimum: 1, description: "A width above the parent's renders as the parent's, so 12 is full width." }
             config: { type: object }
-            data: { description: "What the widget shows, resolved for the viewer. Only in responses." }
+            data:
+              description: |
+                What the widget shows, resolved for the viewer. Only in responses.
+                In the widgets of the kinds `note`, `note_list`, `recent_notes`
+                and `selected_notes`, a note shared with the widget's owner has
+                `owner` (a SharedNoteOwner), and the data of a `note` widget for
+                its owner also has their `level` (`read` or `edit`) on it. A
+                `note` widget or `note_list` on a note or category of someone
+                else that the widget's owner no longer has access to has the
+                data `{"missing": "access"}`, only for its owner.
+            mine: { type: boolean, description: "Whether the viewer owns the widget. Only in responses." }
+            state:
+              type: string
+              enum: [ok, hidden, unavailable]
+              description: "`hidden`: a placeholder for a widget its kind hides from the viewer, only for viewers who can edit. `unavailable`: its owner no longer has edit access. Only in responses."
+            owner:
+              type: object
+              description: The widget's owner, for viewers who can edit and don't own it. Only in responses.
+              required: [slug, name]
+              properties:
+                slug: { type: string }
+                name: { type: [string, "null"] }
+
+    SharedNoteOwner:
+      type: object
+      description: The owner of a note shared with a widget's owner, for its share icon in widget data.
+      required: [slug, name]
+      properties:
+        slug: { type: string }
+        name: { type: [string, "null"] }
 
     Icon:
       description: A symbol by name, or an image the user uploaded.
@@ -2003,16 +2696,34 @@ components:
 
     Note:
       type: object
-      required: [id, title, icon, color, categoryId, content, pinned, archived, version, createdAt, updatedAt, attachments]
+      required: [id, title, icon, color, categoryId, content, pinned, archived, version, createdAt, updatedAt, attachments, owner, level, shared, categoryTitle]
       properties:
         id: { type: string }
         title: { type: [string, "null"] }
         icon: { $ref: "#/components/schemas/Icon" }
         color: { $ref: "#/components/schemas/Colour" }
-        categoryId: { type: [string, "null"] }
+        categoryId: { type: [string, "null"], description: "For a note shared with the user: null unless its category is shared with them too." }
+        categoryTitle: { type: [string, "null"], description: "For a note shared with the user in a category they have no access to: its category's title. Null otherwise." }
+        createdBy:
+          type: object
+          description: Who created the note, when that is someone other than its owner whose account still exists; left out otherwise.
+          required: [id, slug, name]
+          properties:
+            id: { type: string }
+            slug: { type: string }
+            name: { type: [string, "null"] }
+        owner:
+          type: object
+          required: [id, slug, name]
+          properties:
+            id: { type: string }
+            slug: { type: string }
+            name: { type: [string, "null"] }
+        level: { type: string, enum: [owner, edit, read], description: "The user's level on the note." }
+        shared: { type: boolean, description: "The owner's note has at least one share of its own or through a category. Always false for others." }
         content: { $ref: "#/components/schemas/NoteDocument" }
-        pinned: { type: boolean }
-        archived: { type: boolean }
+        pinned: { type: boolean, description: "For a note shared with the user: their own flag." }
+        archived: { type: boolean, description: "For a note shared with the user: their own flag." }
         version: { type: integer }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -2083,6 +2794,16 @@ components:
         icon: { $ref: "#/components/schemas/Icon" }
         color: { $ref: "#/components/schemas/Colour" }
         parentId: { type: [string, "null"] }
+        owner:
+          type: object
+          description: With `include=shared`, and in answers about a category of someone else.
+          required: [id, slug, name]
+          properties:
+            id: { type: string }
+            slug: { type: string }
+            name: { type: [string, "null"] }
+        level: { type: string, enum: [owner, edit, read], description: "With `include=shared`, and in answers about a category of someone else: the user's level on the category." }
+        shared: { type: boolean, description: "With `include=shared` only, for the user's own categories: it has at least one share." }
 
     FeedSubscription:
       type: object
@@ -2191,7 +2912,7 @@ components:
 
     AppToken:
       type: object
-      required: [id, name, app, prefix, rootId, noteScope, rootCategoryId, createdAt, lastUsedAt, expiresAt, revokedAt, status]
+      required: [id, name, app, prefix, rootId, noteScope, rootCategoryId, includeShared, createdAt, lastUsedAt, expiresAt, revokedAt, status]
       properties:
         id: { type: string }
         name: { type: string }
@@ -2200,8 +2921,182 @@ components:
         rootId: { type: [string, "null"], description: "Root folder of the favourites the app sees." }
         noteScope: { type: string, enum: [all, category, none] }
         rootCategoryId: { type: [string, "null"] }
+        includeShared: { type: boolean, description: "Whether the app also reaches the notes shared with the user." }
         createdAt: { type: string, format: date-time }
         lastUsedAt: { type: [string, "null"], format: date-time }
         expiresAt: { type: [string, "null"], format: date-time }
         revokedAt: { type: [string, "null"], format: date-time }
         status: { type: string, enum: [active, expired, revoked] }
+
+    GroupRole:
+      type: string
+      enum: [admin, member]
+
+    ShareLevel:
+      type: string
+      enum: [read, edit]
+
+    GroupName:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+
+    Group:
+      type: object
+      required: [id, name, role, memberCount]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/GroupRole" }
+        memberCount: { type: integer }
+
+    GroupMember:
+      type: object
+      required: [id, slug, name, role]
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: [string, "null"] }
+        role: { $ref: "#/components/schemas/GroupRole" }
+
+    GroupDetails:
+      allOf:
+        - $ref: "#/components/schemas/Group"
+        - type: object
+          required: [members]
+          properties:
+            members: { type: array, items: { $ref: "#/components/schemas/GroupMember" } }
+            invitations:
+              type: array
+              description: The open invitations; only for group admins.
+              items: { $ref: "#/components/schemas/Invitation" }
+
+    Invitation:
+      type: object
+      required: [id, email, createdAt, expiresAt]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+        role: { $ref: "#/components/schemas/GroupRole" }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+
+    DashboardInvitationRequest:
+      type: object
+      required: [email, level]
+      properties:
+        email: { type: string }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+        locale: { type: string, description: "Language of the mail (en or de)." }
+
+    GroupInvitationRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string }
+        role: { allOf: [{ $ref: "#/components/schemas/GroupRole" }], default: member }
+        locale: { type: string, description: "Language of the mail (en or de)." }
+
+    Share:
+      type: object
+      required: [id, level]
+      description: Either `user` or `group` is set.
+      properties:
+        id: { type: string }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+        user:
+          type: object
+          required: [id, slug, name]
+          properties:
+            id: { type: string }
+            slug: { type: string }
+            name: { type: [string, "null"] }
+        group:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+
+    ShareList:
+      type: object
+      required: [shares, invitations]
+      properties:
+        shares: { type: array, items: { $ref: "#/components/schemas/Share" } }
+        invitations: { type: array, items: { $ref: "#/components/schemas/Invitation" } }
+
+    SharedDashboard:
+      type: object
+      required: [ownerSlug, ownerName, slug, title, level]
+      properties:
+        ownerSlug: { type: string }
+        ownerName: { type: string, description: "The owner's name, or their slug when they have none." }
+        slug: { type: string }
+        title: { type: string }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+
+    SharedFolder:
+      type: object
+      required: [id, name, ownerSlug, ownerName, level]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        ownerSlug: { type: string }
+        ownerName: { type: string, description: "The owner's name, or their slug when they have none." }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+
+    SharedCategory:
+      type: object
+      required: [id, title, icon, color, ownerSlug, ownerName, level]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        icon: { $ref: "#/components/schemas/Icon" }
+        color: { $ref: "#/components/schemas/Colour" }
+        ownerSlug: { type: string }
+        ownerName: { type: string, description: "The owner's name, or their slug when they have none." }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+
+    SharedNote:
+      type: object
+      required: [id, title, firstLine, ownerSlug, ownerName, level]
+      properties:
+        id: { type: string }
+        title: { type: [string, "null"] }
+        firstLine: { type: [string, "null"], description: "The first line of text, cut off after 80 characters." }
+        ownerSlug: { type: string }
+        ownerName: { type: string, description: "The owner's name, or their slug when they have none." }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+
+    InvitationPreview:
+      type: object
+      required: [type, title, inviterName]
+      properties:
+        type: { type: string, enum: [dashboard, folder, note, category, group] }
+        title: { type: string, description: "The dashboard's title, the folder's name, the note's display title, the category's title or the group's name." }
+        inviterName: { type: string, description: "The inviter's name, or their slug when they have none." }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+        role: { $ref: "#/components/schemas/GroupRole" }
+
+    OpenInvitation:
+      allOf:
+        - $ref: "#/components/schemas/InvitationPreview"
+        - type: object
+          required: [id, expiresAt]
+          properties:
+            id: { type: string }
+            expiresAt: { type: string, format: date-time }
+
+    AcceptedInvitation:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [dashboard, folder, note, category, group] }
+        ownerSlug: { type: string, description: "For a dashboard." }
+        slug: { type: string, description: "For a dashboard." }
+        groupId: { type: string, description: "For a group." }
+        folderId: { type: string, description: "For a folder: open it at `/favourites?shared=<folderId>`." }
+        noteId: { type: string, description: "For a note: open it at `/notes/<noteId>`." }
+        categoryId: { type: string, description: "For a category: open it at `/notes?category=<categoryId>`." }

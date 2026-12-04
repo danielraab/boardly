@@ -29,14 +29,17 @@ import (
 	"boardly/internal/export"
 	"boardly/internal/favourites"
 	"boardly/internal/feeds"
+	"boardly/internal/groups"
 	"boardly/internal/httpapi"
 	"boardly/internal/images"
+	"boardly/internal/invitations"
 	"boardly/internal/jobs"
 	"boardly/internal/legal"
 	"boardly/internal/mail"
 	"boardly/internal/media"
 	"boardly/internal/notes"
 	"boardly/internal/offline"
+	"boardly/internal/shares"
 	"boardly/internal/users"
 	"boardly/internal/web"
 	"boardly/internal/widgets"
@@ -133,7 +136,11 @@ func run() error {
 	if cfg.Offline.BrowserURL != "" {
 		capturer.Browser = offline.NewBrowser(cfg.Offline.BrowserURL, images.GuardedTransport(cfg.FetchAllowPrivate))
 	}
-	if err := startJobs(ctx, queue, favicons, previews, capturer); err != nil {
+	invitationStore := &invitations.Store{
+		DB: database, Now: time.Now, Jobs: queue, Mailer: mailer, AppTitle: cfg.AppTitle,
+		BaseURL: cfg.BaseURL, RegistrationClosed: !cfg.AllowRegistration,
+	}
+	if err := startJobs(ctx, queue, favicons, previews, capturer, invitationStore); err != nil {
 		return err
 	}
 	go imageStore.RunCleanup(ctx, time.Hour)
@@ -152,6 +159,8 @@ func run() error {
 		ImageFiles: blobs.Dir(imageStore.Dir), AttachmentFiles: attachmentStore.Files, OfflineFiles: offlineStore.Files,
 	}
 	go accountService.RunSweep(ctx, time.Hour)
+
+	go invitationStore.RunSweep(ctx, time.Hour)
 
 	favouriteStore := favourites.NewStore(database)
 	favouriteStore.Jobs = queue
@@ -181,6 +190,9 @@ func run() error {
 			Notes:       noteStore,
 			Media:       mediaStore,
 			Feeds:       feedStore,
+			Groups:      groups.NewStore(database),
+			Shares:      shares.NewStore(database),
+			Invitations: invitationStore,
 			Images:      imageStore,
 			Attachments: attachmentStore,
 			Favicons:    favicons,
@@ -236,13 +248,15 @@ func run() error {
 
 // startJobs queues the jobs that were running when the server stopped again
 // and starts the workers of every job kind.
-func startJobs(ctx context.Context, queue *jobs.Queue, favicons *images.Favicons, previews *images.Previews, capturer *offline.Capturer) error {
+func startJobs(ctx context.Context, queue *jobs.Queue, favicons *images.Favicons, previews *images.Previews,
+	capturer *offline.Capturer, invitationStore *invitations.Store) error {
 	if err := queue.Recover(ctx); err != nil {
 		return fmt.Errorf("recovering background jobs: %w", err)
 	}
 	favicons.Run(ctx)
 	previews.Run(ctx)
 	capturer.Run(ctx)
+	queue.Run(ctx, jobs.KindInvitationMail, 2, invitationStore.RunMailJob)
 	return nil
 }
 

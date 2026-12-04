@@ -282,10 +282,12 @@ func TestMemosWrite(t *testing.T) {
 		t.Error("a failed update changed the note")
 	}
 
-	// The app's change wins over the web editor, which then sees a conflict.
+	// The app's change is saved, and the web editor's next save is merged
+	// with it.
 	web := c.note(t, m)
 	patch(m, "", `{"content":"oat milk"}`)
-	if rec := s.req("PATCH", "/api/notes/"+web.ID, mustJSON(map[string]any{"version": web.Version, "title": "x"}), withCookie(ann)); rec.Code != http.StatusConflict {
+	rec = s.req("PATCH", "/api/notes/"+web.ID, mustJSON(map[string]any{"version": web.Version, "title": "x"}), withCookie(ann))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"merge":"clean"`) || !strings.Contains(rec.Body.String(), `"text":"oat milk"`) {
 		t.Errorf("web editor after the app: %d %s", rec.Code, rec.Body)
 	}
 

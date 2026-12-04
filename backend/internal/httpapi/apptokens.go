@@ -21,6 +21,8 @@ func appTokensError(err error) error {
 		return NewError(http.StatusBadRequest, "invalid_root", "The root must be one of your folders, and Memos apps have none")
 	case errors.Is(err, apptokens.ErrInvalidRootCategory):
 		return NewError(http.StatusBadRequest, "invalid_root_category", "The root category must be one of your categories, and only Karakeep and Memos apps have one")
+	case errors.Is(err, apptokens.ErrInvalidIncludeShared):
+		return NewError(http.StatusBadRequest, "invalid_request", "Only Karakeep and Memos tokens can include shared notes")
 	case errors.Is(err, apptokens.ErrInvalidExpiry):
 		return errInvalidExpiry
 	case errors.Is(err, apptokens.ErrInactive):
@@ -49,12 +51,13 @@ func (a *api) createAppToken(w http.ResponseWriter, r *http.Request) error {
 		App            apptokens.App `json:"app"`
 		RootID         string        `json:"rootId"`
 		RootCategoryID *string       `json:"rootCategoryId"`
+		IncludeShared  bool          `json:"includeShared"`
 		ExpiresAt      *string       `json:"expiresAt"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		return err
 	}
-	n := apptokens.NewToken{Name: body.Name, App: body.App, RootID: body.RootID, RootCategoryID: body.RootCategoryID}
+	n := apptokens.NewToken{Name: body.Name, App: body.App, RootID: body.RootID, RootCategoryID: body.RootCategoryID, IncludeShared: body.IncludeShared}
 	if body.ExpiresAt != nil {
 		t, err := time.Parse(time.RFC3339, *body.ExpiresAt)
 		if err != nil {
@@ -74,8 +77,9 @@ func (a *api) createAppToken(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// updateAppToken changes the root folder (rootId) and the root category
-// (rootCategoryId, null for all notes) of an active token. Nothing else of a
+// updateAppToken changes the root folder (rootId), the root category
+// (rootCategoryId, null for all notes) and whether shared notes are included
+// (includeShared) of an active token. Nothing else of a
 // token can be changed.
 func (a *api) updateAppToken(w http.ResponseWriter, r *http.Request) error {
 	body, err := decodeFields(r, maxBodyBytes, invalid("invalid_request", "The request body is too large"))
@@ -94,6 +98,15 @@ func (a *api) updateAppToken(w http.ResponseWriter, r *http.Request) error {
 		return err
 	} else if ok {
 		p.RootCategoryID = &category
+	}
+	var includeShared *bool
+	badShared := invalid("invalid_request", "includeShared must be a boolean")
+	if ok, err := field(body, "includeShared", &includeShared, badShared); err != nil {
+		return err
+	} else if ok && includeShared == nil {
+		return badShared
+	} else if ok {
+		p.IncludeShared = includeShared
 	}
 	if err := unknownFields(body, "invalid_request"); err != nil {
 		return err

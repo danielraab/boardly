@@ -1,15 +1,14 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { FolderTree } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { textInput } from "#/components/dialogStyles";
 import { dashboardViewQueryKey } from "#/features/dashboards/api";
-import { useCurrentDashboard } from "#/features/dashboards/currentDashboard";
-import { favouritesQueryOptions } from "#/features/favourites/api";
+import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
 import { FavouriteDetailsDialog } from "#/features/favourites/FavouriteDetails";
 import { FavouritePicker } from "#/features/favourites/FavouritePicker";
 import { NodeDialog } from "#/features/favourites/NodeDialog";
-import { findNode, label } from "#/features/favourites/tree";
+import { label } from "#/features/favourites/tree";
 import type {
 	WidgetKind,
 	WidgetSettingsProps,
@@ -17,6 +16,7 @@ import type {
 } from "../registry";
 import { type WidgetSize, widgetSizes } from "../sizes";
 import { maxWidgetTitle, WidgetSettingsForm } from "../WidgetSettingsForm";
+import { useWidgetFolder } from "../widgetFolder";
 import { type ExplorerData, ExplorerTree } from "./ExplorerTree";
 
 export type ExplorerConfig = {
@@ -37,28 +37,23 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 	const { t } = useTranslation();
 	const queryClient = useQueryClient();
 	const config = widget.config as ExplorerConfig;
-	const isOwner = useCurrentDashboard()?.isOwner ?? false;
+	const isOwner = useOwnsWidget(widget);
 	const [adding, setAdding] = useState(false);
 	const [detailsId, setDetailsId] = useState<string | null>(null);
-	const favourites = useQuery({
-		...favouritesQueryOptions,
-		enabled: editing || isOwner,
-	});
-	const folder = favourites.data
-		? findNode(favourites.data, config.rootFolderId)
-		: undefined;
+	const src = useWidgetFolder(config.rootFolderId, editing || isOwner);
+	const folder = src.folder;
 	let data = widget.data as ExplorerData | undefined;
 	if (editing) {
-		if (!favourites.data) return null;
-		data =
-			folder?.kind === "folder"
-				? { children: folder.children ?? [] }
-				: { missing: true };
+		if (!src.loaded) return null;
+		data = folder
+			? { children: folder.children ?? [], shared: src.shared }
+			: { missing: true };
 	}
 	if (!data) return null;
-	const canAdd =
-		isOwner && !editing && !("missing" in data) && folder?.kind === "folder";
-	const canShowDetails = isOwner && !editing && !!favourites.data;
+	// Links of a folder shared with the owner have no details and no adding.
+	const shared = "missing" in data || !!data.shared || src.shared;
+	const canAdd = isOwner && !editing && !shared && folder?.kind === "folder";
+	const canShowDetails = isOwner && !editing && !!src.own && !shared;
 	const refreshDashboard = () =>
 		void queryClient.invalidateQueries({ queryKey: dashboardViewQueryKey });
 	return (
@@ -74,7 +69,7 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 				onDetails={canShowDetails ? setDetailsId : undefined}
 				titleLink={
 					canAdd
-						? folder.id === favourites.data?.id
+						? folder.id === src.own?.id
 							? {}
 							: { folder: folder.id }
 						: undefined
@@ -110,16 +105,13 @@ function View({ widget, editing, headingLevel }: WidgetViewProps) {
 function Settings(props: WidgetSettingsProps) {
 	const { t } = useTranslation();
 	const config = props.widget.config as ExplorerConfig;
-	const favourites = useQuery(favouritesQueryOptions);
 	const [folderId, setFolderId] = useState(config.rootFolderId);
+	const src = useWidgetFolder(folderId);
 	const [size, setSize] = useState(config.size);
 	const [showIfPublic, setShowIfPublic] = useState(config.showIfPublic);
 	const [title, setTitle] = useState(config.title ?? "");
-	// A deleted folder is no choice; another one has to be picked.
-	const chosen =
-		favourites.data && findNode(favourites.data, folderId)?.kind === "folder"
-			? folderId
-			: "";
+	// A deleted or no longer shared folder is no choice; another one has to be picked.
+	const chosen = src.folder ? folderId : "";
 
 	return (
 		<WidgetSettingsForm
@@ -169,8 +161,9 @@ function Settings(props: WidgetSettingsProps) {
 					mode="folder"
 					value={chosen}
 					onChange={setFolderId}
+					withShared
 				/>
-				{config.rootFolderId !== "" && favourites.data && chosen === "" && (
+				{config.rootFolderId !== "" && src.loaded && chosen === "" && (
 					<p className="mt-1 text-sm text-muted">
 						{t("dashboards.widgets.favouriteExplorer.missing")}
 					</p>
@@ -209,6 +202,11 @@ function Settings(props: WidgetSettingsProps) {
 					<p id="explorer-public-hint" className="text-sm text-muted">
 						{t("dashboards.widgets.favouriteExplorer.publicHint")}
 					</p>
+					{src.shared && (
+						<p className="mt-1 text-sm text-muted">
+							{t("dashboards.widgets.sharedFolderHint")}
+						</p>
+					)}
 				</div>
 			</div>
 		</WidgetSettingsForm>

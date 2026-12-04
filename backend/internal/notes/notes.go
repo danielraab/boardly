@@ -57,6 +57,10 @@ type Note struct {
 	// Attachments are the attachments the content contains, each once, in
 	// the order they first appear (see attachments.go).
 	Attachments []NoteAttachment `json:"attachments"`
+	// OwnerID and Level are set by the scoped reads of connected apps: the
+	// note's owner and the token owner's level on it.
+	OwnerID string `json:"-"`
+	Level   Level  `json:"-"`
 }
 
 // NewNote is the input of CreateNote. A nil Content is an empty document. A
@@ -71,6 +75,8 @@ type NewNote struct {
 	Pinned     bool
 	Archived   bool
 	CreatedAt  time.Time
+	// CreatedBy is who creates the note; empty is its owner.
+	CreatedBy string
 }
 
 // NotePatch lists the fields to change; nil fields stay as they are, and a
@@ -108,11 +114,13 @@ func normalizeNoteTitle(title *string) (*string, error) {
 
 const noteColumns = `id, title, icon_symbol, icon_image_id, color, category_id, content, pinned, archived, version, created_at, updated_at, ` + noteAttachmentsColumn
 
-func scanNote(row interface{ Scan(...any) error }) (Note, error) {
+// scanNote reads noteColumns, followed by the extra columns into extra.
+func scanNote(row interface{ Scan(...any) error }, extra ...any) (Note, error) {
 	var n Note
 	var symbol, imageID *string
 	var content, created, updated, attachments string
-	if err := row.Scan(&n.ID, &n.Title, &symbol, &imageID, &n.Color, &n.CategoryID, &content, &n.Pinned, &n.Archived, &n.Version, &created, &updated, &attachments); err != nil {
+	dst := append([]any{&n.ID, &n.Title, &symbol, &imageID, &n.Color, &n.CategoryID, &content, &n.Pinned, &n.Archived, &n.Version, &created, &updated, &attachments}, extra...)
+	if err := row.Scan(dst...); err != nil {
 		return Note{}, err
 	}
 	if err := scanNoteAttachments(attachments, &n); err != nil {
@@ -256,10 +264,14 @@ func (s *Store) CreateNote(ctx context.Context, userID string, n NewNote) (Note,
 		createdAt = nowTime
 	}
 	now := db.FormatTime(nowTime)
+	createdBy := n.CreatedBy
+	if createdBy == "" {
+		createdBy = userID
+	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO notes (id, user_id, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, version, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-		id, userID, n.CategoryID, title, symbol, imageID, n.Color, content, n.Pinned, n.Archived, db.FormatTime(createdAt), now,
+		`INSERT INTO notes (id, user_id, created_by, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, version, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+		id, userID, createdBy, n.CategoryID, title, symbol, imageID, n.Color, content, n.Pinned, n.Archived, db.FormatTime(createdAt), now,
 	); err != nil {
 		return Note{}, err
 	}
@@ -273,61 +285,126 @@ func (s *Store) CreateNote(ctx context.Context, userID string, n NewNote) (Note,
 	return created, tx.Commit()
 }
 
-// UpdateNote changes a note that is at the given version, raises its version
-// by one and sets its time of last change. A note at another version returns
-// ErrVersionConflict and stays unchanged. A patch without fields changes
-// nothing. Other errors are those of CreateNote and ErrNotFound.
+// UpdateNote saves a change based on the given version, as SaveNote does
+// with an English conflict marker.
 func (s *Store) UpdateNote(ctx context.Context, userID, id string, version int, p NotePatch) (Note, error) {
+	n, _, err := s.SaveNote(ctx, userID, id, Base{Version: version}, p, MergeMarkerEnglish)
+	return n, err
+}
+
+// KeptVersions is how many earlier versions of a note are kept as bases for
+// merging.
+const KeptVersions = 50
+
+// Conflict markers, the paragraph between both versions of a conflict.
+const (
+	MergeMarkerEnglish = "Conflicting edit – both versions kept:"
+	MergeMarkerGerman  = "Widersprüchliche Änderung – beide Fassungen behalten:"
+)
+
+// Merge says how a save was applied: MergeNone when it was based on the
+// current version, MergeClean or MergeConflicts when it was merged.
+type Merge string
+
+const (
+	MergeNone      Merge = ""
+	MergeClean     Merge = "clean"
+	MergeConflicts Merge = "conflicts"
+)
+
+// Base is the version a change is based on. With Sent, it is the content
+// that was sent in the merged save that produced Version, if that is kept.
+type Base struct {
+	Version int
+	Sent    bool
+}
+
+// SaveNote changes a note, raises its version by one and sets its time of
+// last change. A change based on the current version is applied as sent. A
+// change based on an earlier, kept version is merged into the current note:
+// sent fields replace the current ones, and the content is merged with
+// MergeDoc, using marker for conflicts. Any other base returns
+// ErrVersionConflict, and the note stays unchanged. A patch without fields
+// changes nothing. Other errors are those of CreateNote and ErrNotFound.
+func (s *Store) SaveNote(ctx context.Context, userID, id string, base Base, p NotePatch, marker string) (Note, Merge, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return Note{}, err
+		return Note{}, MergeNone, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	current, err := note(ctx, tx, userID, id)
 	if err != nil {
-		return Note{}, err
+		return Note{}, MergeNone, err
 	}
-	if current.Version != version {
-		return Note{}, ErrVersionConflict
+	merge := MergeNone
+	var sent json.RawMessage
+	if base.Version != current.Version || base.Sent {
+		baseContent, err := keptContent(ctx, tx, current, base)
+		if err != nil {
+			return Note{}, MergeNone, err
+		}
+		if baseContent != nil {
+			merge = MergeClean
+			if p.Content != nil {
+				mine, err := ParseDoc(p.Content)
+				if err != nil {
+					return Note{}, MergeNone, err
+				}
+				merged, conflicts := MergeDoc(*baseContent, current.Content, mine, marker)
+				if conflicts {
+					merge = MergeConflicts
+				}
+				if sent, err = json.Marshal(mine); err != nil {
+					return Note{}, MergeNone, err
+				}
+				if p.Content, err = json.Marshal(merged); err != nil {
+					return Note{}, MergeNone, err
+				}
+			}
+		}
 	}
 	if p.empty() {
-		return current, nil
+		return current, MergeNone, nil
 	}
+	if err := keepVersion(ctx, tx, current, sent); err != nil {
+		return Note{}, MergeNone, err
+	}
+	version := current.Version
 	sets := []string{"version = version + 1", "updated_at = ?"}
 	args := []any{db.FormatTime(s.Now())}
 	if p.Title != nil {
 		title, err := normalizeNoteTitle(*p.Title)
 		if err != nil {
-			return Note{}, err
+			return Note{}, MergeNone, err
 		}
 		sets, args = append(sets, "title = ?"), append(args, title)
 	}
 	if p.Icon != nil {
 		symbol, imageID, err := checkIcon(ctx, tx, userID, *p.Icon)
 		if err != nil {
-			return Note{}, err
+			return Note{}, MergeNone, err
 		}
 		sets, args = append(sets, "icon_symbol = ?", "icon_image_id = ?"), append(args, symbol, imageID)
 	}
 	if p.Color != nil {
 		if err := checkColor(*p.Color); err != nil {
-			return Note{}, err
+			return Note{}, MergeNone, err
 		}
 		sets, args = append(sets, "color = ?"), append(args, *p.Color)
 	}
 	if p.CategoryID != nil {
 		if err := checkCategory(ctx, tx, userID, *p.CategoryID); err != nil {
-			return Note{}, err
+			return Note{}, MergeNone, err
 		}
 		sets, args = append(sets, "category_id = ?"), append(args, *p.CategoryID)
 	}
 	if p.Content != nil {
 		doc, content, err := parseContent(p.Content)
 		if err != nil {
-			return Note{}, err
+			return Note{}, MergeNone, err
 		}
 		if err := setAttachments(ctx, tx, userID, id, doc); err != nil {
-			return Note{}, err
+			return Note{}, MergeNone, err
 		}
 		sets, args = append(sets, "content = ?"), append(args, content)
 	}
@@ -341,18 +418,69 @@ func (s *Store) UpdateNote(ctx context.Context, userID, id string, version int, 
 	res, err := tx.ExecContext(ctx,
 		`UPDATE notes SET `+strings.Join(sets, ", ")+` WHERE id = ? AND user_id = ? AND version = ?`, args...)
 	if err != nil {
-		return Note{}, err
+		return Note{}, MergeNone, err
 	}
 	if n, err := res.RowsAffected(); err != nil {
-		return Note{}, err
+		return Note{}, MergeNone, err
 	} else if n == 0 {
-		return Note{}, ErrVersionConflict
+		return Note{}, MergeNone, ErrVersionConflict
 	}
 	updated, err := note(ctx, tx, userID, id)
 	if err != nil {
-		return Note{}, err
+		return Note{}, MergeNone, err
 	}
-	return updated, tx.Commit()
+	return updated, merge, tx.Commit()
+}
+
+// keptContent returns the content of the given base, or nil when the base is
+// the current version without sent content. A base that is neither current
+// nor kept returns ErrVersionConflict.
+func keptContent(ctx context.Context, q db.Querier, current Note, base Base) (*Doc, error) {
+	if base.Version > current.Version || base.Version < 1 {
+		return nil, ErrVersionConflict
+	}
+	query := `SELECT content FROM note_revisions WHERE note_id = ? AND version = ? AND sent = 0`
+	if base.Sent {
+		// The sent content if kept, otherwise the version itself.
+		query = `SELECT content FROM note_revisions WHERE note_id = ? AND version = ? ORDER BY sent DESC LIMIT 1`
+	}
+	var raw string
+	err := q.QueryRowContext(ctx, query, current.ID, base.Version).Scan(&raw)
+	switch {
+	case errors.Is(err, sql.ErrNoRows) && base.Version == current.Version:
+		return nil, nil
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, ErrVersionConflict
+	case err != nil:
+		return nil, err
+	}
+	var d Doc
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// keepVersion keeps the note's current version as an earlier one before it
+// is replaced, with sent, when not nil, as the content the merged save sent
+// for the next version. Versions older than the newest KeptVersions go.
+func keepVersion(ctx context.Context, q db.Querier, current Note, sent json.RawMessage) error {
+	if _, err := q.ExecContext(ctx,
+		`INSERT INTO note_revisions (note_id, version, sent, title, icon_symbol, icon_image_id, color, category_id, content, pinned, archived)
+		 SELECT id, version, 0, title, icon_symbol, icon_image_id, color, category_id, content, pinned, archived FROM notes WHERE id = ?`,
+		current.ID); err != nil {
+		return err
+	}
+	if sent != nil {
+		if _, err := q.ExecContext(ctx,
+			`INSERT INTO note_revisions (note_id, version, sent, content) VALUES (?, ?, 1, ?)`,
+			current.ID, current.Version+1, string(sent)); err != nil {
+			return err
+		}
+	}
+	_, err := q.ExecContext(ctx, `DELETE FROM note_revisions WHERE note_id = ? AND version <= ?`,
+		current.ID, current.Version-KeptVersions)
+	return err
 }
 
 // DeleteNote deletes one of the user's notes, or returns ErrNotFound.

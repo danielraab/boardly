@@ -1,14 +1,15 @@
 import { Menu } from "@base-ui/react/menu";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Ellipsis, LayoutGrid, Settings } from "lucide-react";
+import { Ellipsis, LayoutGrid, Settings, Share2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { secondaryIconButton } from "#/components/buttonStyles";
 import { menuItem, menuPopup } from "#/components/menuStyles";
 import { fullPage } from "#/components/pageWidths";
+import { ShareDialog, type ShareTarget } from "#/features/sharing/ShareDialog";
 import { usePageTitle } from "#/lib/usePageTitle";
-import type { Dashboard, DashboardViewData } from "./api";
-import { useShowDashboard } from "./currentDashboard";
+import { canEditLayout, type Dashboard, type DashboardViewData } from "./api";
+import { ShownDashboard, useShowDashboard } from "./currentDashboard";
 import { DashboardDialog, type DashboardDialogTarget } from "./DashboardDialog";
 import { LayoutEditor } from "./layout/LayoutEditor";
 import { DashboardGrid } from "./layout/SectionGrid";
@@ -35,8 +36,9 @@ export function validateDashboardSearch(
 }
 
 /**
- * A dashboard page: its title and sections, and edit mode and settings for
- * its owner. `atHome` is set when `/` shows it as the default dashboard.
+ * A dashboard page: its title and sections, edit mode for its owner and for
+ * viewers who can edit, and settings and sharing for its owner. `atHome` is
+ * set when `/` shows it as the default dashboard.
  */
 export function DashboardView({
 	view,
@@ -50,8 +52,9 @@ export function DashboardView({
 	const navigate = useNavigate();
 	const search: DashboardSearch = useSearch({ strict: false });
 
-	// Only the owner can edit; for anyone else the parameter is ignored.
-	const editing = search.edit === true && view.isOwner && view.id !== undefined;
+	// Only the owner and editors can edit; for anyone else the parameter is ignored.
+	const canEdit = canEditLayout(view);
+	const editing = search.edit === true && canEdit;
 	const setEditing = (edit: boolean) =>
 		void navigate({
 			to: ".",
@@ -87,38 +90,45 @@ export function DashboardView({
 
 	if (editing) {
 		return (
-			<LayoutEditor
-				view={view}
-				columns={columns}
-				onExit={() => setEditing(false)}
-			/>
+			<ShownDashboard view={view}>
+				<LayoutEditor
+					view={view}
+					columns={columns}
+					onExit={() => setEditing(false)}
+				/>
+			</ShownDashboard>
 		);
 	}
 
 	return (
-		<DashboardPage
-			title={view.dashboard.title}
-			actions={
-				view.isOwner && (
-					<DashboardActions
-						view={view}
-						onEditLayout={() => setEditing(true)}
-						onSaved={onSaved}
-					/>
-				)
-			}
-		>
-			{view.sections.length === 0 ? (
-				<EmptyDashboard isOwner={view.isOwner} />
-			) : (
-				<DashboardGrid sections={view.sections} columns={columns} />
-			)}
-			{canOpenNote && <DashboardNoteDialog noteId={search.note} />}
-		</DashboardPage>
+		<ShownDashboard view={view}>
+			<DashboardPage
+				title={view.dashboard.title}
+				actions={
+					canEdit && (
+						<DashboardActions
+							view={view}
+							onEditLayout={() => setEditing(true)}
+							onSaved={onSaved}
+						/>
+					)
+				}
+			>
+				{view.sections.length === 0 ? (
+					<EmptyDashboard canEdit={canEdit} />
+				) : (
+					<DashboardGrid sections={view.sections} columns={columns} />
+				)}
+				{canOpenNote && <DashboardNoteDialog noteId={search.note} />}
+			</DashboardPage>
+		</ShownDashboard>
 	);
 }
 
-/** The owner's menu next to the title: edit the layout or the settings. */
+/**
+ * The menu next to the title: edit the layout and, for the owner, share or
+ * the settings. Editors only get "Edit layout".
+ */
 function DashboardActions({
 	view,
 	onEditLayout,
@@ -130,6 +140,16 @@ function DashboardActions({
 }) {
 	const { t } = useTranslation();
 	const [settings, setSettings] = useState<DashboardDialogTarget | null>(null);
+	const [sharing, setSharing] = useState<ShareTarget | null>(null);
+
+	function openShare() {
+		if (view.id === undefined) return;
+		setSharing({
+			id: view.id,
+			title: view.dashboard.title,
+			isPublic: view.isPublic ?? false,
+		});
+	}
 
 	function openSettings() {
 		if (view.id === undefined) return;
@@ -162,20 +182,33 @@ function DashboardActions({
 								<LayoutGrid className="size-4 text-muted" aria-hidden />
 								{t("dashboards.editor.editLayout")}
 							</Menu.Item>
-							<Menu.Item className={menuItem} onClick={openSettings}>
-								<Settings className="size-4 text-muted" aria-hidden />
-								{t("dashboards.view.settings")}
-							</Menu.Item>
+							{view.isOwner && (
+								<>
+									<Menu.Item className={menuItem} onClick={openShare}>
+										<Share2 className="size-4 text-muted" aria-hidden />
+										{t("sharing.share")}
+									</Menu.Item>
+									<Menu.Item className={menuItem} onClick={openSettings}>
+										<Settings className="size-4 text-muted" aria-hidden />
+										{t("dashboards.view.settings")}
+									</Menu.Item>
+								</>
+							)}
 						</Menu.Popup>
 					</Menu.Positioner>
 				</Menu.Portal>
 			</Menu.Root>
-			<DashboardDialog
-				target={settings}
-				userSlug={view.ownerSlug}
-				onClose={() => setSettings(null)}
-				onSaved={onSaved}
-			/>
+			{view.isOwner && (
+				<>
+					<ShareDialog target={sharing} onClose={() => setSharing(null)} />
+					<DashboardDialog
+						target={settings}
+						userSlug={view.ownerSlug}
+						onClose={() => setSettings(null)}
+						onSaved={onSaved}
+					/>
+				</>
+			)}
 		</>
 	);
 }
@@ -204,7 +237,7 @@ export function DashboardPage({
 	);
 }
 
-function EmptyDashboard({ isOwner }: { isOwner: boolean }) {
+function EmptyDashboard({ canEdit }: { canEdit: boolean }) {
 	const { t } = useTranslation();
 	return (
 		<div className="rounded-xl border border-dashed border-line bg-surface px-6 py-12 text-center">
@@ -217,7 +250,7 @@ function EmptyDashboard({ isOwner }: { isOwner: boolean }) {
 				{t("dashboards.view.emptyTitle")}
 			</h2>
 			<p className="mx-auto mt-1 max-w-[45ch] text-muted">
-				{isOwner
+				{canEdit
 					? t("dashboards.view.emptyOwnerText")
 					: t("dashboards.view.emptyText")}
 			</p>

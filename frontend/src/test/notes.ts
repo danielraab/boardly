@@ -75,13 +75,21 @@ export function fakeNotesServer(
 		[`PATCH /api/notes/${id}`]: ({ body }) => {
 			const n = notes.find((x) => x.id === id);
 			if (!n) return apiError(404, "not_found");
-			const { version, ...fields } = body as {
+			// Doesn't merge: a stale version is taken as one no longer kept.
+			const { version, baseSent, ...fields } = body as {
 				version: number;
+				baseSent?: boolean;
 			} & Partial<Note>;
 			if (version !== n.version) return apiError(409, "version_conflict");
 			Object.assign(n, fields);
 			touch(n);
-			return { body: n };
+			return { body: { ...n, merge: null } };
+		},
+		[`POST /api/notes/${id}/presence`]: () => {
+			const n = notes.find((x) => x.id === id);
+			return n
+				? { body: { version: n.version, others: [] } }
+				: apiError(404, "not_found");
 		},
 		[`DELETE /api/notes/${id}`]: () => {
 			const i = notes.findIndex((x) => x.id === id);
@@ -104,7 +112,8 @@ export function fakeNotesServer(
 			const [gone] = categories.splice(i, 1);
 			for (const c of categories)
 				if (c.parentId === id) c.parentId = gone.parentId;
-			for (const n of notes) if (n.categoryId === id) n.categoryId = null;
+			for (const n of notes)
+				if (n.categoryId === id) n.categoryId = gone.parentId;
 			return { status: 204 };
 		},
 	});

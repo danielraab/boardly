@@ -242,11 +242,11 @@ func (s *Service) Update(ctx context.Context, sc notes.Scope, id string, in Upda
 		if err != nil {
 			return Memo{}, storeError(err)
 		}
-		patch, err := s.patchOf(ctx, sc.UserID, n, in)
+		patch, err := s.patchOf(ctx, sc.OwnerOf(n), n, in)
 		if err != nil {
 			return Memo{}, err
 		}
-		updated, err := s.Notes.UpdateNote(ctx, sc.UserID, n.ID, n.Version, patch)
+		updated, err := s.Notes.SaveScoped(ctx, sc, n, n.Version, patch)
 		if errors.Is(err, notes.ErrVersionConflict) && attempt == 0 {
 			continue
 		}
@@ -257,17 +257,17 @@ func (s *Service) Update(ctx context.Context, sc notes.Scope, id string, in Upda
 	}
 }
 
-// patchOf is the change of the note n that in asks for; fields that are
+// patchOf is the change of the note n of ownerID that in asks for; fields that are
 // already as asked are left out, so an unchanged memo isn't a change. The
 // content replaces the note's content before its trailing location and
 // attachments, the location replaces the trailing location, and the
 // attachments replace the trailing attachments.
-func (s *Service) patchOf(ctx context.Context, userID string, n notes.Note, in UpdateInput) (notes.NotePatch, error) {
+func (s *Service) patchOf(ctx context.Context, ownerID string, n notes.Note, in UpdateInput) (notes.NotePatch, error) {
 	var p notes.NotePatch
 	var att *notes.MarkdownAttachments
 	if in.Content != nil || in.Attachments != nil {
 		var err error
-		if att, err = s.Notes.UserMarkdownAttachments(ctx, userID, s.Origin); err != nil {
+		if att, err = s.Notes.UserMarkdownAttachments(ctx, ownerID, s.Origin); err != nil {
 			return p, err
 		}
 	}
@@ -310,8 +310,9 @@ func (s *Service) patchOf(ctx context.Context, userID string, n notes.Note, in U
 
 // Delete deletes the note of a memo in scope.
 func (s *Service) Delete(ctx context.Context, sc notes.Scope, id string) error {
-	if _, err := s.Notes.ScopedNote(ctx, sc, id); err != nil {
+	n, err := s.Notes.ScopedNote(ctx, sc, id)
+	if err != nil {
 		return storeError(err)
 	}
-	return storeError(s.Notes.DeleteNote(ctx, sc.UserID, id))
+	return storeError(s.Notes.DeleteScoped(ctx, sc, n))
 }

@@ -431,6 +431,28 @@ describe("managing categories", () => {
 	});
 });
 
+describe("deleting a subcategory", () => {
+	it("says that its notes move to the parent category", async () => {
+		const { notes } = fakeNotesServer(
+			[note("Seeds", { categoryId: "garden" })],
+			[category("home", "Home"), category("garden", "Garden", "home")],
+		);
+		const { user } = renderApp("/notes");
+		await screen.findByRole("link", { name: "Open Seeds" });
+		await user.click(
+			within(panel()).getByRole("button", { name: "Actions for Garden" }),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Delete category?",
+		});
+		expect(dialog).toHaveTextContent("Its note moves to “Home”.");
+		await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(notes[0].categoryId).toBe("home");
+	});
+});
+
 describe("deleting a category used by connected apps", () => {
 	const token = (id: string, fields: Partial<AppToken>): AppToken => ({
 		id,
@@ -440,6 +462,7 @@ describe("deleting a category used by connected apps", () => {
 		rootId: "root",
 		noteScope: "category",
 		rootCategoryId: "home",
+		includeShared: false,
 		createdAt: "2026-02-01T10:00:00Z",
 		lastUsedAt: null,
 		expiresAt: null,
@@ -749,5 +772,51 @@ describe("inline editing", () => {
 		).toBeInTheDocument();
 		expect(screen.queryByRole("textbox", { name: "Content" })).toBeNull();
 		expect(await screen.findByText("from the other tab")).toBeInTheDocument();
+	});
+
+	it("shows a tick merged with changes made elsewhere", async () => {
+		const groceries = note("Groceries", {
+			content: {
+				v: 1,
+				blocks: [
+					{
+						type: "list",
+						style: "task",
+						items: [
+							{
+								id: "m",
+								checked: false,
+								content: [{ type: "text", text: "milk" }],
+							},
+						],
+					},
+				],
+			},
+		});
+		const server = fakeNotesServer([groceries]);
+		server.api.set({
+			"PATCH /api/notes/Groceries": ({ body }) => {
+				const sent = (body as { content: NoteDoc }).content;
+				const merged = {
+					...groceries,
+					version: 4,
+					content: {
+						v: 1 as const,
+						blocks: [...sent.blocks, ...paragraphs("bread").blocks],
+					},
+				};
+				server.notes[0] = merged;
+				return { body: { ...merged, merge: "conflicts" } };
+			},
+		});
+		const { user } = renderApp("/notes");
+		await user.click(await screen.findByRole("checkbox", { name: "milk" }));
+		expect(await screen.findByText("bread")).toBeInTheDocument();
+		expect(screen.getByRole("checkbox", { name: "milk" })).toBeChecked();
+		expect(
+			await screen.findByText(
+				"This note was also changed elsewhere. Both versions of the same part are kept.",
+			),
+		).toBeInTheDocument();
 	});
 });
