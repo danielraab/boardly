@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-09
+
 ### Added
 
 - Sharing: notes shared with you, on their own or through a category, work in the note widget, note
@@ -84,6 +86,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Saving a layout refuses a favourites widget on someone else's folder that isn't shared with you
   (400 `invalid_layout`). The data export leaves out who added a favourite; imported favourites
   count as added by the importer.
+- Updated dependencies, among them `modernc.org/sqlite` 1.64.0, chromedp 0.24.3 and gofeed 1.6.0,
+  and Lexical 0.54.0, MapLibre GL 6.21.0 and Vite 8.4.1 in the web app.
 
 ## [1.5.1] - 2026-12-01
 
@@ -474,7 +478,8 @@ First release.
 - Container image with a built-in health check command.
 - GitHub workflows for CI, i18n checks and publishing the image to GHCR on version tags.
 
-[Unreleased]: https://github.com/danielraab/boardly/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/danielraab/boardly/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/danielraab/boardly/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/danielraab/boardly/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/danielraab/boardly/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/danielraab/boardly/compare/v1.3.0...v1.4.0
