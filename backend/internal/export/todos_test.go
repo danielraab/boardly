@@ -29,7 +29,8 @@ func TestDocumentTodos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ts.SetPrefs(f.ctx, f.ann.ID, home.ID, todos.Prefs{ShowCompleted: true}); err != nil {
+	show, view := true, todos.ViewBoard
+	if _, err := ts.SetPrefs(f.ctx, f.ann.ID, home.ID, todos.PrefsPatch{ShowCompleted: &show, View: &view}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ts.CreateProject(f.ctx, f.bob.ID, todos.NewProject{Title: "Bob's"}); err != nil {
@@ -62,7 +63,7 @@ func TestDocumentTodos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, left := range []string{"showCompleted", "prefs", "Bob's", `"version"` + ":1,"} {
+	for _, left := range []string{"showCompleted", "prefs", `"board"`, "Bob's", `"version"` + ":1,"} {
 		if strings.Contains(string(raw), left) {
 			t.Errorf("document contains %s", left)
 		}

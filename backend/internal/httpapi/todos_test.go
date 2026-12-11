@@ -89,13 +89,20 @@ func TestTodoProjectsAPI(t *testing.T) {
 	wantTodoError(t, "prefs without value", s.req("PUT", "/api/todo-projects/"+home.ID+"/prefs", `{}`, ann), http.StatusBadRequest, "invalid_request")
 	wantTodoError(t, "prefs not boolean", s.req("PUT", "/api/todo-projects/"+home.ID+"/prefs", `{"showCompleted":"yes"}`, ann), http.StatusBadRequest, "invalid_request")
 	wantTodoError(t, "Bob's prefs", s.req("PUT", "/api/todo-projects/"+home.ID+"/prefs", `{"showCompleted":true}`, bob), http.StatusNotFound, "not_found")
+	wantTodoError(t, "prefs unknown view", s.req("PUT", "/api/todo-projects/"+home.ID+"/prefs", `{"view":"calendar"}`, ann), http.StatusBadRequest, "invalid_request")
+	wantTodoError(t, "prefs null view", s.req("PUT", "/api/todo-projects/"+home.ID+"/prefs", `{"view":null}`, ann), http.StatusBadRequest, "invalid_request")
+	wantTodoError(t, "prefs unknown field", s.req("PUT", "/api/todo-projects/"+home.ID+"/prefs", `{"view":"board","sort":"due"}`, ann), http.StatusBadRequest, "invalid_request")
 	rec = s.req("PUT", "/api/todo-projects/"+home.ID+"/prefs", `{"showCompleted":true}`, ann)
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"showCompleted":true}` {
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"showCompleted":true,"view":"list"}` {
 		t.Fatalf("prefs: %d %s", rec.Code, rec.Body)
+	}
+	rec = s.req("PUT", "/api/todo-projects/"+home.ID+"/prefs", `{"view":"board"}`, ann)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"showCompleted":true,"view":"board"}` {
+		t.Fatalf("prefs view: %d %s", rec.Code, rec.Body)
 	}
 	rec = s.req("GET", "/api/todo-projects", "", ann)
 	list := decodeJSONBody[[]todos.Project](t, rec)
-	if len(list) != 2 || list[0].ID != garden.ID || !list[1].Prefs.ShowCompleted {
+	if len(list) != 2 || list[0].ID != garden.ID || list[0].Prefs.View != "list" || list[1].Prefs != (todos.Prefs{ShowCompleted: true, View: "board"}) {
 		t.Errorf("list = %+v", list)
 	}
 	if rec := s.req("GET", "/api/todo-projects", "", bob); strings.TrimSpace(rec.Body.String()) != "[]" {

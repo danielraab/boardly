@@ -19,7 +19,7 @@ function project(id: string, fields: Partial<TodoProject> = {}): TodoProject {
 		position: 0,
 		openCount: 0,
 		todoCount: 0,
-		prefs: { showCompleted: false },
+		prefs: { showCompleted: false, view: "list" },
 		createdAt: "2026-12-01T10:00:00.000Z",
 		updatedAt: "2026-12-01T10:00:00.000Z",
 		...fields,
@@ -93,10 +93,13 @@ function fakeTodos({
 			body: { sections: state.sections, todos: state.todos },
 		}),
 		"PUT /api/todo-projects/home/prefs": ({ body }) => {
-			state.projects = state.projects.map((p) =>
-				p.id === "home" ? { ...p, prefs: body as TodoProject["prefs"] } : p,
-			);
-			return { body };
+			let prefs = body as TodoProject["prefs"];
+			state.projects = state.projects.map((p) => {
+				if (p.id !== "home") return p;
+				prefs = { ...p.prefs, ...prefs };
+				return { ...p, prefs };
+			});
+			return { body: prefs };
 		},
 		"POST /api/todo-projects": ({ body }) => {
 			const created = project("new", body as Partial<TodoProject>);
@@ -445,5 +448,196 @@ describe("drag and drop by keyboard", () => {
 				position: 1,
 			}),
 		);
+	});
+});
+
+describe("project board", () => {
+	const onBoard = (fields: Partial<TodoProject> = {}) =>
+		project("home", {
+			title: "Home",
+			prefs: { showCompleted: false, view: "board" },
+			...fields,
+		});
+	const columnNames = () =>
+		screen
+			.getAllByRole("region")
+			.filter((r) => r.hasAttribute("data-column"))
+			.map((r) => r.getAttribute("aria-label"));
+	const kitchen: TodoSection = { ...garden, id: "kitchen", title: "Kitchen" };
+
+	it("switches to the board, saves it and opens in it again", async () => {
+		const { api } = fakeTodos();
+		const { user, unmount } = renderApp("/todos/home");
+		await screen.findByText("Call plumber");
+		expect(screen.getByRole("button", { name: "List" })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await user.click(screen.getByRole("button", { name: "Board" }));
+		expect(
+			await screen.findByRole("region", { name: "Garden" }),
+		).toBeInTheDocument();
+		await waitFor(() =>
+			expect(
+				api.callsTo("PUT", "/api/todo-projects/home/prefs")[0]?.body,
+			).toEqual({ view: "board" }),
+		);
+		unmount();
+		renderApp("/todos/home");
+		expect(
+			await screen.findByRole("region", { name: "Garden" }),
+		).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+	});
+
+	it("shows No section first, then the sections, with subtasks as a badge", async () => {
+		fakeTodos({ projects: [onBoard()] });
+		renderApp("/todos/home");
+		const column = await screen.findByRole("region", { name: "Garden" });
+		expect(columnNames()).toEqual(["No section", "Garden"]);
+		expect(within(column).getByText("Mow lawn")).toBeInTheDocument();
+		expect(within(column).getByText("0/2")).toBeInTheDocument();
+		expect(screen.queryByText("Buy fuel")).toBeNull();
+		expect(screen.queryByText("Buy paint")).toBeNull();
+	});
+
+	it("leaves out an empty No section column", async () => {
+		fakeTodos({
+			projects: [onBoard()],
+			todos: [todo("mow", { title: "Mow lawn", sectionId: "garden" })],
+		});
+		renderApp("/todos/home");
+		await screen.findByRole("region", { name: "Garden" });
+		expect(columnNames()).toEqual(["Garden"]);
+	});
+
+	it("moves a card to the next column with the keyboard", async () => {
+		const { api } = fakeTodos({ projects: [onBoard()] });
+		renderApp("/todos/home");
+		const handle = await screen.findByRole("button", {
+			name: "Move Call plumber",
+		});
+		handle.focus();
+		await act(async () => {
+			fireEvent.keyDown(handle, { key: " " });
+		});
+		await act(async () => {
+			fireEvent.keyDown(handle, { key: "ArrowRight" });
+		});
+		expect(
+			screen.getByText("Moved Call plumber to Garden, position 1 of 2."),
+		).toBeInTheDocument();
+		fireEvent.keyDown(handle, { key: " " });
+		await waitFor(() =>
+			expect(api.callsTo("PATCH", "/api/todos/call")[0]?.body).toEqual({
+				version: 1,
+				sectionId: "garden",
+				position: 0,
+			}),
+		);
+	});
+
+	it("counts hidden done cards in the position of a move", async () => {
+		const { api } = fakeTodos({
+			projects: [onBoard()],
+			sections: [kitchen],
+			todos: [
+				todo("call", { title: "Call plumber" }),
+				todo("tiles", { title: "Tiles", sectionId: "kitchen" }),
+				todo("paint", {
+					title: "Paint",
+					sectionId: "kitchen",
+					position: 1,
+					done: true,
+				}),
+				todo("sink", { title: "Sink", sectionId: "kitchen", position: 2 }),
+			],
+		});
+		renderApp("/todos/home");
+		const handle = await screen.findByRole("button", {
+			name: "Move Call plumber",
+		});
+		handle.focus();
+		for (const key of [" ", "ArrowRight", "ArrowDown", "ArrowDown"]) {
+			await act(async () => {
+				fireEvent.keyDown(handle, { key });
+			});
+		}
+		fireEvent.keyDown(handle, { key: " " });
+		await waitFor(() =>
+			expect(api.callsTo("PATCH", "/api/todos/call")[0]?.body).toEqual({
+				version: 1,
+				sectionId: "kitchen",
+				position: 3,
+			}),
+		);
+	});
+
+	it("moves a section column with the keyboard", async () => {
+		const { api, state } = fakeTodos({
+			projects: [onBoard()],
+			sections: [kitchen, { ...garden, position: 1 }],
+			todos: [],
+		});
+		api.set({
+			"PATCH /api/todo-sections/garden": ({ body }) => {
+				const { position } = body as { position: number };
+				state.sections = state.sections.map((x) =>
+					x.id === "garden" ? { ...x, position: position - 0.5 } : x,
+				);
+				return { body: { ...garden, position } };
+			},
+		});
+		renderApp("/todos/home");
+		const handle = await screen.findByRole("button", {
+			name: "Move section Garden",
+		});
+		handle.focus();
+		for (const key of [" ", "ArrowLeft"]) {
+			await act(async () => {
+				fireEvent.keyDown(handle, { key });
+			});
+		}
+		fireEvent.keyDown(handle, { key: " " });
+		await waitFor(() =>
+			expect(
+				api.callsTo("PATCH", "/api/todo-sections/garden")[0]?.body,
+			).toEqual({ position: 0 }),
+		);
+		expect(columnNames()).toEqual(["Garden", "Kitchen"]);
+	});
+
+	it("adds a section as a new column", async () => {
+		const { api, state } = fakeTodos({ projects: [onBoard()] });
+		api.set({
+			"POST /api/todo-sections": ({ body }) => {
+				const created = {
+					...garden,
+					id: "bath",
+					position: 1,
+					...(body as object),
+				};
+				state.sections = [...state.sections, created];
+				return { status: 201, body: created };
+			},
+		});
+		const { user } = renderApp("/todos/home");
+		await screen.findByRole("region", { name: "Garden" });
+		await user.click(screen.getByRole("button", { name: "Add section" }));
+		await user.type(
+			screen.getByRole("textbox", { name: "Section name" }),
+			"Bathroom{Enter}",
+		);
+		expect(
+			await screen.findByRole("region", { name: "Bathroom" }),
+		).toBeInTheDocument();
+		expect(columnNames()).toEqual(["No section", "Garden", "Bathroom"]);
+		expect(api.callsTo("POST", "/api/todo-sections")[0].body).toEqual({
+			projectId: "home",
+			title: "Bathroom",
+		});
 	});
 });

@@ -8,7 +8,9 @@ export const maxProjectDepth = 3;
 /** How deeply todos nest: a top-level todo is level 1. */
 export const maxTodoDepth = 5;
 
-export type TodoProjectPrefs = { showCompleted: boolean };
+export type TodoView = "list" | "board";
+
+export type TodoProjectPrefs = { showCompleted: boolean; view: TodoView };
 
 export type TodoProject = {
 	id: string;
@@ -126,7 +128,8 @@ export function deleteProject(id: string) {
 	});
 }
 
-export function saveProjectPrefs(id: string, prefs: TodoProjectPrefs) {
+/** Saves the given preferences and keeps the others. */
+export function saveProjectPrefs(id: string, prefs: Partial<TodoProjectPrefs>) {
 	return api<TodoProjectPrefs>(
 		`/api/todo-projects/${encodeURIComponent(id)}/prefs`,
 		{ method: "PUT", json: prefs },

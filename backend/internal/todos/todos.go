@@ -40,6 +40,7 @@ var (
 	ErrInvalidTodo     = errors.New("invalid todo")
 	ErrInvalidPosition = errors.New("invalid position")
 	ErrVersionConflict = errors.New("version conflict")
+	ErrInvalidPrefs    = errors.New("invalid preferences")
 )
 
 // Colors are the colours a project can have: the note palette.

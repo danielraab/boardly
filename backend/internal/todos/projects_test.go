@@ -91,7 +91,7 @@ func TestCreateProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if home.Title != "Home" || home.ParentID != nil || home.Color != nil || home.Position != 1 || home.Prefs.ShowCompleted {
+	if home.Title != "Home" || home.ParentID != nil || home.Color != nil || home.Position != 1 || home.Prefs.ShowCompleted || home.Prefs.View != ViewList {
 		t.Errorf("minimal project = %+v", home)
 	}
 	for name, n := range map[string]NewProject{
@@ -248,7 +248,7 @@ func TestDeleteProject(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := f.s.SetPrefs(f.ctx, f.ann, garden.ID, Prefs{ShowCompleted: true}); err != nil {
+	if _, err := f.s.SetPrefs(f.ctx, f.ann, garden.ID, PrefsPatch{ShowCompleted: ptr(true)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.DeleteProject(f.ctx, f.bob, home.ID); !errors.Is(err, ErrNotFound) {
@@ -297,20 +297,41 @@ func TestPrefs(t *testing.T) {
 	f := newFixture(t)
 	home := f.project("Home", nil)
 	f.now = f.now.Add(time.Hour)
-	if _, err := f.s.SetPrefs(f.ctx, f.ann, home.ID, Prefs{ShowCompleted: true}); err != nil {
-		t.Fatal(err)
+	saved, err := f.s.SetPrefs(f.ctx, f.ann, home.ID, PrefsPatch{ShowCompleted: ptr(true)})
+	if err != nil || saved != (Prefs{ShowCompleted: true, View: ViewList}) {
+		t.Fatalf("save = %+v, %v", saved, err)
 	}
 	got, err := f.s.Project(f.ctx, f.ann, home.ID)
-	if err != nil || !got.Prefs.ShowCompleted || !got.UpdatedAt.Equal(home.UpdatedAt) {
+	if err != nil || got.Prefs != saved || !got.UpdatedAt.Equal(home.UpdatedAt) {
 		t.Errorf("after save = %+v, %v", got, err)
 	}
-	if _, err := f.s.SetPrefs(f.ctx, f.ann, home.ID, Prefs{}); err != nil {
-		t.Fatal(err)
+
+	// Saving one field keeps the other.
+	saved, err = f.s.SetPrefs(f.ctx, f.ann, home.ID, PrefsPatch{View: ptr(ViewBoard)})
+	if err != nil || saved != (Prefs{ShowCompleted: true, View: ViewBoard}) {
+		t.Fatalf("view = %+v, %v", saved, err)
 	}
-	if got, _ = f.s.Project(f.ctx, f.ann, home.ID); got.Prefs.ShowCompleted {
-		t.Error("turning off didn't save")
+	saved, err = f.s.SetPrefs(f.ctx, f.ann, home.ID, PrefsPatch{ShowCompleted: ptr(false)})
+	if err != nil || saved != (Prefs{View: ViewBoard}) {
+		t.Fatalf("turning off = %+v, %v", saved, err)
 	}
-	if _, err := f.s.SetPrefs(f.ctx, f.bob, home.ID, Prefs{ShowCompleted: true}); !errors.Is(err, ErrNotFound) {
+	if got, _ = f.s.Project(f.ctx, f.ann, home.ID); got.Prefs != saved {
+		t.Errorf("after turning off = %+v", got.Prefs)
+	}
+
+	// A view alone on a project without saved preferences.
+	work := f.project("Work", nil)
+	if saved, err = f.s.SetPrefs(f.ctx, f.ann, work.ID, PrefsPatch{View: ptr(ViewBoard)}); err != nil || saved != (Prefs{View: ViewBoard}) {
+		t.Errorf("first view = %+v, %v", saved, err)
+	}
+
+	if _, err := f.s.SetPrefs(f.ctx, f.ann, home.ID, PrefsPatch{View: ptr("calendar")}); !errors.Is(err, ErrInvalidPrefs) {
+		t.Errorf("unknown view: %v", err)
+	}
+	if got, _ = f.s.Project(f.ctx, f.ann, home.ID); got.Prefs != (Prefs{View: ViewBoard}) {
+		t.Errorf("after unknown view = %+v", got.Prefs)
+	}
+	if _, err := f.s.SetPrefs(f.ctx, f.bob, home.ID, PrefsPatch{ShowCompleted: ptr(true)}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("other user: %v", err)
 	}
 }

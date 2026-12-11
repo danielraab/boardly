@@ -458,6 +458,15 @@ with its own list.
   subprojects and todos, and asks first with their numbers.
 - **Sections** split a project's list into headed groups, which can be collapsed. Todos without a
   section come first. Deleting a section deletes its todos.
+- **The board** shows a project as columns instead of a list: **List / Board** in the project's
+  header switches, and each project remembers your choice on every device. Each section is a
+  column, after a **No section** column for todos without a section (shown when it has todos or
+  the project has no sections). Top-level todos are cards, with their subtasks counted on the card
+  (`1/3`) and listed in the todo dialog. Drag cards within and between columns, which moves a todo
+  with its subtasks to that section, and drag columns by their header to reorder the sections. On
+  phones, hold a card to drag it; with the keyboard, press Space on a card's or column's handle,
+  move with the arrow keys and press Space again. Each column ends with **Add todo**, and **Add
+  section** after the last column adds one.
 - **Subtasks** nest up to 5 levels deep. Drag a todo sideways to change its level, or press Tab
   and Shift+Tab on its row. Ticking a todo ticks its subtasks too, and reopening a subtask reopens
   the todos above it. Done todos are hidden unless **Show completed** is on for the project, and
@@ -473,7 +482,7 @@ with its own list.
   current version.
 
 Todos are part of the data export and of the import of a Boardly export. Each user's **Show
-completed** setting isn't exported.
+completed** setting and choice of list or board aren't exported.
 
 ### Media
 

@@ -1837,6 +1837,22 @@
 			"addFailed": "Das Todo konnte nicht hinzugefügt werden. Versuche es noch einmal.",
 			"deleteFailed": "Das Todo konnte nicht gelöscht werden.",
 			"moveFailed": "Das Projekt konnte nicht verschoben werden."
+		},
+		"board": {
+			"view": "Ansicht",
+			"list": "Liste",
+			"board": "Board",
+			"noSection": "Ohne Abschnitt",
+			"openCount_one": "{{count}} offen",
+			"openCount_other": "{{count}} offen",
+			"moveColumn": "Abschnitt {{title}} verschieben",
+			"sectionName": "Name des Abschnitts",
+			"addSectionFailed": "Der Abschnitt konnte nicht hinzugefügt werden. Versuche es noch einmal.",
+			"instructions": "Drücke Leertaste oder Eingabe zum Aufnehmen. Bewege mit den Pfeiltasten nach oben und unten innerhalb der Spalte, mit links und rechts in eine andere Spalte. Leertaste oder Eingabe legt ab, Escape bricht ab.",
+			"movedCard": "{{name}} nach {{column}} verschoben, Position {{position}} von {{count}}.",
+			"movedColumn": "{{name}} auf Position {{position}} von {{count}} verschoben.",
+			"moveFailed": "Das Todo konnte nicht verschoben werden.",
+			"columnMoveFailed": "Der Abschnitt konnte nicht verschoben werden."
 		}
 	}
 }

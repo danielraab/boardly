@@ -1837,6 +1837,22 @@
 			"addFailed": "The todo couldn't be added. Try again.",
 			"deleteFailed": "The todo couldn't be deleted.",
 			"moveFailed": "The project couldn't be moved."
+		},
+		"board": {
+			"view": "View",
+			"list": "List",
+			"board": "Board",
+			"noSection": "No section",
+			"openCount_one": "{{count}} open",
+			"openCount_other": "{{count}} open",
+			"moveColumn": "Move section {{title}}",
+			"sectionName": "Section name",
+			"addSectionFailed": "The section couldn't be added. Try again.",
+			"instructions": "Press Space or Enter to pick up. Use the up and down arrow keys to move within the column and left and right to move to another column. Press Space or Enter to drop, Escape to cancel.",
+			"movedCard": "Moved {{name}} to {{column}}, position {{position}} of {{count}}.",
+			"movedColumn": "Moved {{name}} to position {{position}} of {{count}}.",
+			"moveFailed": "The todo couldn't be moved.",
+			"columnMoveFailed": "The section couldn't be moved."
 		}
 	}
 }

@@ -1344,15 +1344,18 @@ paths:
     put:
       tags: [Todos]
       summary: Save the user's preferences for a project
-      description: Doesn't change the project's `updatedAt`. A missing or non-boolean `showCompleted` answers 400 `invalid_request`.
+      description: >-
+        Saves only the given preferences and keeps the others. Doesn't change the project's `updatedAt`.
+        A body with neither field, a non-boolean `showCompleted` or a `view` other than `list` or `board`
+        answers 400 `invalid_request`.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/TodoProjectPrefs" }
+            schema: { $ref: "#/components/schemas/TodoProjectPrefsPatch" }
       responses:
         "200":
-          description: The saved preferences.
+          description: All preferences after the save.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TodoProjectPrefs" }
@@ -3103,10 +3106,22 @@ components:
 
     TodoProjectPrefs:
       type: object
-      required: [showCompleted]
+      required: [showCompleted, view]
       additionalProperties: false
       properties:
         showCompleted: { type: boolean, description: "The user's own preference; false by default." }
+        view:
+          type: string
+          enum: [list, board]
+          description: "The user's view of the project; list by default."
+
+    TodoProjectPrefsPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        showCompleted: { type: boolean }
+        view: { type: string, enum: [list, board] }
 
     TodoSection:
       type: object

@@ -162,18 +162,27 @@ func (a *api) saveTodoProjectPrefs(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	bad := invalid("invalid_request", "showCompleted must be a boolean")
-	var show *bool
-	if ok, err := field(body, "showCompleted", &show, bad); err != nil {
+	bad := invalid("invalid_request", "Give showCompleted as a boolean, view as list or board, or both")
+	var patch todos.PrefsPatch
+	showOK, err := field(body, "showCompleted", &patch.ShowCompleted, bad)
+	if err != nil {
 		return err
-	} else if !ok || show == nil {
+	}
+	viewOK, err := field(body, "view", &patch.View, bad)
+	if err != nil {
+		return err
+	}
+	if (!showOK && !viewOK) || (showOK && patch.ShowCompleted == nil) || (viewOK && patch.View == nil) {
 		return bad
 	}
 	if err := unknownFields(body, "invalid_request"); err != nil {
 		return err
 	}
 	user, _ := CurrentUser(r.Context())
-	prefs, err := a.todos.SetPrefs(r.Context(), user.ID, r.PathValue("id"), todos.Prefs{ShowCompleted: *show})
+	prefs, err := a.todos.SetPrefs(r.Context(), user.ID, r.PathValue("id"), patch)
+	if errors.Is(err, todos.ErrInvalidPrefs) {
+		return bad
+	}
 	if err != nil {
 		return todosError(err)
 	}

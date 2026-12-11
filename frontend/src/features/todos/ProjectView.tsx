@@ -3,7 +3,15 @@ import { Switch } from "@base-ui/react/switch";
 import { DndContext, useDroppable } from "@dnd-kit/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronRight, Ellipsis, ListPlus, Pencil, Trash2 } from "lucide-react";
+import {
+	ChevronRight,
+	Columns3,
+	Ellipsis,
+	List,
+	ListPlus,
+	Pencil,
+	Trash2,
+} from "lucide-react";
 import {
 	type KeyboardEvent,
 	type ReactNode,
@@ -28,12 +36,16 @@ import {
 	projectTodosQueryOptions,
 	saveProjectPrefs,
 	type Todo,
+	type TodoPatch,
 	type TodoProject,
+	type TodoProjectPrefs,
 	type TodoSection,
+	type TodoView,
 	todoProjectsQueryKey,
 	todoProjectsQueryOptions,
 	updateSection,
 } from "./api";
+import { Board } from "./Board";
 import { ConfirmDelete, NameDialog } from "./dialogs";
 import { MoveDialog, type Place } from "./MoveDialog";
 import { ProjectDot, ProjectMenuItems } from "./ProjectPanel";
@@ -107,12 +119,15 @@ function ProjectView({
 	const toastId = useRef(0);
 	const say = (text: string, action?: ToastMessage["action"]) =>
 		setToast({ id: ++toastId.current, text, action });
-	const onFailure = (failure: SaveFailure) =>
+	const lastFailure = useRef<SaveFailure | null>(null);
+	const onFailure = (failure: SaveFailure) => {
+		lastFailure.current = failure;
 		say(
 			failure === "conflict"
 				? t("todos.errors.conflict")
 				: t("todos.errors.saveFailed"),
 		);
+	};
 	const actions = useTodoActions(project.id, onFailure);
 
 	const [collapsedSections, setCollapsedSections] = useStoredIdSet(
@@ -137,18 +152,37 @@ function ProjectView({
 	);
 
 	const showCompleted = project.prefs.showCompleted;
+	const updatePrefs = (prefs: Partial<TodoProjectPrefs>) =>
+		queryClient.setQueryData<TodoProject[]>(todoProjectsQueryKey, (list) =>
+			list?.map((p) =>
+				p.id === project.id ? { ...p, prefs: { ...p.prefs, ...prefs } } : p,
+			),
+		);
 	function setShowCompleted(value: boolean) {
-		const update = (on: boolean) =>
-			queryClient.setQueryData<TodoProject[]>(todoProjectsQueryKey, (list) =>
-				list?.map((p) =>
-					p.id === project.id ? { ...p, prefs: { showCompleted: on } } : p,
-				),
-			);
-		update(value);
+		updatePrefs({ showCompleted: value });
 		saveProjectPrefs(project.id, { showCompleted: value }).catch(() => {
-			update(!value);
+			updatePrefs({ showCompleted: !value });
 			say(t("todos.errors.saveFailed"));
 		});
+	}
+
+	// The chosen view stays for the page's lifetime even when saving fails.
+	const [view, setViewState] = useState<TodoView>(project.prefs.view ?? "list");
+	function setView(value: TodoView) {
+		if (value === view) return;
+		setViewState(value);
+		updatePrefs({ view: value });
+		saveProjectPrefs(project.id, { view: value }).catch(() =>
+			say(t("todos.errors.saveFailed")),
+		);
+	}
+
+	async function moveCard(id: string, fields: TodoPatch) {
+		lastFailure.current = null;
+		const saved = await actions.patch(id, fields, { reload: true });
+		if (!saved && lastFailure.current !== "conflict") {
+			say(t("todos.board.moveFailed"));
+		}
 	}
 
 	const toggle = (
@@ -305,7 +339,7 @@ function ProjectView({
 	const empty = data.isSuccess && todos.length === 0 && sections.length === 0;
 
 	return (
-		<div className="max-w-3xl">
+		<div className={view === "board" ? "" : "max-w-3xl"}>
 			<header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line pb-4">
 				<div className="flex min-w-0 flex-1 items-center gap-3">
 					<ProjectDot project={project} />
@@ -332,6 +366,7 @@ function ProjectView({
 						</Menu.Portal>
 					</Menu.Root>
 				</div>
+				<ViewSwitch view={view} onChange={setView} />
 				{/* biome-ignore lint/a11y/noLabelWithoutControl: the switch renders its own input */}
 				<label className="flex cursor-pointer items-center gap-2 text-sm text-muted">
 					<Switch.Root
@@ -353,7 +388,25 @@ function ProjectView({
 					{t("todos.errors.loadTodos")}
 				</p>
 			)}
-			{data.isSuccess && (
+			{data.isSuccess && view === "board" && (
+				<Board
+					projectId={project.id}
+					todos={todos}
+					sections={sections}
+					showCompleted={showCompleted}
+					shown={shown}
+					fading={fading}
+					onCheck={(todo, done) => void check(todo, done)}
+					onOpen={openTodoDialog}
+					onAdd={(column) => addTo(column)}
+					onMoveCard={(id, fields) => void moveCard(id, fields)}
+					onRenameSection={(section) => setSectionDialog({ section })}
+					onDeleteSection={setDeletingSection}
+					actions={actions}
+					say={(text) => say(text)}
+				/>
+			)}
+			{data.isSuccess && view === "list" && (
 				<DndContext
 					{...drag.context}
 					accessibility={{
@@ -520,6 +573,38 @@ function ProjectView({
 			)}
 			<Toast toast={toast} onClose={() => setToast(null)} duration={5000} />
 		</div>
+	);
+}
+
+/** The choice between the list and the board. */
+function ViewSwitch({
+	view,
+	onChange,
+}: {
+	view: TodoView;
+	onChange: (view: TodoView) => void;
+}) {
+	const { t } = useTranslation();
+	const options = [
+		{ value: "list", label: t("todos.board.list"), icon: List },
+		{ value: "board", label: t("todos.board.board"), icon: Columns3 },
+	] as const;
+	return (
+		<fieldset className="inline-flex rounded-md border border-line bg-surface p-0.5">
+			<legend className="sr-only">{t("todos.board.view")}</legend>
+			{options.map(({ value, label, icon: Icon }) => (
+				<button
+					key={value}
+					type="button"
+					aria-pressed={view === value}
+					onClick={() => onChange(value)}
+					className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-sm text-muted hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper"
+				>
+					<Icon className="size-4" aria-hidden />
+					{label}
+				</button>
+			))}
+		</fieldset>
 	);
 }
 

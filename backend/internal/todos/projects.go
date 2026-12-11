@@ -29,7 +29,20 @@ type Project struct {
 
 // Prefs are a user's preferences for a project.
 type Prefs struct {
-	ShowCompleted bool `json:"showCompleted"`
+	ShowCompleted bool   `json:"showCompleted"`
+	View          string `json:"view"`
+}
+
+// Views of a project.
+const (
+	ViewList  = "list"
+	ViewBoard = "board"
+)
+
+// PrefsPatch lists the preferences to change; nil fields stay as they are.
+type PrefsPatch struct {
+	ShowCompleted *bool
+	View          *string
 }
 
 // NewProject is the input of CreateProject.
@@ -54,7 +67,7 @@ type ProjectPatch struct {
 const projectSelect = `SELECT p.id, p.parent_id, p.title, p.color, p.position,
 	(SELECT COUNT(*) FROM todos t WHERE t.project_id = p.id AND t.done = 0),
 	(SELECT COUNT(*) FROM todos t WHERE t.project_id = p.id),
-	COALESCE(pr.show_completed, 0), p.created_at, p.updated_at
+	COALESCE(pr.show_completed, 0), COALESCE(pr.view, 'list'), p.created_at, p.updated_at
 	FROM todo_projects p
 	LEFT JOIN todo_project_prefs pr ON pr.project_id = p.id AND pr.user_id = ?`
 
@@ -62,7 +75,7 @@ func scanProject(row interface{ Scan(...any) error }) (Project, error) {
 	var p Project
 	var created, updated string
 	if err := row.Scan(&p.ID, &p.ParentID, &p.Title, &p.Color, &p.Position, &p.OpenCount, &p.TodoCount,
-		&p.Prefs.ShowCompleted, &created, &updated); err != nil {
+		&p.Prefs.ShowCompleted, &p.Prefs.View, &created, &updated); err != nil {
 		return Project{}, err
 	}
 	var err error
@@ -322,17 +335,26 @@ func (s *Store) DeleteProject(ctx context.Context, userID, id string) error {
 	return tx.Commit()
 }
 
-// SetPrefs saves the user's preferences for one of their projects without
-// changing the project's time of last change.
-func (s *Store) SetPrefs(ctx context.Context, userID, projectID string, prefs Prefs) (Prefs, error) {
+// SetPrefs saves the given preferences of the user for one of their projects
+// without changing the others or the project's time of last change, and
+// returns all of them. An unknown view is ErrInvalidPrefs.
+func (s *Store) SetPrefs(ctx context.Context, userID, projectID string, patch PrefsPatch) (Prefs, error) {
+	if patch.View != nil && *patch.View != ViewList && *patch.View != ViewBoard {
+		return Prefs{}, ErrInvalidPrefs
+	}
 	if _, err := project(ctx, s.DB, userID, projectID); err != nil {
 		return Prefs{}, err
 	}
-	if _, err := s.DB.ExecContext(ctx,
-		`INSERT INTO todo_project_prefs (user_id, project_id, show_completed) VALUES (?, ?, ?)
-		 ON CONFLICT (user_id, project_id) DO UPDATE SET show_completed = excluded.show_completed`,
-		userID, projectID, prefs.ShowCompleted,
-	); err != nil {
+	var prefs Prefs
+	err := s.DB.QueryRowContext(ctx,
+		`INSERT INTO todo_project_prefs (user_id, project_id, show_completed, view)
+		 VALUES (?1, ?2, COALESCE(?3, 0), COALESCE(?4, 'list'))
+		 ON CONFLICT (user_id, project_id) DO UPDATE SET
+		   show_completed = COALESCE(?3, show_completed), view = COALESCE(?4, view)
+		 RETURNING show_completed, view`,
+		userID, projectID, patch.ShowCompleted, patch.View,
+	).Scan(&prefs.ShowCompleted, &prefs.View)
+	if err != nil {
 		return Prefs{}, err
 	}
 	return prefs, nil
