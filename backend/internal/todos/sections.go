@@ -57,13 +57,26 @@ func scanSection(row interface{ Scan(...any) error }) (Section, error) {
 	return sec, nil
 }
 
-// section returns one of the user's sections, or ErrNotFound.
-func section(ctx context.Context, q db.Querier, userID, id string) (Section, error) {
-	sec, err := scanSection(q.QueryRowContext(ctx, sectionSelect+` WHERE s.id = ? AND p.user_id = ?`, id, userID))
+// section returns the section id, or ErrNotFound, without checking access.
+func section(ctx context.Context, q db.Querier, id string) (Section, error) {
+	sec, err := scanSection(q.QueryRowContext(ctx, sectionSelect+` WHERE s.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Section{}, ErrNotFound
 	}
 	return sec, err
+}
+
+// editableSection returns the section id, or ErrNotFound unless the viewer
+// may change its project's sections.
+func editableSection(ctx context.Context, q db.Querier, viewerID, id string) (Section, error) {
+	sec, err := section(ctx, q, id)
+	if err != nil {
+		return Section{}, err
+	}
+	if _, err := editable(ctx, q, viewerID, sec.ProjectID); err != nil {
+		return Section{}, err
+	}
+	return sec, nil
 }
 
 func sections(ctx context.Context, q db.Querier, projectID string) ([]Section, error) {
@@ -87,9 +100,10 @@ func sectionSiblings(ctx context.Context, q db.Querier, projectID string) ([]str
 	return queryIDs(ctx, q, `SELECT id FROM todo_sections WHERE project_id = ? ORDER BY position, id`, projectID)
 }
 
-// CreateSection adds a section to one of the user's projects. Errors are
-// ErrInvalidSection and ErrInvalidPosition.
-func (s *Store) CreateSection(ctx context.Context, userID string, n NewSection) (Section, error) {
+// CreateSection adds a section to a project on which the viewer has the
+// level edit or is the owner. Errors are ErrInvalidSection and
+// ErrInvalidPosition.
+func (s *Store) CreateSection(ctx context.Context, viewerID string, n NewSection) (Section, error) {
 	title, err := normalizeTitle(n.Title, MaxSectionTitle, false, ErrInvalidSection)
 	if err != nil {
 		return Section{}, err
@@ -102,7 +116,7 @@ func (s *Store) CreateSection(ctx context.Context, userID string, n NewSection) 
 		return Section{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := project(ctx, tx, userID, n.ProjectID); err != nil {
+	if _, err := editable(ctx, tx, viewerID, n.ProjectID); err != nil {
 		return Section{}, asInvalid(err, ErrInvalidSection)
 	}
 	siblings, err := sectionSiblings(ctx, tx, n.ProjectID)
@@ -120,16 +134,17 @@ func (s *Store) CreateSection(ctx context.Context, userID string, n NewSection) 
 	if err := placeAt(ctx, tx, "todo_sections", siblings, id, n.Position); err != nil {
 		return Section{}, err
 	}
-	sec, err := section(ctx, tx, userID, id)
+	sec, err := section(ctx, tx, id)
 	if err != nil {
 		return Section{}, err
 	}
 	return sec, tx.Commit()
 }
 
-// UpdateSection renames or reorders a section. Errors are ErrNotFound,
+// UpdateSection renames or reorders a section of a project on which the
+// viewer has the level edit or is the owner. Errors are ErrNotFound,
 // ErrInvalidSection and ErrInvalidPosition.
-func (s *Store) UpdateSection(ctx context.Context, userID, id string, p SectionPatch) (Section, error) {
+func (s *Store) UpdateSection(ctx context.Context, viewerID, id string, p SectionPatch) (Section, error) {
 	if err := checkPosition(p.Position); err != nil {
 		return Section{}, err
 	}
@@ -138,7 +153,7 @@ func (s *Store) UpdateSection(ctx context.Context, userID, id string, p SectionP
 		return Section{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	sec, err := section(ctx, tx, userID, id)
+	sec, err := editableSection(ctx, tx, viewerID, id)
 	if err != nil {
 		return Section{}, err
 	}
@@ -161,21 +176,22 @@ func (s *Store) UpdateSection(ctx context.Context, userID, id string, p SectionP
 			return Section{}, err
 		}
 	}
-	if sec, err = section(ctx, tx, userID, id); err != nil {
+	if sec, err = section(ctx, tx, id); err != nil {
 		return Section{}, err
 	}
 	return sec, tx.Commit()
 }
 
-// DeleteSection deletes a section with its todos and their subtasks, and
+// DeleteSection deletes a section of a project on which the viewer has the
+// level edit or is the owner, with its todos and their subtasks, and
 // returns how many todos were deleted.
-func (s *Store) DeleteSection(ctx context.Context, userID, id string) (int, error) {
+func (s *Store) DeleteSection(ctx context.Context, viewerID, id string) (int, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	sec, err := section(ctx, tx, userID, id)
+	sec, err := editableSection(ctx, tx, viewerID, id)
 	if err != nil {
 		return 0, err
 	}

@@ -1602,7 +1602,9 @@
 			"noteHint": "Wer die Notiz bekommt, sieht den Titel ihrer Kategorie, aber nicht deine anderen Notizen oder Kategorien. Nur du kannst sie löschen oder teilen.",
 			"noteLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, ändert Titel, Symbol, Farbe und Inhalt und fügt Anhänge hinzu.",
 			"categoryHint": "Ihre Unterkategorien und alle Notizen darin werden geteilt, auch was später dazukommt. Kategorien darüber bleiben verborgen. Nur du kannst die Kategorie selbst ändern, löschen oder teilen.",
-			"categoryLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt darin Notizen hinzu, ändert und löscht sie und verschiebt sie zwischen ihren Unterkategorien."
+			"categoryLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt darin Notizen hinzu, ändert und löscht sie und verschiebt sie zwischen ihren Unterkategorien.",
+			"projectHint": "Seine Unterprojekte und alle Todos darin werden geteilt, auch was später dazukommt. Projekte darüber bleiben verborgen. Nur du kannst das Projekt selbst umbenennen, verschieben, löschen oder teilen.",
+			"projectLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt darin Todos hinzu, ändert, erledigt und löscht sie, verwaltet die Abschnitte und legt Unterprojekte an."
 		},
 		"page": {
 			"title": "Mit mir geteilt",
@@ -1612,7 +1614,8 @@
 			"dashboards": "Dashboards",
 			"folders": "Favoritenordner",
 			"notes": "Notizen",
-			"categories": "Kategorien"
+			"categories": "Kategorien",
+			"projects": "Projekte"
 		},
 		"errors": {
 			"invalid_email": "Diese E-Mail-Adresse ist nicht gültig.",
@@ -1641,7 +1644,9 @@
 			"note": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ anzusehen.",
 			"noteEdit": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ zu bearbeiten.",
 			"category": "{{name}} hat dich eingeladen, die Notizen der Kategorie „{{title}}“ anzusehen.",
-			"categoryEdit": "{{name}} hat dich eingeladen, die Notizen der Kategorie „{{title}}“ zu bearbeiten."
+			"categoryEdit": "{{name}} hat dich eingeladen, die Notizen der Kategorie „{{title}}“ zu bearbeiten.",
+			"project": "{{name}} hat dich eingeladen, die Todos des Projekts „{{title}}“ anzusehen.",
+			"projectEdit": "{{name}} hat dich eingeladen, die Todos des Projekts „{{title}}“ zu bearbeiten."
 		}
 	},
 	"groups": {
@@ -1722,7 +1727,10 @@
 			"move": "{{title}} verschieben",
 			"collapse": "{{title}} zuklappen",
 			"expand": "{{title}} aufklappen",
-			"open_count": "offen"
+			"open_count": "offen",
+			"share": "Projekt teilen",
+			"sharedHeading": "Mit mir geteilt",
+			"sharedMarker": "Geteilt"
 		},
 		"projectDialog": {
 			"newTitle": "Neues Projekt",
@@ -1736,7 +1744,8 @@
 		"deleteProject": {
 			"title": "„{{title}}“ löschen?",
 			"text": "Damit werden auch {{subprojects}} und {{todos}} gelöscht. Das lässt sich nicht rückgängig machen.",
-			"empty": "Das Projekt ist leer. Das lässt sich nicht rückgängig machen."
+			"empty": "Das Projekt ist leer. Das lässt sich nicht rückgängig machen.",
+			"inUse": "Dieses Projekt oder ein Projekt darin ist eigens geteilt. Nur die Person, der es gehört, kann es löschen."
 		},
 		"deleteTodo": {
 			"title": "„{{title}}“ löschen?",
@@ -1816,7 +1825,8 @@
 			"subtasks": "Unteraufgaben",
 			"properties": "Details",
 			"path": "Wo das Todo liegt",
-			"actions": "Aktionen für das Todo"
+			"actions": "Aktionen für das Todo",
+			"addedBy": "Hinzugefügt von {{name}}"
 		},
 		"dnd": {
 			"instructions": "Drücke Leertaste oder Eingabe zum Aufnehmen. Bewege mit den Pfeiltasten nach oben und unten, mit links und rechts änderst du die Ebene. Leertaste oder Eingabe legt ab, Escape bricht ab.",
@@ -1853,6 +1863,8 @@
 			"movedColumn": "{{name}} auf Position {{position}} von {{count}} verschoben.",
 			"moveFailed": "Das Todo konnte nicht verschoben werden.",
 			"columnMoveFailed": "Der Abschnitt konnte nicht verschoben werden."
-		}
+		},
+		"readOnly": "Du kannst dieses Projekt nur ansehen",
+		"sharedBy": "Geteilt von {{name}}"
 	}
 }

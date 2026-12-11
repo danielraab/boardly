@@ -1257,6 +1257,17 @@ paths:
     get:
       tags: [Todos]
       summary: List the todo projects
+      parameters:
+        - name: include
+          in: query
+          description: |
+            `shared` also lists, after the user's own projects, the projects
+            of others shared with the user, directly, through a group or
+            through a project above them, grouped by owner with the topmost
+            shared projects first. Their `parentId` is null for the topmost
+            ones, so nothing above them is revealed. Other values answer 400
+            `invalid_request`.
+          schema: { type: string, enum: [shared] }
       responses:
         "200":
           description: All of the user's projects, ordered by parent and position, top-level projects first; the tree is given by `parentId`.
@@ -1270,9 +1281,10 @@ paths:
       tags: [Todos]
       summary: Create a todo project
       description: |
-        The project is added at the last position among its siblings. A
-        parent that isn't one of the user's projects, or on the third level,
-        answers 400 `invalid_project`.
+        The project is added at the last position among its siblings. With a
+        `parentId` of a project shared with the user at the level `edit`, the
+        project belongs to that project's owner. A parent the user may not
+        add to, or one on the third level, answers 400 `invalid_project`.
       requestBody:
         required: true
         content:
@@ -1308,6 +1320,13 @@ paths:
         subprojects, or one that would make the subtree reach deeper than 3
         levels, answers 400 `invalid_project`. A negative `position` answers
         400 `invalid_request`.
+
+        The owner may change any of their projects and move it to the top
+        level or below another of their projects. Others need the level
+        `edit` on the project's parent, else 404, so the project a share is
+        on stays as it is; they move it only below a project of the same
+        owner on which they have the level `edit`, and `null` or any other
+        parent answers 400 `invalid_project`.
       requestBody:
         required: true
         content:
@@ -1332,11 +1351,16 @@ paths:
     delete:
       tags: [Todos]
       summary: Delete a todo project
-      description: Deletes its subprojects at every depth, and all their sections and todos.
+      description: |
+        Deletes its subprojects at every depth, and all their sections and
+        todos. Others than the owner need the level `edit` on the project's
+        parent, else 404, and get 409 `project_in_use` when the project or a
+        project below it has shares or open invitations of its own.
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
 
   /todo-projects/{id}/prefs:
     parameters:
@@ -1345,6 +1369,7 @@ paths:
       tags: [Todos]
       summary: Save the user's preferences for a project
       description: >-
+        Also for projects shared with the user, at any level; the preferences are their own.
         Saves only the given preferences and keeps the others. Doesn't change the project's `updatedAt`.
         A body with neither field, a non-boolean `showCompleted` or a `view` other than `list` or `board`
         answers 400 `invalid_request`.
@@ -1369,6 +1394,7 @@ paths:
     get:
       tags: [Todos]
       summary: List a project's sections and todos
+      description: For the user's own projects and those shared with them, at any level.
       parameters:
         - name: done
           in: query
@@ -1399,8 +1425,8 @@ paths:
       summary: Add a section to a project
       description: |
         Without `position` the section is added last. An empty or too long
-        title, or a `projectId` that isn't one of the user's projects,
-        answers 400 `invalid_section`.
+        title, or a `projectId` that isn't one of the user's projects or
+        shared with them at the level `edit`, answers 400 `invalid_section`.
       requestBody:
         required: true
         content:
@@ -1428,6 +1454,7 @@ paths:
     patch:
       tags: [Todos]
       summary: Rename or reorder a section
+      description: Needs the level `edit` on the section's project, or to own it, else 404.
       requestBody:
         required: true
         content:
@@ -1450,7 +1477,7 @@ paths:
     delete:
       tags: [Todos]
       summary: Delete a section
-      description: Deletes its todos with their subtasks.
+      description: Deletes its todos with their subtasks. Needs the level `edit` on the section's project, or to own it, else 404.
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1465,7 +1492,9 @@ paths:
         subtask takes its parent's section; a `sectionId` that differs from
         it, a parent in another project, or a parent on the fifth level
         answers 400 `invalid_todo`. An open subtask of a done todo sets its
-        done ancestors open.
+        done ancestors open. The project has to be the user's or shared with
+        them at the level `edit`, else 400 `invalid_todo`; the todo belongs to
+        the project's owner and records the user as its creator.
       requestBody:
         required: true
         content:
@@ -1509,6 +1538,11 @@ paths:
         another project without `sectionId` puts it in no section, at the
         top level unless `parentId` is given. A reorder alone doesn't change
         the version.
+
+        Needs the level `edit` on the todo's project, or to own it, else 404.
+        A todo moves only to a project of the same owner on which the user
+        has the level `edit` or that they own; any other `projectId` answers
+        400 `invalid_todo`.
       requestBody:
         required: true
         content:
@@ -1540,7 +1574,7 @@ paths:
     delete:
       tags: [Todos]
       summary: Delete a todo
-      description: Deletes its subtasks at every depth.
+      description: Deletes its subtasks at every depth. Needs the level `edit` on the todo's project, or to own it, else 404.
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -2042,8 +2076,8 @@ paths:
       - $ref: "#/components/parameters/id"
     get:
       tags: [Sharing]
-      summary: List who has access to a dashboard, folder, note or note category
-      description: The type is `dashboard`, `folder` (a favourite folder), `note` or `category` (a note category); others answer 404. Owners only; a person the resource is shared with gets 404, and so does a link or the ID of someone else's folder. The root folder of a tree answers 400 `cannot_share_root`. Entries contain no email address of a person with access.
+      summary: List who has access to a dashboard, folder, note, note category or todo project
+      description: The type is `dashboard`, `folder` (a favourite folder), `note`, `category` (a note category) or `project` (a todo project); others answer 404. Owners only; a person the resource is shared with gets 404, and so does a link or the ID of someone else's folder. The root folder of a tree answers 400 `cannot_share_root`. Entries contain no email address of a person with access.
       responses:
         "200":
           description: The shares, people before groups, and the open invitations.
@@ -2247,23 +2281,60 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /shares/project/{id}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      tags: [Sharing]
+      summary: Invite an email address to a todo project
+      description: Owners only; people the project is shared with get 404, whatever their level. Otherwise as for a dashboard.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DashboardInvitationRequest" }
+      responses:
+        "201":
+          description: The invitation. The answer is the same whether or not the address has an account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /shares/project/{id}/invitations/{invitationId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - { name: invitationId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Sharing]
+      summary: Revoke an invitation to a todo project
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /shared-with-me:
     get:
       tags: [Sharing]
-      summary: List the dashboards, favourite folders, note categories and notes shared with the user
+      summary: List the dashboards, favourite folders, note categories, notes and todo projects shared with the user
       responses:
         "200":
-          description: The dashboards, each once, sorted by title, the folders, each once, sorted by name, the categories, each once, sorted by title, and the notes, each once. A folder inside another shared folder, or a category below another shared category, is only listed when the user's level on it is higher; so is a note in a shared category.
+          description: The dashboards, each once, sorted by title, the folders, each once, sorted by name, the categories, each once, sorted by title, the notes, each once, and the projects, each once, sorted by title. A folder inside another shared folder, a category below another shared category, or a project below another shared project, is only listed when the user's level on it is higher; so is a note in a shared category.
           content:
             application/json:
               schema:
                 type: object
-                required: [dashboards, folders, categories, notes]
+                required: [dashboards, folders, categories, notes, projects]
                 properties:
                   dashboards: { type: array, items: { $ref: "#/components/schemas/SharedDashboard" } }
                   folders: { type: array, items: { $ref: "#/components/schemas/SharedFolder" } }
                   categories: { type: array, items: { $ref: "#/components/schemas/SharedCategory" } }
                   notes: { type: array, items: { $ref: "#/components/schemas/SharedNote" } }
+                  projects: { type: array, items: { $ref: "#/components/schemas/SharedProject" } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
 
   /invitations:
@@ -3091,16 +3162,19 @@ components:
 
     TodoProject:
       type: object
-      required: [id, parentId, title, color, position, openCount, todoCount, prefs, createdAt, updatedAt]
+      required: [id, parentId, title, color, position, openCount, todoCount, prefs, owner, level, shared, createdAt, updatedAt]
       properties:
         id: { type: string }
-        parentId: { type: [string, "null"] }
+        parentId: { type: [string, "null"], description: "Null for a top-level project, and for the topmost project shared with a user who isn't its owner." }
         title: { type: string }
         color: { $ref: "#/components/schemas/Colour" }
         position: { type: integer, description: The index among the projects with the same parent. }
         openCount: { type: integer, description: Open todos in the project itself, subtasks included, subprojects not. }
         todoCount: { type: integer, description: All todos in the project itself, counted the same way. }
         prefs: { $ref: "#/components/schemas/TodoProjectPrefs" }
+        owner: { $ref: "#/components/schemas/Person" }
+        level: { type: string, enum: [owner, edit, read], description: "The user's level on the project." }
+        shared: { type: boolean, description: "The owner's project has at least one share of its own or through a project above it. Always false for others." }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
@@ -3191,6 +3265,10 @@ components:
         done: { type: boolean }
         completedAt: { type: [string, "null"], format: date-time }
         version: { type: integer }
+        createdBy:
+          allOf:
+            - $ref: "#/components/schemas/Person"
+          description: Who created the todo, when that is someone other than its project's owner whose account still exists; left out otherwise.
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
@@ -3468,6 +3546,17 @@ components:
         ownerName: { type: string, description: "The owner's name, or their slug when they have none." }
         level: { $ref: "#/components/schemas/ShareLevel" }
 
+    SharedProject:
+      type: object
+      required: [id, title, color, ownerSlug, ownerName, level]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        color: { $ref: "#/components/schemas/Colour" }
+        ownerSlug: { type: string }
+        ownerName: { type: string, description: "The owner's name, or their slug when they have none." }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+
     SharedNote:
       type: object
       required: [id, title, firstLine, ownerSlug, ownerName, level]
@@ -3483,8 +3572,8 @@ components:
       type: object
       required: [type, title, inviterName]
       properties:
-        type: { type: string, enum: [dashboard, folder, note, category, group] }
-        title: { type: string, description: "The dashboard's title, the folder's name, the note's display title, the category's title or the group's name." }
+        type: { type: string, enum: [dashboard, folder, note, category, project, group] }
+        title: { type: string, description: "The dashboard's title, the folder's name, the note's display title, the category's or project's title or the group's name." }
         inviterName: { type: string, description: "The inviter's name, or their slug when they have none." }
         level: { $ref: "#/components/schemas/ShareLevel" }
         role: { $ref: "#/components/schemas/GroupRole" }
@@ -3502,10 +3591,11 @@ components:
       type: object
       required: [type]
       properties:
-        type: { type: string, enum: [dashboard, folder, note, category, group] }
+        type: { type: string, enum: [dashboard, folder, note, category, project, group] }
         ownerSlug: { type: string, description: "For a dashboard." }
         slug: { type: string, description: "For a dashboard." }
         groupId: { type: string, description: "For a group." }
         folderId: { type: string, description: "For a folder: open it at `/favourites?shared=<folderId>`." }
         noteId: { type: string, description: "For a note: open it at `/notes/<noteId>`." }
         categoryId: { type: string, description: "For a category: open it at `/notes?category=<categoryId>`." }
+        projectId: { type: string, description: "For a todo project: open it at `/todos/<projectId>`." }

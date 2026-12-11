@@ -54,7 +54,7 @@ func (f *fixture) project(title string, parent *Project) Project {
 // titles returns the titles of the user's projects with the parent, in order.
 func (f *fixture) projectTitles(parent *string) []string {
 	f.t.Helper()
-	list, err := f.s.Projects(f.ctx, f.ann)
+	list, err := f.s.Projects(f.ctx, f.ann, false)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestProjectList(t *testing.T) {
 	if _, err := f.s.CreateTodo(f.ctx, f.ann, NewTodo{ProjectID: garden.ID, Title: "g"}); err != nil {
 		t.Fatal(err)
 	}
-	list, err := f.s.Projects(f.ctx, f.ann)
+	list, err := f.s.Projects(f.ctx, f.ann, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +288,7 @@ func TestProjectList(t *testing.T) {
 		list[1].ID != garden.ID || *list[1].ParentID != home.ID || list[1].OpenCount != 1 {
 		t.Errorf("list = %+v", list)
 	}
-	if other, err := f.s.Projects(f.ctx, f.bob); err != nil || len(other) != 0 {
+	if other, err := f.s.Projects(f.ctx, f.bob, false); err != nil || len(other) != 0 {
 		t.Errorf("Bob's list = %+v, %v", other, err)
 	}
 }

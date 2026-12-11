@@ -56,8 +56,12 @@ func TestImportTodos(t *testing.T) {
 	if report.Notes != nil || report.Favourites != nil {
 		t.Errorf("other parts imported: %+v", report)
 	}
+	if n := f.count(`SELECT COUNT(*) FROM todos t JOIN todo_projects p ON p.id = t.project_id
+		WHERE p.user_id = ? AND t.created_by IS NOT ?`, f.bob, f.bob); n != 0 {
+		t.Errorf("%d imported todos weren't created by the importer", n)
+	}
 
-	list, err := ts.Projects(f.ctx, f.bob)
+	list, err := ts.Projects(f.ctx, f.bob, false)
 	if err != nil {
 		t.Fatal(err)
 	}

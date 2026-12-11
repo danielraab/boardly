@@ -69,3 +69,44 @@ func TestDocumentTodos(t *testing.T) {
 		}
 	}
 }
+
+// TestDocumentTodoAddedBySomeoneElse: Bob's todo in Ann's shared project is in
+// Ann's export without saying who created it, and Bob's export contains
+// nothing of Ann's project.
+func TestDocumentTodoAddedBySomeoneElse(t *testing.T) {
+	f := newFixture(t)
+	ts := todos.NewStore(f.db)
+	home, err := ts.CreateProject(f.ctx, f.ann.ID, todos.NewProject{Title: "Home"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`INSERT INTO shares (id, owner_id, todo_project_id, user_id, level, created_at) VALUES ('s1', ?, ?, ?, 'edit', ?)`,
+		f.ann.ID, home.ID, f.bob.ID, "2026-11-01T00:00:00.000Z")
+	fence, err := ts.CreateTodo(f.ctx, f.bob.ID, todos.NewTodo{ProjectID: home.ID, Title: "Fix fence"})
+	if err != nil || fence.CreatedBy == nil {
+		t.Fatalf("Bob's todo = %+v, %v", fence, err)
+	}
+
+	doc, err := f.s.Document(f.ctx, f.ann.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Todos) != 1 || doc.Todos[0].ID != fence.ID || doc.Todos[0].ProjectID != home.ID {
+		t.Errorf("Ann's todos = %+v", doc.Todos)
+	}
+	if strings.Contains(string(raw), "createdBy") || strings.Contains(string(raw), f.bob.ID) {
+		t.Errorf("Ann's document names who created the todo: %s", raw)
+	}
+
+	doc, err = f.s.Document(f.ctx, f.bob.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.TodoProjects) != 0 || len(doc.Todos) != 0 {
+		t.Errorf("Bob's document = %+v %+v", doc.TodoProjects, doc.Todos)
+	}
+}

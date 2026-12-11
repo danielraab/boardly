@@ -1,8 +1,8 @@
-{{define "subject"}}{{.InviterName}} invited you to {{if .IsGroup}}the group{{else if .IsFolder}}the folder{{else if .IsNote}}the note{{else if .IsCategory}}the category{{else}}the dashboard{{end}} "{{.Title}}" on {{.AppName}}{{end}}
+{{define "subject"}}{{.InviterName}} invited you to {{if .IsGroup}}the group{{else if .IsFolder}}the folder{{else if .IsNote}}the note{{else if .IsCategory}}the category{{else if .IsProject}}the project{{else}}the dashboard{{end}} "{{.Title}}" on {{.AppName}}{{end}}
 {{define "body"}}
 Hello,
 
-{{.InviterName}} invited you to {{if .IsGroup}}join the group{{else if .IsFolder}}{{if .CanEdit}}edit the folder{{else}}view the folder{{end}}{{else if .IsNote}}{{if .CanEdit}}edit the note{{else}}view the note{{end}}{{else if .IsCategory}}{{if .CanEdit}}edit the notes in the category{{else}}view the notes in the category{{end}}{{else if .CanEdit}}edit the dashboard{{else}}view the dashboard{{end}} "{{.Title}}" on {{.AppName}}.
+{{.InviterName}} invited you to {{if .IsGroup}}join the group{{else if .IsFolder}}{{if .CanEdit}}edit the folder{{else}}view the folder{{end}}{{else if .IsNote}}{{if .CanEdit}}edit the note{{else}}view the note{{end}}{{else if .IsCategory}}{{if .CanEdit}}edit the notes in the category{{else}}view the notes in the category{{end}}{{else if .IsProject}}{{if .CanEdit}}edit the todos in the project{{else}}view the todos in the project{{end}}{{else if .CanEdit}}edit the dashboard{{else}}view the dashboard{{end}} "{{.Title}}" on {{.AppName}}.
 
 Open this link to accept. The invitation is valid for {{.ValidDays}} days:
 

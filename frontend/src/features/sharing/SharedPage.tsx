@@ -16,7 +16,9 @@ import {
 	openInvitationsQueryOptions,
 } from "#/features/invitations/api";
 import { noteCategoriesQueryKey, notesQueryKey } from "#/features/notes/api";
+import { noteBackground } from "#/features/notes/colours";
 import { iconProps } from "#/features/notes/noteIcon";
+import { todoProjectsQueryKey } from "#/features/todos/api";
 import { ApiError } from "#/lib/api";
 import { usePageTitle } from "#/lib/usePageTitle";
 import { sharedWithMeQueryKey, sharedWithMeQueryOptions } from "./api";
@@ -43,6 +45,7 @@ export function SharedPage() {
 			void queryClient.invalidateQueries({
 				queryKey: noteCategoriesQueryKey,
 			});
+			void queryClient.invalidateQueries({ queryKey: todoProjectsQueryKey });
 		},
 	});
 
@@ -54,6 +57,7 @@ export function SharedPage() {
 	const folders = shared.data?.folders ?? [];
 	const categories = shared.data?.categories ?? [];
 	const notes = shared.data?.notes ?? [];
+	const projects = shared.data?.projects ?? [];
 	const loading = invitations.isPending || shared.isPending;
 	const failed = invitations.isError || shared.isError;
 
@@ -97,7 +101,8 @@ export function SharedPage() {
 				) : dashboards.length > 0 ||
 					folders.length > 0 ||
 					categories.length > 0 ||
-					notes.length > 0 ? (
+					notes.length > 0 ||
+					projects.length > 0 ? (
 					<>
 						{dashboards.length > 0 && (
 							<SharedList title={t("sharing.page.dashboards")}>
@@ -188,6 +193,37 @@ export function SharedPage() {
 										}
 										ownerName={n.ownerName}
 										canEdit={n.level === "edit"}
+									/>
+								))}
+							</SharedList>
+						)}
+						{projects.length > 0 && (
+							<SharedList title={t("sharing.page.projects")}>
+								{projects.map((p) => (
+									<SharedRow
+										key={p.id}
+										icon={
+											<span
+												aria-hidden
+												className="flex size-4 items-center justify-center"
+											>
+												<span
+													className={`size-2.5 rounded-full ${p.color ? "ring-1 ring-ink/25" : "ring-1 ring-line"}`}
+													style={{ background: noteBackground(p.color) }}
+												/>
+											</span>
+										}
+										link={
+											<Link
+												to="/todos/$projectId"
+												params={{ projectId: p.id }}
+												className="block truncate font-medium underline-offset-4 hover:underline"
+											>
+												{p.title}
+											</Link>
+										}
+										ownerName={p.ownerName}
+										canEdit={p.level === "edit"}
 									/>
 								))}
 							</SharedList>

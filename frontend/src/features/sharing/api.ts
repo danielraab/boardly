@@ -8,10 +8,15 @@ import { api } from "#/lib/api";
 export type ShareLevel = "read" | "edit";
 
 /**
- * What can be shared: a dashboard, a favourite folder, a note or a note
- * category.
+ * What can be shared: a dashboard, a favourite folder, a note, a note
+ * category or a todo project.
  */
-export type ShareKind = "dashboard" | "folder" | "note" | "category";
+export type ShareKind =
+	| "dashboard"
+	| "folder"
+	| "note"
+	| "category"
+	| "project";
 
 /** An entry of an access list: `user` or `group` is set. */
 export type Share = {
@@ -62,6 +67,16 @@ export type SharedNote = {
 	level: ShareLevel;
 };
 
+/** A todo project of someone else shared with the user. */
+export type SharedProject = {
+	id: string;
+	title: string;
+	color: NoteColour | null;
+	ownerSlug: string;
+	ownerName: string;
+	level: ShareLevel;
+};
+
 export type SharedWithMe = {
 	dashboards: SharedDashboard[];
 	folders: SharedFolder[];
@@ -69,6 +84,8 @@ export type SharedWithMe = {
 	categories?: SharedCategory[];
 	/** Missing from servers before note sharing. */
 	notes?: SharedNote[];
+	/** Missing from servers before todo sharing. */
+	projects?: SharedProject[];
 };
 
 export const sharesQueryKey = ["shares"] as const;

@@ -1602,7 +1602,9 @@
 			"noteHint": "People you share the note with see its category's title, but not your other notes or categories. Only you can delete or share it.",
 			"noteLevelHint": "For the next invitation or group. People who can edit change the title, icon, colour and content and add attachments.",
 			"categoryHint": "Its subcategories and every note in them are shared, also what is added later. Categories above it stay hidden. Only you can change, delete or share the category itself.",
-			"categoryLevelHint": "For the next invitation or group. People who can edit add, change and delete notes in it and move them between its subcategories."
+			"categoryLevelHint": "For the next invitation or group. People who can edit add, change and delete notes in it and move them between its subcategories.",
+			"projectHint": "Its subprojects and every todo in them are shared, also what is added later. Projects above it stay hidden. Only you can rename, move, delete or share the project itself.",
+			"projectLevelHint": "For the next invitation or group. People who can edit add, change, tick off and delete todos in it, manage its sections and add subprojects."
 		},
 		"page": {
 			"title": "Shared with me",
@@ -1612,7 +1614,8 @@
 			"dashboards": "Dashboards",
 			"folders": "Favourite folders",
 			"notes": "Notes",
-			"categories": "Categories"
+			"categories": "Categories",
+			"projects": "Projects"
 		},
 		"errors": {
 			"invalid_email": "This email address isn't valid.",
@@ -1641,7 +1644,9 @@
 			"note": "{{name}} invited you to view the note \"{{title}}\".",
 			"noteEdit": "{{name}} invited you to edit the note \"{{title}}\".",
 			"category": "{{name}} invited you to view the notes in the category \"{{title}}\".",
-			"categoryEdit": "{{name}} invited you to edit the notes in the category \"{{title}}\"."
+			"categoryEdit": "{{name}} invited you to edit the notes in the category \"{{title}}\".",
+			"project": "{{name}} invited you to view the todos in the project \"{{title}}\".",
+			"projectEdit": "{{name}} invited you to edit the todos in the project \"{{title}}\"."
 		}
 	},
 	"groups": {
@@ -1722,7 +1727,10 @@
 			"move": "Move {{title}}",
 			"collapse": "Collapse {{title}}",
 			"expand": "Expand {{title}}",
-			"open_count": "open"
+			"open_count": "open",
+			"share": "Share project",
+			"sharedHeading": "Shared with me",
+			"sharedMarker": "Shared"
 		},
 		"projectDialog": {
 			"newTitle": "New project",
@@ -1736,7 +1744,8 @@
 		"deleteProject": {
 			"title": "Delete “{{title}}”?",
 			"text": "This also deletes {{subprojects}} and {{todos}}. This can't be undone.",
-			"empty": "The project is empty. This can't be undone."
+			"empty": "The project is empty. This can't be undone.",
+			"inUse": "This project, or a project in it, is shared on its own. Only its owner can delete it."
 		},
 		"deleteTodo": {
 			"title": "Delete “{{title}}”?",
@@ -1816,7 +1825,8 @@
 			"subtasks": "Subtasks",
 			"properties": "Details",
 			"path": "Where the todo is",
-			"actions": "Todo actions"
+			"actions": "Todo actions",
+			"addedBy": "Added by {{name}}"
 		},
 		"dnd": {
 			"instructions": "Press Space or Enter to pick up. Use the arrow keys to move up and down and left and right to change the level. Press Space or Enter to drop, Escape to cancel.",
@@ -1853,6 +1863,8 @@
 			"movedColumn": "Moved {{name}} to position {{position}} of {{count}}.",
 			"moveFailed": "The todo couldn't be moved.",
 			"columnMoveFailed": "The section couldn't be moved."
-		}
+		},
+		"readOnly": "You can only view this project",
+		"sharedBy": "Shared by {{name}}"
 	}
 }

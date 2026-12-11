@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { iconButton } from "#/components/buttonStyles";
 import { dialogBackdrop } from "#/components/dialogStyles";
 import { menuItem, menuPopup } from "#/components/menuStyles";
+import { personName } from "#/features/notes/api";
 import { emptyDoc, type NoteDoc } from "#/features/notes/document/types";
 import { NoteEditor } from "#/features/notes/editor/NoteEditor";
 import type { Replacement } from "#/features/notes/editor/ReplaceContentPlugin";
@@ -39,12 +40,15 @@ const property =
 export function TodoDialog({
 	todoId,
 	project,
+	canEdit = true,
 	actions,
 	onOpen,
 	onClose,
 }: {
 	todoId: string;
 	project: TodoProject;
+	/** Without it, the dialog only shows the todo. */
+	canEdit?: boolean;
 	actions: TodoActions;
 	onOpen: (id: string) => void;
 	onClose: () => void;
@@ -79,6 +83,7 @@ export function TodoDialog({
 							todo={todo}
 							todos={todos}
 							project={project}
+							canEdit={canEdit}
 							actions={actions}
 							onOpen={(id) => {
 								flush.current();
@@ -97,6 +102,7 @@ function TodoForm({
 	todo,
 	todos,
 	project,
+	canEdit,
 	actions,
 	onOpen,
 	flush,
@@ -104,6 +110,7 @@ function TodoForm({
 	todo: Todo;
 	todos: Todo[];
 	project: TodoProject;
+	canEdit: boolean;
 	actions: TodoActions;
 	onOpen: (id: string) => void;
 	flush: { current: () => void };
@@ -169,6 +176,7 @@ function TodoForm({
 	}, [todo.title, todo.description]);
 
 	const titleError = title.trim() === "";
+	const readOnly = canEdit ? undefined : t("todos.readOnly");
 
 	return (
 		<>
@@ -192,31 +200,33 @@ function TodoForm({
 						</>
 					)}
 				</nav>
-				<Menu.Root>
-					<Menu.Trigger
-						className={iconButton}
-						aria-label={t("todos.dialog.actions")}
-					>
-						<Ellipsis className="size-4" aria-hidden />
-					</Menu.Trigger>
-					<Menu.Portal>
-						<Menu.Positioner align="end" sideOffset={4} className="z-50">
-							<Menu.Popup className={menuPopup}>
-								<Menu.Item
-									className={menuItem}
-									onClick={() =>
-										below > 0
-											? setDeleting(true)
-											: void actions.remove(todo.id).catch(() => undefined)
-									}
-								>
-									<Trash2 className="size-4" aria-hidden />
-									{t("todos.delete")}
-								</Menu.Item>
-							</Menu.Popup>
-						</Menu.Positioner>
-					</Menu.Portal>
-				</Menu.Root>
+				{canEdit && (
+					<Menu.Root>
+						<Menu.Trigger
+							className={iconButton}
+							aria-label={t("todos.dialog.actions")}
+						>
+							<Ellipsis className="size-4" aria-hidden />
+						</Menu.Trigger>
+						<Menu.Portal>
+							<Menu.Positioner align="end" sideOffset={4} className="z-50">
+								<Menu.Popup className={menuPopup}>
+									<Menu.Item
+										className={menuItem}
+										onClick={() =>
+											below > 0
+												? setDeleting(true)
+												: void actions.remove(todo.id).catch(() => undefined)
+										}
+									>
+										<Trash2 className="size-4" aria-hidden />
+										{t("todos.delete")}
+									</Menu.Item>
+								</Menu.Popup>
+							</Menu.Positioner>
+						</Menu.Portal>
+					</Menu.Root>
+				)}
 				<Dialog.Close className={iconButton} aria-label={t("common.close")}>
 					<X className="size-4" aria-hidden />
 				</Dialog.Close>
@@ -233,36 +243,48 @@ function TodoForm({
 									priority: t(`todos.priority.${todo.priority}`),
 								})}
 								onChange={(done) => void actions.patch(todo.id, { done })}
+								disabled={!canEdit}
+								title={readOnly}
 							/>
 						</span>
-						<Dialog.Title
-							render={
-								<textarea
-									value={title}
-									rows={1}
-									maxLength={500}
-									aria-label={t("todos.dialog.title")}
-									aria-invalid={titleError}
-									onChange={(e) => {
-										const value = e.target.value.replace(/\n/g, " ");
-										setTitle(value);
-										if (value.trim()) schedule({ title: value.trim() });
-										else delete pending.current.title;
-									}}
-									onBlur={() => {
-										if (titleError) setTitle(todo.title);
-										else save();
-									}}
-									onKeyDown={(e) => {
-										if (e.key === "Enter") {
-											e.preventDefault();
-											e.currentTarget.blur();
-										}
-									}}
-									className={`field-sizing-content w-full resize-none bg-transparent text-xl leading-snug font-semibold outline-none ${todo.done ? "text-muted line-through" : ""}`}
-								/>
-							}
-						/>
+						<div className="min-w-0 flex-1">
+							<Dialog.Title
+								render={
+									<textarea
+										value={title}
+										readOnly={!canEdit}
+										rows={1}
+										maxLength={500}
+										aria-label={t("todos.dialog.title")}
+										aria-invalid={titleError}
+										onChange={(e) => {
+											const value = e.target.value.replace(/\n/g, " ");
+											setTitle(value);
+											if (value.trim()) schedule({ title: value.trim() });
+											else delete pending.current.title;
+										}}
+										onBlur={() => {
+											if (titleError) setTitle(todo.title);
+											else save();
+										}}
+										onKeyDown={(e) => {
+											if (e.key === "Enter") {
+												e.preventDefault();
+												e.currentTarget.blur();
+											}
+										}}
+										className={`field-sizing-content w-full resize-none bg-transparent text-xl leading-snug font-semibold outline-none ${todo.done ? "text-muted line-through" : ""}`}
+									/>
+								}
+							/>
+							{todo.createdBy && (
+								<p className="text-sm text-muted">
+									{t("todos.dialog.addedBy", {
+										name: personName(todo.createdBy),
+									})}
+								</p>
+							)}
+						</div>
 					</div>
 					<div className="mt-4 rounded-lg border border-line bg-paper/40 px-3 pb-3 focus-within:border-ink/40">
 						<NoteEditor
@@ -271,6 +293,8 @@ function TodoForm({
 							initial={todo.description ?? emptyDoc()}
 							replacement={replacement}
 							uploads={false}
+							editable={canEdit}
+							toolbar={canEdit}
 							onChange={(doc) => {
 								const description = toDescription(doc);
 								if (
@@ -307,6 +331,8 @@ function TodoForm({
 											priority: t(`todos.priority.${s.priority}`),
 										})}
 										onChange={(done) => void actions.patch(s.id, { done })}
+										disabled={!canEdit}
+										title={readOnly}
 									/>
 									<button
 										type="button"
@@ -318,7 +344,7 @@ function TodoForm({
 								</li>
 							))}
 						</ul>
-						{depth < maxTodoDepth - 1 && (
+						{canEdit && depth < maxTodoDepth - 1 && (
 							<AddTodo
 								label={t("todos.row.addSubtask")}
 								onAdd={(fields) =>
@@ -338,6 +364,8 @@ function TodoForm({
 				>
 					<PlacePicker
 						idPrefix="todo-place"
+						fromProjectId={todo.projectId}
+						disabled={!canEdit}
 						value={{ projectId: todo.projectId, sectionId: todo.sectionId }}
 						onChange={(place) => void moveTo(actions, todo, place)}
 					/>
@@ -348,6 +376,7 @@ function TodoForm({
 								value={todo.due}
 								onChange={(due) => void actions.patch(todo.id, { due })}
 								triggerClassName={property}
+								disabled={!canEdit}
 							/>
 						</div>
 					</div>
@@ -360,6 +389,7 @@ function TodoForm({
 									void actions.patch(todo.id, { priority })
 								}
 								triggerClassName={property}
+								disabled={!canEdit}
 							/>
 						</div>
 					</div>

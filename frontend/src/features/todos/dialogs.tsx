@@ -296,23 +296,28 @@ function NameForm({
 	);
 }
 
-/** Asks before deleting; onConfirm runs the delete. */
+/**
+ * Asks before deleting; onConfirm runs the delete. errorText may name a
+ * failure more precisely than the generic message.
+ */
 export function ConfirmDelete({
 	open,
 	title,
 	children,
 	onConfirm,
 	onClose,
+	errorText,
 }: {
 	open: boolean;
 	title: string;
 	children: ReactNode;
 	onConfirm: () => Promise<unknown>;
 	onClose: () => void;
+	errorText?: (error: unknown) => string | null;
 }) {
 	const { t } = useTranslation();
 	const [pending, setPending] = useState(false);
-	const [failed, setFailed] = useState(false);
+	const [failed, setFailed] = useState<string | false>(false);
 	return (
 		<AlertDialog.Root
 			open={open}
@@ -334,7 +339,7 @@ export function ConfirmDelete({
 					</AlertDialog.Description>
 					{failed && (
 						<p role="alert" className="mt-3 text-sm text-danger">
-							{t("common.genericError")}
+							{failed}
 						</p>
 					)}
 					<div className="mt-6 flex justify-end gap-3">
@@ -351,8 +356,8 @@ export function ConfirmDelete({
 								try {
 									await onConfirm();
 									onClose();
-								} catch {
-									setFailed(true);
+								} catch (error) {
+									setFailed(errorText?.(error) ?? t("common.genericError"));
 								} finally {
 									setPending(false);
 								}

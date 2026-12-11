@@ -29,8 +29,11 @@ type Todo struct {
 	Done        bool       `json:"done"`
 	CompletedAt *time.Time `json:"completedAt"`
 	Version     int        `json:"version"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
+	// CreatedBy is who created the todo, when that is someone other than its
+	// project's owner whose account still exists.
+	CreatedBy *Person   `json:"createdBy,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // NewTodo is the input of CreateTodo. Description is a document, JSON null
@@ -63,18 +66,28 @@ type TodoPatch struct {
 	Position    *int
 }
 
+// todoColumns need todoJoins.
 const todoColumns = `t.id, t.project_id, t.section_id, t.parent_id, t.position, t.title, t.description, t.priority,
-	t.due_date, t.due_time, t.due_tz, t.done, t.completed_at, t.version, t.created_at, t.updated_at`
+	t.due_date, t.due_time, t.due_tz, t.done, t.completed_at, t.version, t.created_at, t.updated_at,
+	p.user_id, cb.id, cb.slug, cb.name`
 
-const todoSelect = `SELECT ` + todoColumns + ` FROM todos t JOIN todo_projects p ON p.id = t.project_id`
+// todoJoins join the project and the creator of todos t.
+const todoJoins = `JOIN todo_projects p ON p.id = t.project_id LEFT JOIN users cb ON cb.id = t.created_by`
+
+const todoSelect = `SELECT ` + todoColumns + ` FROM todos t ` + todoJoins
 
 func scanTodo(row interface{ Scan(...any) error }) (Todo, error) {
 	var t Todo
 	var description, dueDate, dueTime, dueTZ, completed *string
-	var created, updated string
+	var created, updated, ownerID string
+	var creatorID, creatorSlug, creatorName *string
 	if err := row.Scan(&t.ID, &t.ProjectID, &t.SectionID, &t.ParentID, &t.Position, &t.Title, &description,
-		&t.Priority, &dueDate, &dueTime, &dueTZ, &t.Done, &completed, &t.Version, &created, &updated); err != nil {
+		&t.Priority, &dueDate, &dueTime, &dueTZ, &t.Done, &completed, &t.Version, &created, &updated,
+		&ownerID, &creatorID, &creatorSlug, &creatorName); err != nil {
 		return Todo{}, err
+	}
+	if creatorID != nil && *creatorID != ownerID {
+		t.CreatedBy = &Person{ID: *creatorID, Slug: *creatorSlug, Name: creatorName}
 	}
 	if description != nil {
 		var d notes.Doc
@@ -119,32 +132,60 @@ func scanTodos(rows *sql.Rows, err error) ([]Todo, error) {
 	return out, rows.Err()
 }
 
-// todo returns one of the user's todos, or ErrNotFound.
-func todo(ctx context.Context, q db.Querier, userID, id string) (Todo, error) {
-	t, err := scanTodo(q.QueryRowContext(ctx, todoSelect+` WHERE t.id = ? AND p.user_id = ?`, id, userID))
+// todo returns the todo id, or ErrNotFound, without checking access.
+func todo(ctx context.Context, q db.Querier, id string) (Todo, error) {
+	t, err := scanTodo(q.QueryRowContext(ctx, todoSelect+` WHERE t.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Todo{}, ErrNotFound
 	}
 	return t, err
 }
 
-// Todo returns one of the user's todos, or ErrNotFound.
-func (s *Store) Todo(ctx context.Context, userID, id string) (Todo, error) {
-	return todo(ctx, s.DB, userID, id)
+// viewTodo returns the todo id and the viewer's access to its project, or
+// ErrNotFound when they have no access to it.
+func viewTodo(ctx context.Context, q db.Querier, viewerID, id string) (Todo, Access, error) {
+	t, err := todo(ctx, q, id)
+	if err != nil {
+		return Todo{}, Access{}, err
+	}
+	a, err := projectAccess(ctx, q, viewerID, t.ProjectID)
+	if err != nil {
+		return Todo{}, Access{}, err
+	}
+	return t, a, nil
 }
 
-// ProjectTodos returns the sections of one of the user's projects in their
-// order, and its todos ordered by section, parent and position. Without all,
-// done todos are left out.
-func (s *Store) ProjectTodos(ctx context.Context, userID, projectID string, all bool) ([]Section, []Todo, error) {
-	if _, err := project(ctx, s.DB, userID, projectID); err != nil {
+// editableTodo returns the todo id and the viewer's access to its project,
+// or ErrNotFound unless they may change it.
+func editableTodo(ctx context.Context, q db.Querier, viewerID, id string) (Todo, Access, error) {
+	t, a, err := viewTodo(ctx, q, viewerID, id)
+	if err != nil {
+		return Todo{}, Access{}, err
+	}
+	if !a.Level.CanEdit() {
+		return Todo{}, Access{}, ErrNotFound
+	}
+	return t, a, nil
+}
+
+// Todo returns a todo the viewer has access to, or ErrNotFound.
+func (s *Store) Todo(ctx context.Context, viewerID, id string) (Todo, error) {
+	t, _, err := viewTodo(ctx, s.DB, viewerID, id)
+	return t, err
+}
+
+// ProjectTodos returns the sections of a project the viewer has access to in
+// their order, and its todos ordered by section, parent and position.
+// Without all, done todos are left out.
+func (s *Store) ProjectTodos(ctx context.Context, viewerID, projectID string, all bool) ([]Section, []Todo, error) {
+	if _, err := projectAccess(ctx, s.DB, viewerID, projectID); err != nil {
 		return nil, nil, err
 	}
 	secs, err := sections(ctx, s.DB, projectID)
 	if err != nil {
 		return nil, nil, err
 	}
-	query := `SELECT ` + todoColumns + ` FROM todos t LEFT JOIN todo_sections s ON s.id = t.section_id
+	query := `SELECT ` + todoColumns + ` FROM todos t ` + todoJoins + ` LEFT JOIN todo_sections s ON s.id = t.section_id
 		WHERE t.project_id = ?`
 	if !all {
 		query += ` AND t.done = 0`
@@ -207,9 +248,10 @@ func todoDescendants(ctx context.Context, q db.Querier, id string) ([]string, in
 	return ids, height, rows.Err()
 }
 
-// CreateTodo adds a todo to one of the user's projects. Errors are
+// CreateTodo adds a todo to a project on which the viewer has the level edit
+// or is the owner, and records the viewer as its creator. Errors are
 // ErrInvalidTodo, ErrInvalidPosition and notes.ErrInvalidDocument.
-func (s *Store) CreateTodo(ctx context.Context, userID string, n NewTodo) (Todo, error) {
+func (s *Store) CreateTodo(ctx context.Context, viewerID string, n NewTodo) (Todo, error) {
 	title, err := normalizeTodoTitle(n.Title)
 	if err != nil {
 		return Todo{}, err
@@ -236,12 +278,12 @@ func (s *Store) CreateTodo(ctx context.Context, userID string, n NewTodo) (Todo,
 		return Todo{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := project(ctx, tx, userID, n.ProjectID); err != nil {
+	if _, err := editable(ctx, tx, viewerID, n.ProjectID); err != nil {
 		return Todo{}, asInvalid(err, ErrInvalidTodo)
 	}
 	sectionID := n.SectionID
 	if n.ParentID != nil {
-		parent, err := todo(ctx, tx, userID, *n.ParentID)
+		parent, err := todo(ctx, tx, *n.ParentID)
 		if err != nil {
 			return Todo{}, asInvalid(err, ErrInvalidTodo)
 		}
@@ -257,7 +299,7 @@ func (s *Store) CreateTodo(ctx context.Context, userID string, n NewTodo) (Todo,
 		}
 		sectionID = parent.SectionID
 	} else if sectionID != nil {
-		if err := checkSection(ctx, tx, userID, *sectionID, n.ProjectID); err != nil {
+		if err := checkSection(ctx, tx, *sectionID, n.ProjectID); err != nil {
 			return Todo{}, err
 		}
 	}
@@ -278,10 +320,10 @@ func (s *Store) CreateTodo(ctx context.Context, userID string, n NewTodo) (Todo,
 	date, clock, zone := dueColumns(n.Due)
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO todos (id, project_id, section_id, parent_id, title, description, priority, due_date, due_time, due_tz,
-			done, completed_at, position, version, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+			done, completed_at, position, version, created_by, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
 		id, n.ProjectID, sectionID, n.ParentID, title, descJSON, priority, date, clock, zone,
-		n.Done, completed, len(siblings), now, now,
+		n.Done, completed, len(siblings), viewerID, now, now,
 	); err != nil {
 		return Todo{}, err
 	}
@@ -293,7 +335,7 @@ func (s *Store) CreateTodo(ctx context.Context, userID string, n NewTodo) (Todo,
 			return Todo{}, err
 		}
 	}
-	t, err := todo(ctx, tx, userID, id)
+	t, err := todo(ctx, tx, id)
 	if err != nil {
 		return Todo{}, err
 	}
@@ -302,8 +344,8 @@ func (s *Store) CreateTodo(ctx context.Context, userID string, n NewTodo) (Todo,
 
 // checkSection returns ErrInvalidTodo unless sectionID is a section of the
 // project.
-func checkSection(ctx context.Context, q db.Querier, userID, sectionID, projectID string) error {
-	sec, err := section(ctx, q, userID, sectionID)
+func checkSection(ctx context.Context, q db.Querier, sectionID, projectID string) error {
+	sec, err := section(ctx, q, sectionID)
 	if err != nil {
 		return asInvalid(err, ErrInvalidTodo)
 	}
@@ -332,11 +374,11 @@ func dueColumns(d *Due) (date, clock, zone *string) {
 	return &d.Date, d.Time, d.TimeZone
 }
 
-// UpdateTodo changes a todo and returns it, with every other todo whose
-// version went up through the change. Errors are ErrNotFound,
-// ErrVersionConflict, ErrInvalidTodo, ErrInvalidPosition and
-// notes.ErrInvalidDocument.
-func (s *Store) UpdateTodo(ctx context.Context, userID, id string, p TodoPatch) (Todo, []Todo, error) {
+// UpdateTodo changes a todo in a project on which the viewer has the level
+// edit or is the owner, and returns it, with every other todo whose version
+// went up through the change. Errors are ErrNotFound, ErrVersionConflict,
+// ErrInvalidTodo, ErrInvalidPosition and notes.ErrInvalidDocument.
+func (s *Store) UpdateTodo(ctx context.Context, viewerID, id string, p TodoPatch) (Todo, []Todo, error) {
 	if err := checkPosition(p.Position); err != nil {
 		return Todo{}, nil, err
 	}
@@ -345,7 +387,7 @@ func (s *Store) UpdateTodo(ctx context.Context, userID, id string, p TodoPatch) 
 		return Todo{}, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	t, err := todo(ctx, tx, userID, id)
+	t, a, err := editableTodo(ctx, tx, viewerID, id)
 	if err != nil {
 		return Todo{}, nil, err
 	}
@@ -382,7 +424,7 @@ func (s *Store) UpdateTodo(ctx context.Context, userID, id string, p TodoPatch) 
 	}
 	changed := map[string]bool{}
 	if p.ProjectID != nil || p.SectionID != nil || p.ParentID != nil || p.Position != nil {
-		moved, err := s.moveTodo(ctx, tx, userID, t, p, now, changed)
+		moved, err := s.moveTodo(ctx, tx, viewerID, a, t, p, now, changed)
 		if err != nil {
 			return Todo{}, nil, err
 		}
@@ -428,13 +470,13 @@ func (s *Store) UpdateTodo(ctx context.Context, userID, id string, p TodoPatch) 
 			return Todo{}, nil, err
 		}
 	}
-	if t, err = todo(ctx, tx, userID, id); err != nil {
+	if t, err = todo(ctx, tx, id); err != nil {
 		return Todo{}, nil, err
 	}
 	delete(changed, id)
 	others := []Todo{}
 	for c := range changed {
-		o, err := todo(ctx, tx, userID, c)
+		o, err := todo(ctx, tx, c)
 		if err != nil {
 			return Todo{}, nil, err
 		}
@@ -445,17 +487,23 @@ func (s *Store) UpdateTodo(ctx context.Context, userID, id string, p TodoPatch) 
 }
 
 // moveTodo applies the project, section, parent and position of p to t and
-// its subtree. It reports whether t's project, section or parent changed, and
-// adds the subtasks whose version went up to changed.
-func (s *Store) moveTodo(ctx context.Context, tx *sql.Tx, userID string, t Todo, p TodoPatch, now string, changed map[string]bool) (bool, error) {
+// its subtree; a is the viewer's access to t's project. The target project
+// has to be of the same owner, with the level edit for the viewer or theirs.
+// It reports whether t's project, section or parent changed, and adds the
+// subtasks whose version went up to changed.
+func (s *Store) moveTodo(ctx context.Context, tx *sql.Tx, viewerID string, a Access, t Todo, p TodoPatch, now string, changed map[string]bool) (bool, error) {
 	project := t.ProjectID
 	if p.ProjectID != nil {
 		project = *p.ProjectID
 	}
 	projectChanged := project != t.ProjectID
 	if projectChanged {
-		if _, err := projectOf(ctx, tx, userID, project); err != nil {
-			return false, err
+		to, err := editable(ctx, tx, viewerID, project)
+		if err != nil {
+			return false, asInvalid(err, ErrInvalidTodo)
+		}
+		if to.OwnerID != a.OwnerID {
+			return false, ErrInvalidTodo
 		}
 	}
 	parentID := t.ParentID
@@ -478,7 +526,7 @@ func (s *Store) moveTodo(ctx context.Context, tx *sql.Tx, userID string, t Todo,
 				return false, ErrInvalidTodo
 			}
 		}
-		parent, err := todo(ctx, tx, userID, *parentID)
+		parent, err := todo(ctx, tx, *parentID)
 		if err != nil {
 			return false, asInvalid(err, ErrInvalidTodo)
 		}
@@ -501,7 +549,7 @@ func (s *Store) moveTodo(ctx context.Context, tx *sql.Tx, userID string, t Todo,
 			sectionID = t.SectionID
 		}
 		if sectionID != nil {
-			if err := checkSection(ctx, tx, userID, *sectionID, project); err != nil {
+			if err := checkSection(ctx, tx, *sectionID, project); err != nil {
 				return false, err
 			}
 		}
@@ -544,12 +592,6 @@ func (s *Store) moveTodo(ctx context.Context, tx *sql.Tx, userID string, t Todo,
 		return false, err
 	}
 	return groupChanged, nil
-}
-
-// projectOf returns ErrInvalidTodo unless id is one of the user's projects.
-func projectOf(ctx context.Context, q db.Querier, userID, id string) (Project, error) {
-	p, err := project(ctx, q, userID, id)
-	return p, asInvalid(err, ErrInvalidTodo)
 }
 
 // completeDescendants sets the open subtasks of a todo done and returns their
@@ -600,14 +642,15 @@ func (s *Store) reopenAncestors(ctx context.Context, tx *sql.Tx, id, now string)
 	return out, nil
 }
 
-// DeleteTodo deletes a todo with its subtasks at every depth.
-func (s *Store) DeleteTodo(ctx context.Context, userID, id string) error {
+// DeleteTodo deletes a todo in a project on which the viewer has the level
+// edit or is the owner, with its subtasks at every depth.
+func (s *Store) DeleteTodo(ctx context.Context, viewerID, id string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	t, err := todo(ctx, tx, userID, id)
+	t, _, err := editableTodo(ctx, tx, viewerID, id)
 	if err != nil {
 		return err
 	}

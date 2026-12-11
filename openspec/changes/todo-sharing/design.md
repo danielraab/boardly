@@ -40,7 +40,7 @@ This is one recursive CTE over `todo_projects` joined with `shares`, as categori
 | rename, recolour, move, delete a project | owner, or `edit` on its parent project |
 | share, invite | owner |
 
-A project with shares or open invitations of its own can't be deleted by an editor (`409 project_in_use`), so a share that someone else made doesn't disappear without the owner noticing. The owner can delete it.
+A project that has, or has a subproject with, shares or open invitations of its own can't be deleted by an editor (`409 project_in_use`), so a share that someone else made doesn't disappear without the owner noticing. The owner can delete it.
 
 ### What recipients see
 

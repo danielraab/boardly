@@ -9,33 +9,59 @@ import {
 	textInput,
 } from "#/components/dialogStyles";
 import {
+	canEditProject,
+	isOwnProject,
 	projectTodosQueryOptions,
 	type Todo,
+	type TodoProject,
 	todoProjectsQueryOptions,
 } from "./api";
 import { buildProjectTree, flattenProjects } from "./tree";
 
 export type Place = { projectId: string; sectionId: string | null };
 
-/** Two selects: a project of the user's, and a section of it or none. */
+/**
+ * The projects a todo of from can move to: the user's own projects for their
+ * own todos; for todos in a shared project, the projects of the same owner
+ * they may edit.
+ */
+export function moveTargets(
+	projects: TodoProject[],
+	from: TodoProject | undefined,
+): TodoProject[] {
+	if (!from || isOwnProject(from)) return projects.filter(isOwnProject);
+	return projects.filter(
+		(p) =>
+			!isOwnProject(p) && p.owner?.id === from.owner?.id && canEditProject(p),
+	);
+}
+
+/**
+ * Two selects: a project the todo now in fromProjectId can move to, and a
+ * section of it or none.
+ */
 export function PlacePicker({
 	value,
 	onChange,
 	idPrefix,
+	fromProjectId,
 	disabled,
 }: {
 	value: Place;
 	onChange: (place: Place) => void;
 	idPrefix: string;
+	fromProjectId: string;
 	disabled?: boolean;
 }) {
 	const { t } = useTranslation();
 	const projects = useQuery(todoProjectsQueryOptions);
 	const todos = useQuery(projectTodosQueryOptions(value.projectId));
-	const nodes = flattenProjects(
-		buildProjectTree(projects.data ?? []),
-		new Set(),
-	);
+	const all = projects.data ?? [];
+	const from = all.find((p) => p.id === fromProjectId);
+	const targets = moveTargets(all, from);
+	// A project the user may only view still shows as the current choice.
+	if (from && !targets.includes(from)) targets.push(from);
+	const nodes = flattenProjects(buildProjectTree(targets), new Set());
 	const sections = todos.data?.sections ?? [];
 	return (
 		<div className="space-y-3">
@@ -139,7 +165,12 @@ function MoveForm({
 			<Dialog.Title className="text-lg font-semibold">
 				{t("todos.move.title", { title: todo.title })}
 			</Dialog.Title>
-			<PlacePicker value={place} onChange={setPlace} idPrefix="move" />
+			<PlacePicker
+				value={place}
+				onChange={setPlace}
+				idPrefix="move"
+				fromProjectId={todo.projectId}
+			/>
 			<div className="flex justify-end gap-3 pt-2">
 				<Dialog.Close className={secondaryButton}>
 					{t("todos.cancel")}

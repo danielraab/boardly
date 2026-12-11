@@ -126,6 +126,8 @@ type InvitationData struct {
 	IsNote bool
 	// IsCategory says that the invitation is to a note category.
 	IsCategory bool
+	// IsProject says that the invitation is to a todo project.
+	IsProject bool
 	// CanEdit says that the invitation to a dashboard, folder or note is to
 	// edit it.
 	CanEdit bool

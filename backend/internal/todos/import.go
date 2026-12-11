@@ -78,7 +78,7 @@ type ImportReport struct {
 // reject returns ErrInvalidProject, ErrInvalidSection or ErrInvalidTodo. A
 // zero time is now.
 func ImportTx(ctx context.Context, q db.Querier, userID string, in Import, ids map[string]string, now time.Time) (ImportReport, error) {
-	im := &todoImporter{ctx: ctx, q: q, now: now, ids: ids}
+	im := &todoImporter{ctx: ctx, q: q, now: now, ids: ids, userID: userID}
 	var report ImportReport
 
 	// Projects, top-down, clamped to MaxProjectDepth.
@@ -282,10 +282,10 @@ func ImportTx(ctx context.Context, q db.Querier, userID string, in Import, ids m
 		date, clock, zone := dueColumns(due)
 		if _, err := q.ExecContext(ctx,
 			`INSERT INTO todos (id, project_id, section_id, parent_id, title, description, priority, due_date, due_time, due_tz,
-				done, completed_at, position, version, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+				done, completed_at, position, version, created_by, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
 			id, project, section, parent, title, descJSON, priority, date, clock, zone,
-			done, completed, todoPositions[g], im.time(t.CreatedAt), im.time(t.UpdatedAt),
+			done, completed, todoPositions[g], im.userID, im.time(t.CreatedAt), im.time(t.UpdatedAt),
 		); err != nil {
 			return err
 		}
@@ -329,6 +329,8 @@ type todoImporter struct {
 	q   db.Querier
 	now time.Time
 	ids map[string]string
+	// userID is the importing user, who is recorded as every todo's creator.
+	userID string
 }
 
 // time formats t for storage; a zero t is now.

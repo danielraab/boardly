@@ -39,7 +39,10 @@ export function TodoRow({
 	picked,
 	onHandleKeyDown,
 	onHandleBlur,
+	canEdit = true,
 }: {
+	/** Without it, the row only opens the todo: no handle, ticking or menu. */
+	canEdit?: boolean;
 	row: Row;
 	open: boolean;
 	onToggleOpen: () => void;
@@ -64,7 +67,7 @@ export function TodoRow({
 		setActivatorNodeRef,
 		attributes,
 		listeners,
-	} = useDraggable({ id: todo.id });
+	} = useDraggable({ id: todo.id, disabled: !canEdit });
 	const hasMeta = todo.due || todo.description || row.subtasks > 0;
 	return (
 		<li
@@ -76,19 +79,23 @@ export function TodoRow({
 			className={`group relative flex items-start gap-1 border-b border-line/70 py-1.5 pr-1 transition-opacity duration-700 motion-reduce:transition-none ${fading ? "opacity-0" : ""} ${dimmed ? "opacity-40" : ""} ${picked ? "rounded-md ring-2 ring-accent" : ""}`}
 			style={{ paddingLeft: `${depth * todoIndent}px` }}
 		>
-			<button
-				type="button"
-				ref={setActivatorNodeRef}
-				{...attributes}
-				{...listeners}
-				onKeyDown={onHandleKeyDown}
-				onBlur={onHandleBlur}
-				aria-roledescription={undefined}
-				aria-label={t("todos.row.move", { title: todo.title })}
-				className="mt-0.5 inline-flex h-6 w-4 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted opacity-100 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
-			>
-				<GripVertical className="size-3.5" aria-hidden />
-			</button>
+			{canEdit ? (
+				<button
+					type="button"
+					ref={setActivatorNodeRef}
+					{...attributes}
+					{...listeners}
+					onKeyDown={onHandleKeyDown}
+					onBlur={onHandleBlur}
+					aria-roledescription={undefined}
+					aria-label={t("todos.row.move", { title: todo.title })}
+					className="mt-0.5 inline-flex h-6 w-4 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted opacity-100 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
+				>
+					<GripVertical className="size-3.5" aria-hidden />
+				</button>
+			) : (
+				<span className="w-4 shrink-0" />
+			)}
 			<span className="mt-0.5 flex w-5 shrink-0 justify-center">
 				{row.subtasks > 0 && (
 					<button
@@ -116,6 +123,8 @@ export function TodoRow({
 						priority: t(`todos.priority.${todo.priority}`),
 					})}
 					onChange={onCheck}
+					disabled={!canEdit}
+					title={canEdit ? undefined : t("todos.readOnly")}
 				/>
 			</span>
 			<button
@@ -162,38 +171,40 @@ export function TodoRow({
 					</span>
 				)}
 			</button>
-			<Menu.Root>
-				<Menu.Trigger
-					className={`${iconButton} !size-7 opacity-100 focus-visible:opacity-100 group-hover:opacity-100 data-[popup-open]:opacity-100 [@media(hover:hover)]:opacity-0`}
-					aria-label={t("todos.row.actions", { title: todo.title })}
-				>
-					<Ellipsis className="size-4" aria-hidden />
-				</Menu.Trigger>
-				<Menu.Portal>
-					<Menu.Positioner align="end" sideOffset={4} className="z-50">
-						<Menu.Popup className={menuPopup}>
-							<Menu.Item className={menuItem} onClick={onOpen}>
-								<PanelRightOpen className="size-4" aria-hidden />
-								{t("todos.row.open")}
-							</Menu.Item>
-							{depth < maxTodoDepth - 1 && (
-								<Menu.Item className={menuItem} onClick={onAddSubtask}>
-									<ListPlus className="size-4" aria-hidden />
-									{t("todos.row.addSubtask")}
+			{canEdit && (
+				<Menu.Root>
+					<Menu.Trigger
+						className={`${iconButton} !size-7 opacity-100 focus-visible:opacity-100 group-hover:opacity-100 data-[popup-open]:opacity-100 [@media(hover:hover)]:opacity-0`}
+						aria-label={t("todos.row.actions", { title: todo.title })}
+					>
+						<Ellipsis className="size-4" aria-hidden />
+					</Menu.Trigger>
+					<Menu.Portal>
+						<Menu.Positioner align="end" sideOffset={4} className="z-50">
+							<Menu.Popup className={menuPopup}>
+								<Menu.Item className={menuItem} onClick={onOpen}>
+									<PanelRightOpen className="size-4" aria-hidden />
+									{t("todos.row.open")}
 								</Menu.Item>
-							)}
-							<Menu.Item className={menuItem} onClick={onMove}>
-								<FolderInput className="size-4" aria-hidden />
-								{t("todos.row.moveTo")}
-							</Menu.Item>
-							<Menu.Item className={menuItem} onClick={onDelete}>
-								<Trash2 className="size-4" aria-hidden />
-								{t("todos.delete")}
-							</Menu.Item>
-						</Menu.Popup>
-					</Menu.Positioner>
-				</Menu.Portal>
-			</Menu.Root>
+								{depth < maxTodoDepth - 1 && (
+									<Menu.Item className={menuItem} onClick={onAddSubtask}>
+										<ListPlus className="size-4" aria-hidden />
+										{t("todos.row.addSubtask")}
+									</Menu.Item>
+								)}
+								<Menu.Item className={menuItem} onClick={onMove}>
+									<FolderInput className="size-4" aria-hidden />
+									{t("todos.row.moveTo")}
+								</Menu.Item>
+								<Menu.Item className={menuItem} onClick={onDelete}>
+									<Trash2 className="size-4" aria-hidden />
+									{t("todos.delete")}
+								</Menu.Item>
+							</Menu.Popup>
+						</Menu.Positioner>
+					</Menu.Portal>
+				</Menu.Root>
+			)}
 			<LineMark line={line} indent={todoIndent} offset={0} />
 		</li>
 	);

@@ -28,8 +28,9 @@ By default anyone can sign up. Set `BOARDLY_ALLOW_REGISTRATION=false` to close r
 users have accounts (see [Sign-in](#sign-in)).
 
 All data (dashboards, favourites, API tokens) belongs to a single user. Dashboards, favourite
-folders, notes and note categories can be shared with other people and groups (see [Sharing dashboards](#sharing-dashboards),
-[Sharing favourite folders](#sharing-favourite-folders) and [Sharing notes](#sharing-notes)).
+folders, notes, note categories and todo projects can be shared with other people and groups (see [Sharing dashboards](#sharing-dashboards),
+[Sharing favourite folders](#sharing-favourite-folders), [Sharing notes](#sharing-notes) and
+[Sharing todo projects](#sharing-todo-projects)).
 
 Users can download all their data on **Settings → Import / Export** (see
 [Exporting your data](#exporting-your-data)), and delete their own account on **Settings → Profile**,
@@ -483,6 +484,30 @@ with its own list.
 
 Todos are part of the data export and of the import of a Boardly export. Each user's **Show
 completed** setting and choice of list or board aren't exported.
+
+#### Sharing todo projects
+
+**Share project** in the menu of one of your projects (in the side panel or the project's header)
+opens the share dialog, without **Public**: share the project with its subprojects and every todo
+in them, also what is added later, with **Can view** or **Can edit**, by invitation or with a
+group. Your shared projects show a share icon in the side panel.
+
+Projects shared with you are listed under **Projects** on **Shared with me**, and in the side panel
+under **Shared with me**, below the person who shares them, as a tree with colours and counts. You
+see nothing of the projects above a shared one. The header says **Shared by** with the owner's name.
+Your level on a project is the highest of its own shares and those of the projects above it.
+
+- **Can view**: see the projects, sections and todos, in the list and on the board, and open the
+  todo dialog. Checkboxes are disabled ("You can only view this project"); there are no handles,
+  **Add todo**, **Add section** or menus. **Show completed** and the choice of list or board stay
+  your own.
+- **Can edit**: also add, change, tick, move and delete todos and sections, and add subprojects,
+  which belong to the project's owner. Todos you add show **Added by** with your name in the todo
+  dialog. Below the shared project you can rename, recolour, move and delete subprojects, but only
+  within the projects of the same owner you can edit. Todos move only between those projects too.
+  A subproject that is shared on its own, or has open invitations, can only be deleted by its owner.
+- The shared project itself and sharing stay with the owner. Deleting a shared project ends its
+  sharing. When a todo's creator deletes their account, the todo stays with the project's owner.
 
 ### Media
 

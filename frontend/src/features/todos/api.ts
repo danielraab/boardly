@@ -12,8 +12,15 @@ export type TodoView = "list" | "board";
 
 export type TodoProjectPrefs = { showCompleted: boolean; view: TodoView };
 
+/** A user as others see them. */
+export type TodoPerson = { id: string; slug: string; name: string | null };
+
+/** The user's level on a project: their own, or shared with them. */
+export type ProjectLevel = "owner" | "edit" | "read";
+
 export type TodoProject = {
 	id: string;
+	/** Null at the top level, and for the topmost project shared with the user. */
 	parentId: string | null;
 	title: string;
 	color: NoteColour | null;
@@ -23,9 +30,36 @@ export type TodoProject = {
 	/** All todos in the project itself, subtasks included. */
 	todoCount: number;
 	prefs: TodoProjectPrefs;
+	/** Missing from servers before todo sharing. */
+	owner?: TodoPerson;
+	/** The user's level; missing from servers before todo sharing. */
+	level?: ProjectLevel;
+	/** The user's own project has a share of its own or above it. */
+	shared?: boolean;
 	createdAt: string;
 	updatedAt: string;
 };
+
+/** Whether the project is the user's own. */
+export const isOwnProject = (p: Pick<TodoProject, "level">) =>
+	!p.level || p.level === "owner";
+
+/** Whether the user may change the project's sections and todos. */
+export const canEditProject = (p: Pick<TodoProject, "level">) =>
+	p.level !== "read";
+
+/**
+ * Whether the user may rename, recolour, move or delete the project: it is
+ * their own, or they may edit its parent.
+ */
+export function canChangeProject(
+	project: TodoProject,
+	projects: TodoProject[],
+): boolean {
+	if (isOwnProject(project)) return true;
+	if (!project.parentId) return false;
+	return projects.find((p) => p.id === project.parentId)?.level === "edit";
+}
 
 export type TodoSection = {
 	id: string;
@@ -64,6 +98,8 @@ export type Todo = {
 	done: boolean;
 	completedAt: string | null;
 	version: number;
+	/** Who created it, when that is someone other than the project's owner. */
+	createdBy?: TodoPerson;
 	createdAt: string;
 	updatedAt: string;
 };
@@ -74,7 +110,7 @@ export const todoProjectsQueryKey = ["todo-projects"] as const;
 
 export const todoProjectsQueryOptions = queryOptions({
 	queryKey: todoProjectsQueryKey,
-	queryFn: () => api<TodoProject[]>("/api/todo-projects"),
+	queryFn: () => api<TodoProject[]>("/api/todo-projects?include=shared"),
 });
 
 export const projectTodosQueryKey = (projectId: string) =>

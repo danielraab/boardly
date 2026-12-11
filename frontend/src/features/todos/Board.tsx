@@ -142,7 +142,10 @@ export function Board({
 	onDeleteSection,
 	actions,
 	say,
+	canEdit = true,
 }: {
+	/** Without it, the board only shows: no dragging, ticking, adding or menus. */
+	canEdit?: boolean;
 	projectId: string;
 	todos: Todo[];
 	sections: TodoSection[];
@@ -510,6 +513,7 @@ export function Board({
 									onCheck={onCheck}
 									onOpen={onOpen}
 									onAdd={onAdd(column.key)}
+									canEdit={canEdit}
 									onRename={() =>
 										column.section && onRenameSection(column.section)
 									}
@@ -531,7 +535,9 @@ export function Board({
 						);
 					})}
 					{laneIndicator(sectionColumns.length)}
-					<AddSectionColumn projectId={projectId} onAdded={actions.refresh} />
+					{canEdit && (
+						<AddSectionColumn projectId={projectId} onAdded={actions.refresh} />
+					)}
 				</div>
 				<DragOverlay dropAnimation={null}>
 					{activeCard ? (
@@ -572,7 +578,9 @@ function Column({
 	onCardBlur,
 	onLaneKeyDown,
 	onLaneBlur,
+	canEdit,
 }: {
+	canEdit: boolean;
 	column: BoardColumn;
 	draggedCard: string | null;
 	/** The index among the other cards where the dragged card would go. */
@@ -611,7 +619,7 @@ function Column({
 	} = useDraggable({
 		id: laneDragId(column.key),
 		data: { type: "lane", id: column.key } satisfies DragData,
-		disabled: !section,
+		disabled: !section || !canEdit,
 	});
 	const open = column.cards.filter((c) => !c.todo.done).length;
 
@@ -637,7 +645,7 @@ function Column({
 			className={`${columnWidth} flex flex-col rounded-lg transition-opacity motion-reduce:transition-none ${laneDragged ? "opacity-40" : ""} ${lanePicked ? "ring-2 ring-accent ring-offset-4 ring-offset-paper" : ""}`}
 		>
 			<div className="flex items-center gap-1 border-b border-ink/60 pb-1.5">
-				{section && (
+				{section && canEdit && (
 					<button
 						type="button"
 						ref={setActivatorNodeRef}
@@ -660,7 +668,7 @@ function Column({
 						{t("todos.board.openCount", { count: open })}
 					</span>
 				</span>
-				{section && (
+				{section && canEdit && (
 					<Menu.Root>
 						<Menu.Trigger
 							className={`${iconButton} !size-7`}
@@ -703,15 +711,18 @@ function Column({
 								onOpen={() => onOpen(card.todo.id)}
 								onHandleKeyDown={(e) => onCardKeyDown(e, card.todo.id)}
 								onHandleBlur={() => onCardBlur(card.todo.id)}
+								canEdit={canEdit}
 							/>
 						</Fragment>
 					);
 				})}
 				{target !== null && target === other && indicator}
 			</ul>
-			<div className="mt-1">
-				<AddTodo onAdd={onAdd} />
-			</div>
+			{canEdit && (
+				<div className="mt-1">
+					<AddTodo onAdd={onAdd} />
+				</div>
+			)}
 		</section>
 	);
 }
@@ -726,7 +737,9 @@ function Card({
 	onOpen,
 	onHandleKeyDown,
 	onHandleBlur,
+	canEdit,
 }: {
+	canEdit: boolean;
 	card: BoardCard;
 	column: string;
 	dragged: boolean;
@@ -749,7 +762,7 @@ function Card({
 		setActivatorNodeRef,
 		attributes,
 		listeners,
-	} = useDraggable({ id: cardDragId(todo.id), data });
+	} = useDraggable({ id: cardDragId(todo.id), data, disabled: !canEdit });
 	return (
 		<li
 			ref={(el) => {
@@ -762,21 +775,24 @@ function Card({
 		>
 			<CardFace
 				card={card}
-				onCheck={onCheck}
+				onCheck={canEdit ? onCheck : undefined}
+				readOnly={!canEdit}
 				onOpen={onOpen}
 				handle={
-					<button
-						type="button"
-						ref={setActivatorNodeRef}
-						{...attributes}
-						onKeyDown={onHandleKeyDown}
-						onBlur={onHandleBlur}
-						aria-roledescription={undefined}
-						aria-label={t("todos.row.move", { title: todo.title })}
-						className="inline-flex h-6 w-4 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted opacity-100 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
-					>
-						<GripVertical className="size-3.5" aria-hidden />
-					</button>
+					canEdit && (
+						<button
+							type="button"
+							ref={setActivatorNodeRef}
+							{...attributes}
+							onKeyDown={onHandleKeyDown}
+							onBlur={onHandleBlur}
+							aria-roledescription={undefined}
+							aria-label={t("todos.row.move", { title: todo.title })}
+							className="inline-flex h-6 w-4 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted opacity-100 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
+						>
+							<GripVertical className="size-3.5" aria-hidden />
+						</button>
+					)
 				}
 			/>
 		</li>
@@ -790,8 +806,11 @@ function CardFace({
 	onOpen,
 	handle,
 	lifted = false,
+	readOnly = false,
 }: {
 	card: BoardCard;
+	/** The checkbox explains that the project can only be viewed. */
+	readOnly?: boolean;
 	onCheck?: (done: boolean) => void;
 	onOpen?: () => void;
 	handle?: ReactNode;
@@ -854,6 +873,7 @@ function CardFace({
 					})}
 					onChange={onCheck ?? (() => undefined)}
 					disabled={!onCheck}
+					title={readOnly ? t("todos.readOnly") : undefined}
 				/>
 			</span>
 			{onOpen ? (

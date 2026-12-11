@@ -27,6 +27,8 @@ func todosError(err error) error {
 		return invalid("invalid_todo", "The todo's title, priority, due date, project, section or parent is not valid")
 	case errors.Is(err, todos.ErrInvalidPosition):
 		return invalid("invalid_request", "position must be a non-negative integer")
+	case errors.Is(err, todos.ErrProjectInUse):
+		return NewError(http.StatusConflict, "project_in_use", "The project or a project below it is shared on its own")
 	case errors.Is(err, todos.ErrVersionConflict):
 		return NewError(http.StatusConflict, "version_conflict", "The todo was changed elsewhere")
 	case errors.Is(err, notes.ErrInvalidDocument):
@@ -70,8 +72,16 @@ func nullableField[T any](body map[string]json.RawMessage, name string, bad erro
 }
 
 func (a *api) listTodoProjects(w http.ResponseWriter, r *http.Request) error {
+	var shared bool
+	switch r.URL.Query().Get("include") {
+	case "":
+	case "shared":
+		shared = true
+	default:
+		return invalid("invalid_request", "include must be shared")
+	}
 	user, _ := CurrentUser(r.Context())
-	list, err := a.todos.Projects(r.Context(), user.ID)
+	list, err := a.todos.Projects(r.Context(), user.ID, shared)
 	if err != nil {
 		return err
 	}

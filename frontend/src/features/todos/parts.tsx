@@ -33,17 +33,21 @@ export function TodoCheckbox({
 	label,
 	onChange,
 	disabled,
+	title,
 }: {
 	checked: boolean;
 	priority: Priority;
 	label: string;
 	onChange: (checked: boolean) => void;
 	disabled?: boolean;
+	/** A tooltip, such as why the checkbox is disabled. */
+	title?: string;
 }) {
 	const ring = priority === "normal" ? "text-line" : priorityText[priority];
 	return (
 		<label
-			className={`relative inline-flex size-[1.375rem] shrink-0 cursor-pointer items-center justify-center rounded-full ${ring}`}
+			title={title}
+			className={`relative inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-full ${disabled ? "cursor-not-allowed" : "cursor-pointer"} ${ring}`}
 		>
 			<input
 				type="checkbox"

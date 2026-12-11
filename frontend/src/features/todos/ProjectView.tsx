@@ -24,12 +24,15 @@ import { iconButton } from "#/components/buttonStyles";
 import { menuItem, menuPopup } from "#/components/menuStyles";
 import { NotFound } from "#/components/NotFound";
 import { Toast, type ToastMessage } from "#/components/Toast";
+import { personName } from "#/features/notes/api";
 import { usePageTitle } from "#/lib/usePageTitle";
 import { useStoredIdSet } from "#/lib/useStoredIdSet";
 import {
+	canEditProject,
 	createSection,
 	type Due,
 	deleteSection,
+	isOwnProject,
 	maxTodoDepth,
 	type Priority,
 	projectTodosQueryKey,
@@ -48,7 +51,11 @@ import {
 import { Board } from "./Board";
 import { ConfirmDelete, NameDialog } from "./dialogs";
 import { MoveDialog, type Place } from "./MoveDialog";
-import { ProjectDot, ProjectMenuItems } from "./ProjectPanel";
+import {
+	ProjectDot,
+	ProjectMenuItems,
+	projectMenuEntries,
+} from "./ProjectPanel";
 import { AddTodo, QuickAddForm } from "./QuickAdd";
 import { TodoDialog } from "./TodoDialog";
 import { TodoRow, todoIndent } from "./TodoRow";
@@ -129,6 +136,9 @@ function ProjectView({
 		);
 	};
 	const actions = useTodoActions(project.id, onFailure);
+	const canEdit = canEditProject(project);
+	const hasMenu =
+		projectMenuEntries(project, depth, projectActions.projects).length > 0;
 
 	const [collapsedSections, setCollapsedSections] = useStoredIdSet(
 		"boardly.todos.collapsedSections",
@@ -264,7 +274,7 @@ function ProjectView({
 	});
 
 	function onRowKeyDown(event: KeyboardEvent, id: string) {
-		if (event.key !== "Tab") return;
+		if (event.key !== "Tab" || !canEdit) return;
 		const target = event.shiftKey
 			? outdentTarget(dragRows, id)
 			: indentTarget(dragRows, id, maxTodoDepth, heightOf(id));
@@ -343,28 +353,39 @@ function ProjectView({
 			<header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line pb-4">
 				<div className="flex min-w-0 flex-1 items-center gap-3">
 					<ProjectDot project={project} />
-					<h2 className="min-w-0 truncate text-2xl font-semibold tracking-tight">
-						{project.title}
-					</h2>
-					<Menu.Root>
-						<Menu.Trigger
-							className={iconButton}
-							aria-label={t("todos.projects.actions", { title: project.title })}
-						>
-							<Ellipsis className="size-4" aria-hidden />
-						</Menu.Trigger>
-						<Menu.Portal>
-							<Menu.Positioner align="start" sideOffset={4} className="z-50">
-								<Menu.Popup className={menuPopup}>
-									<ProjectMenuItems
-										project={project}
-										depth={depth}
-										actions={projectActions}
-									/>
-								</Menu.Popup>
-							</Menu.Positioner>
-						</Menu.Portal>
-					</Menu.Root>
+					<div className="min-w-0">
+						<h2 className="truncate text-2xl font-semibold tracking-tight">
+							{project.title}
+						</h2>
+						{!isOwnProject(project) && project.owner && (
+							<p className="truncate text-sm text-muted">
+								{t("todos.sharedBy", { name: personName(project.owner) })}
+							</p>
+						)}
+					</div>
+					{hasMenu && (
+						<Menu.Root>
+							<Menu.Trigger
+								className={iconButton}
+								aria-label={t("todos.projects.actions", {
+									title: project.title,
+								})}
+							>
+								<Ellipsis className="size-4" aria-hidden />
+							</Menu.Trigger>
+							<Menu.Portal>
+								<Menu.Positioner align="start" sideOffset={4} className="z-50">
+									<Menu.Popup className={menuPopup}>
+										<ProjectMenuItems
+											project={project}
+											depth={depth}
+											actions={projectActions}
+										/>
+									</Menu.Popup>
+								</Menu.Positioner>
+							</Menu.Portal>
+						</Menu.Root>
+					)}
 				</div>
 				<ViewSwitch view={view} onChange={setView} />
 				{/* biome-ignore lint/a11y/noLabelWithoutControl: the switch renders its own input */}
@@ -402,6 +423,7 @@ function ProjectView({
 					onMoveCard={(id, fields) => void moveCard(id, fields)}
 					onRenameSection={(section) => setSectionDialog({ section })}
 					onDeleteSection={setDeletingSection}
+					canEdit={canEdit}
 					actions={actions}
 					say={(text) => say(text)}
 				/>
@@ -438,6 +460,7 @@ function ProjectView({
 							onDelete={() => setDeletingSection(group.section)}
 							line={drag.line}
 							onAdd={addTo(sectionKey(group.section))}
+							canEdit={canEdit}
 						>
 							{group.rows.map((row) => (
 								<RowWithForm
@@ -482,23 +505,26 @@ function ProjectView({
 											drag.onHandleKeyDown(e, row.todo.id)
 										}
 										onHandleBlur={() => drag.onHandleBlur(row.todo.id)}
+										canEdit={canEdit}
 									/>
 								</RowWithForm>
 							))}
 						</Group>
 					))}
-					<button
-						type="button"
-						onClick={() => setSectionDialog({ section: null })}
-						className="mt-6 flex w-full items-center gap-3 text-sm text-muted hover:text-ink"
-					>
-						<span className="h-px flex-1 bg-line" aria-hidden />
-						<span className="inline-flex items-center gap-1.5">
-							<ListPlus className="size-4" aria-hidden />
-							{t("todos.sections.add")}
-						</span>
-						<span className="h-px flex-1 bg-line" aria-hidden />
-					</button>
+					{canEdit && (
+						<button
+							type="button"
+							onClick={() => setSectionDialog({ section: null })}
+							className="mt-6 flex w-full items-center gap-3 text-sm text-muted hover:text-ink"
+						>
+							<span className="h-px flex-1 bg-line" aria-hidden />
+							<span className="inline-flex items-center gap-1.5">
+								<ListPlus className="size-4" aria-hidden />
+								{t("todos.sections.add")}
+							</span>
+							<span className="h-px flex-1 bg-line" aria-hidden />
+						</button>
+					)}
 				</DndContext>
 			)}
 			<output aria-live="assertive" className="sr-only">
@@ -560,6 +586,7 @@ function ProjectView({
 				<TodoDialog
 					todoId={openTodo}
 					project={project}
+					canEdit={canEdit}
 					actions={actions}
 					onOpen={openTodoDialog}
 					onClose={() =>
@@ -691,8 +718,10 @@ function Group({
 	onDelete,
 	line,
 	onAdd,
+	canEdit,
 	children,
 }: {
+	canEdit: boolean;
 	group: TodoGroup;
 	open: boolean;
 	onToggle: () => void;
@@ -746,28 +775,32 @@ function Group({
 					<span className="flex-1 text-sm text-muted tabular-nums">
 						{openCount > 0 && open ? openCount : ""}
 					</span>
-					<Menu.Root>
-						<Menu.Trigger
-							className={`${iconButton} !size-7`}
-							aria-label={t("todos.sections.actions", { title: section.title })}
-						>
-							<Ellipsis className="size-4" aria-hidden />
-						</Menu.Trigger>
-						<Menu.Portal>
-							<Menu.Positioner align="end" sideOffset={4} className="z-50">
-								<Menu.Popup className={menuPopup}>
-									<Menu.Item className={menuItem} onClick={onRename}>
-										<Pencil className="size-4" aria-hidden />
-										{t("todos.sections.rename")}
-									</Menu.Item>
-									<Menu.Item className={menuItem} onClick={onDelete}>
-										<Trash2 className="size-4" aria-hidden />
-										{t("todos.delete")}
-									</Menu.Item>
-								</Menu.Popup>
-							</Menu.Positioner>
-						</Menu.Portal>
-					</Menu.Root>
+					{canEdit && (
+						<Menu.Root>
+							<Menu.Trigger
+								className={`${iconButton} !size-7`}
+								aria-label={t("todos.sections.actions", {
+									title: section.title,
+								})}
+							>
+								<Ellipsis className="size-4" aria-hidden />
+							</Menu.Trigger>
+							<Menu.Portal>
+								<Menu.Positioner align="end" sideOffset={4} className="z-50">
+									<Menu.Popup className={menuPopup}>
+										<Menu.Item className={menuItem} onClick={onRename}>
+											<Pencil className="size-4" aria-hidden />
+											{t("todos.sections.rename")}
+										</Menu.Item>
+										<Menu.Item className={menuItem} onClick={onDelete}>
+											<Trash2 className="size-4" aria-hidden />
+											{t("todos.delete")}
+										</Menu.Item>
+									</Menu.Popup>
+								</Menu.Positioner>
+							</Menu.Portal>
+						</Menu.Root>
+					)}
 					<LineAt line={headerLine} />
 				</div>
 			) : (
@@ -778,9 +811,7 @@ function Group({
 			{open && (
 				<>
 					<ul>{children}</ul>
-					<div ref={setEndRef}>
-						<AddTodo onAdd={onAdd} />
-					</div>
+					<div ref={setEndRef}>{canEdit && <AddTodo onAdd={onAdd} />}</div>
 				</>
 			)}
 		</section>

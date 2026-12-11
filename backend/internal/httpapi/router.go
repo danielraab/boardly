@@ -214,6 +214,8 @@ func (a *api) mainAPI(db Pinger) *routeMux {
 	mux.Handle("DELETE /api/shares/note/{id}/invitations/{invitationId}", a.requireUser(a.revokeSharedInvitation(shares.KindNote)))
 	mux.Handle("POST /api/shares/category/{id}/invitations", a.requireUser(a.inviteToShared(shares.KindCategory)))
 	mux.Handle("DELETE /api/shares/category/{id}/invitations/{invitationId}", a.requireUser(a.revokeSharedInvitation(shares.KindCategory)))
+	mux.Handle("POST /api/shares/project/{id}/invitations", a.requireUser(a.inviteToShared(shares.KindProject)))
+	mux.Handle("DELETE /api/shares/project/{id}/invitations/{invitationId}", a.requireUser(a.revokeSharedInvitation(shares.KindProject)))
 	mux.Handle("GET /api/shared-with-me", a.requireUser(a.sharedWithMe))
 	mux.Handle("GET /api/invitations", a.requireUser(a.listInvitations))
 	mux.Handle("POST /api/invitations/preview", a.requireUser(a.previewInvitation))
