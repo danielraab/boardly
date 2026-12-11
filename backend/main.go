@@ -40,6 +40,7 @@ import (
 	"boardly/internal/notes"
 	"boardly/internal/offline"
 	"boardly/internal/shares"
+	"boardly/internal/todos"
 	"boardly/internal/users"
 	"boardly/internal/web"
 	"boardly/internal/widgets"
@@ -166,6 +167,7 @@ func run() error {
 	favouriteStore.Jobs = queue
 	dashboardStore := dashboards.NewStore(database)
 	noteStore := notes.NewStore(database)
+	todoStore := todos.NewStore(database)
 	mediaStore := media.NewStore(database, media.NewChecker(cfg.FetchAllowPrivate).Check, favicons.FetchLogo, media.NewEmbedFetcher(cfg.FetchAllowPrivate).Fetch)
 	feedStore := feeds.NewStore(database, feeds.NewFetcher(cfg.FetchAllowPrivate), favicons,
 		time.Duration(cfg.Feeds.RefreshMinutes)*time.Minute, cfg.Feeds.LatestItems)
@@ -188,6 +190,7 @@ func run() error {
 			Favourites:  favouriteStore,
 			Dashboards:  dashboardStore,
 			Notes:       noteStore,
+			Todos:       todoStore,
 			Media:       mediaStore,
 			Feeds:       feedStore,
 			Groups:      groups.NewStore(database),

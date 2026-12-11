@@ -90,3 +90,11 @@ export const noteTransformers: Transformer[] = [
 	INLINE_CODE,
 	SAFE_LINK,
 ];
+
+/**
+ * The Markdown shortcuts of a todo's description: those of a note without
+ * task lists.
+ */
+export const descriptionTransformers: Transformer[] = noteTransformers.filter(
+	(transformer) => transformer !== CHECK_LIST,
+);

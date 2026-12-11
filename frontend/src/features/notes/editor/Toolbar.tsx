@@ -97,13 +97,18 @@ const toolButton =
 const keepSelection = (event: { preventDefault: () => void }) =>
 	event.preventDefault();
 
-/** The formatting toolbar of the note editor. */
+/**
+ * The formatting toolbar of the note editor. For a description, it has no
+ * task list, attachment and location buttons.
+ */
 export function Toolbar({
 	disabled,
 	attachDisabled = false,
+	description = false,
 }: {
 	disabled: boolean;
 	attachDisabled?: boolean;
+	description?: boolean;
 }) {
 	const { t } = useTranslation();
 	const [editor] = useLexicalComposerContext();
@@ -161,25 +166,27 @@ export function Toolbar({
 			>
 				<Heading className="size-4" aria-hidden />
 			</button>
-			{lists.map(({ kind, icon: Icon, key, command }) => (
-				<button
-					key={kind}
-					type="button"
-					className={toolButton}
-					aria-label={t(`notes.editor.toolbar.${key}`)}
-					title={t(`notes.editor.toolbar.${key}`)}
-					aria-pressed={active.list === kind}
-					disabled={disabled}
-					onMouseDown={keepSelection}
-					onClick={() =>
-						active.list === kind
-							? editor.dispatchCommand(REMOVE_LIST_COMMAND, undefined)
-							: editor.dispatchCommand(command, undefined)
-					}
-				>
-					<Icon className="size-4" aria-hidden />
-				</button>
-			))}
+			{lists
+				.filter(({ kind }) => !description || kind !== "check")
+				.map(({ kind, icon: Icon, key, command }) => (
+					<button
+						key={kind}
+						type="button"
+						className={toolButton}
+						aria-label={t(`notes.editor.toolbar.${key}`)}
+						title={t(`notes.editor.toolbar.${key}`)}
+						aria-pressed={active.list === kind}
+						disabled={disabled}
+						onMouseDown={keepSelection}
+						onClick={() =>
+							active.list === kind
+								? editor.dispatchCommand(REMOVE_LIST_COMMAND, undefined)
+								: editor.dispatchCommand(command, undefined)
+						}
+					>
+						<Icon className="size-4" aria-hidden />
+					</button>
+				))}
 			<span className="mx-1 h-5 w-px shrink-0 bg-line" aria-hidden />
 			{formats.map(({ format, icon: Icon, key }) => (
 				<button
@@ -197,20 +204,24 @@ export function Toolbar({
 				</button>
 			))}
 			<LinkButton current={active.link} disabled={disabled} />
-			<AttachButton disabled={disabled || attachDisabled} />
-			<button
-				type="button"
-				className={toolButton}
-				aria-label={t("notes.editor.toolbar.location")}
-				title={t("notes.editor.toolbar.location")}
-				disabled={disabled}
-				onMouseDown={keepSelection}
-				onClick={() =>
-					editor.dispatchCommand(OPEN_LOCATION_FORM_COMMAND, undefined)
-				}
-			>
-				<MapPin className="size-4" aria-hidden />
-			</button>
+			{!description && (
+				<>
+					<AttachButton disabled={disabled || attachDisabled} />
+					<button
+						type="button"
+						className={toolButton}
+						aria-label={t("notes.editor.toolbar.location")}
+						title={t("notes.editor.toolbar.location")}
+						disabled={disabled}
+						onMouseDown={keepSelection}
+						onClick={() =>
+							editor.dispatchCommand(OPEN_LOCATION_FORM_COMMAND, undefined)
+						}
+					>
+						<MapPin className="size-4" aria-hidden />
+					</button>
+				</>
+			)}
 		</div>
 	);
 }

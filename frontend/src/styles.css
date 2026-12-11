@@ -15,6 +15,8 @@
 	--color-success: #166534;
 	--color-on-danger: #ffffff;
 	--color-shadow: rgb(0 0 0 / 0.18);
+	/* The ring of a todo with the priority high (see src/features/todos). */
+	--color-priority-high: #c2410c;
 
 	/* Note colours (see src/features/notes/colours.ts). */
 	--color-note-red: #fbcdcd;
@@ -89,6 +91,7 @@ optgroup {
  */
 
 [data-theme="white"] {
+	--color-priority-high: #c2410c;
 	color-scheme: light;
 	--color-paper: #f4f4f5;
 	--color-surface: #ffffff;
@@ -112,6 +115,7 @@ optgroup {
 }
 
 [data-theme="black"] {
+	--color-priority-high: #fb923c;
 	color-scheme: dark;
 	--color-paper: #0a0a0a;
 	--color-surface: #18181b;
@@ -135,6 +139,7 @@ optgroup {
 }
 
 [data-theme="sand"] {
+	--color-priority-high: #c2410c;
 	color-scheme: light;
 	--color-paper: #f4efe6;
 	--color-surface: #fffaf2;
@@ -158,6 +163,7 @@ optgroup {
 }
 
 [data-theme="sage"] {
+	--color-priority-high: #c2410c;
 	color-scheme: light;
 	--color-paper: #edf2ec;
 	--color-surface: #fafcf8;
@@ -181,6 +187,7 @@ optgroup {
 }
 
 [data-theme="fjord"] {
+	--color-priority-high: #fb923c;
 	color-scheme: dark;
 	--color-paper: #242933;
 	--color-surface: #2e3440;
@@ -204,6 +211,7 @@ optgroup {
 }
 
 [data-theme="dusk"] {
+	--color-priority-high: #fb923c;
 	color-scheme: dark;
 	--color-paper: #1e1a2a;
 	--color-surface: #29233a;
@@ -227,6 +235,7 @@ optgroup {
 }
 
 [data-theme="ember"] {
+	--color-priority-high: #fb923c;
 	color-scheme: dark;
 	--color-paper: #1f1b18;
 	--color-surface: #2a2420;

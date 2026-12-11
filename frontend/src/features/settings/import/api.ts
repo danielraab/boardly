@@ -69,6 +69,7 @@ export type ImportPart =
 	| "favourites"
 	| "dashboards"
 	| "notes"
+	| "todos"
 	| "media"
 	| "feeds";
 
@@ -76,6 +77,7 @@ export const importParts: readonly ImportPart[] = [
 	"favourites",
 	"dashboards",
 	"notes",
+	"todos",
 	"media",
 	"feeds",
 ];
@@ -91,6 +93,7 @@ export type DataImportReport = {
 	} | null;
 	dashboards: { dashboards: number; skippedWidgets: number } | null;
 	notes: { notes: number; categories: number; duplicateNotes: number } | null;
+	todos?: { projects: number; sections: number; todos: number } | null;
 	media: { sources: number; duplicates: number; invalid: number } | null;
 	feeds?: {
 		subscriptions: number;

@@ -12,6 +12,7 @@ var exportedTables = []string{
 	"favourite_nodes", "tags", "favourite_node_tags",
 	"dashboards", "dashboard_widgets",
 	"note_categories", "notes", "note_attachments", "attachments",
+	"todo_projects", "todo_sections", "todos",
 	"media_sources", "feed_subscriptions", "feed_items", "feed_item_flags", "feed_item_listens", "images", "offline_copies",
 }
 
@@ -19,10 +20,11 @@ var exportedTables = []string{
 // data, connected apps, the shared favicon cache, internal state, earlier
 // versions of notes (derived data for merging), and shares, memberships,
 // invitations and the flags on notes shared with the user, which involve
-// other people.
+// other people, and the users' preferences for todo projects.
 var notExportedTables = []string{
 	"sessions", "passkeys", "webauthn_challenges", "app_tokens", "favicons",
 	"user_group_members", "shares", "invitations", "note_revisions", "note_flags",
+	"todo_project_prefs",
 }
 
 // TestEveryUserTableIsCovered fails when a table that holds user data (it

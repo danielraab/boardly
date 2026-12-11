@@ -37,6 +37,7 @@ tags:
   - name: Groups
   - name: Sharing
   - name: Notes
+  - name: Todos
   - name: Media
   - name: Feeds
   - name: Files
@@ -334,7 +335,7 @@ paths:
         - name: parts
           in: query
           description: Comma-separated parts to import; all when missing.
-          schema: { type: string, example: "favourites,dashboards,notes,media,feeds" }
+          schema: { type: string, example: "favourites,dashboards,notes,todos,media,feeds" }
         - name: folderId
           in: query
           description: Folder for the favourites; required when favourites are imported.
@@ -1249,6 +1250,298 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Error" }
+
+  # --- Todos ----------------------------------------------------------------
+
+  /todo-projects:
+    get:
+      tags: [Todos]
+      summary: List the todo projects
+      responses:
+        "200":
+          description: All of the user's projects, ordered by parent and position, top-level projects first; the tree is given by `parentId`.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TodoProject" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      tags: [Todos]
+      summary: Create a todo project
+      description: |
+        The project is added at the last position among its siblings. A
+        parent that isn't one of the user's projects, or on the third level,
+        answers 400 `invalid_project`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              additionalProperties: false
+              properties:
+                title: { type: string, description: 1 to 200 characters after trimming. }
+                color: { $ref: "#/components/schemas/Colour" }
+                parentId: { type: [string, "null"] }
+      responses:
+        "201":
+          description: The new project.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoProject" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /todo-projects/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    patch:
+      tags: [Todos]
+      summary: Change or move a todo project
+      description: |
+        Only the fields that are present change. `parentId` and `position`
+        move the project with its subprojects, sections and todos; `position`
+        is the index among the siblings after the move, and a larger index
+        means last. A move below the project itself or one of its
+        subprojects, or one that would make the subtree reach deeper than 3
+        levels, answers 400 `invalid_project`. A negative `position` answers
+        400 `invalid_request`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string }
+                color: { $ref: "#/components/schemas/Colour" }
+                parentId: { type: [string, "null"] }
+                position: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: The changed project.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoProject" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Todos]
+      summary: Delete a todo project
+      description: Deletes its subprojects at every depth, and all their sections and todos.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /todo-projects/{id}/prefs:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    put:
+      tags: [Todos]
+      summary: Save the user's preferences for a project
+      description: Doesn't change the project's `updatedAt`. A missing or non-boolean `showCompleted` answers 400 `invalid_request`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TodoProjectPrefs" }
+      responses:
+        "200":
+          description: The saved preferences.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoProjectPrefs" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /todo-projects/{id}/todos:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    get:
+      tags: [Todos]
+      summary: List a project's sections and todos
+      parameters:
+        - name: done
+          in: query
+          description: "`open` (the default) lists only open todos, `all` done ones too. Other values answer 400 `invalid_request`."
+          schema: { type: string, enum: [open, all], default: open }
+      responses:
+        "200":
+          description: The sections in their order, and the todos as a flat list ordered by section, parent and position.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sections, todos]
+                properties:
+                  sections:
+                    type: array
+                    items: { $ref: "#/components/schemas/TodoSection" }
+                  todos:
+                    type: array
+                    items: { $ref: "#/components/schemas/Todo" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /todo-sections:
+    post:
+      tags: [Todos]
+      summary: Add a section to a project
+      description: |
+        Without `position` the section is added last. An empty or too long
+        title, or a `projectId` that isn't one of the user's projects,
+        answers 400 `invalid_section`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId, title]
+              additionalProperties: false
+              properties:
+                projectId: { type: string }
+                title: { type: string, description: 1 to 200 characters after trimming. }
+                position: { type: integer, minimum: 0 }
+      responses:
+        "201":
+          description: The new section.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoSection" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /todo-sections/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    patch:
+      tags: [Todos]
+      summary: Rename or reorder a section
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string }
+                position: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: The changed section.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoSection" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Todos]
+      summary: Delete a section
+      description: Deletes its todos with their subtasks.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /todos:
+    post:
+      tags: [Todos]
+      summary: Create a todo
+      description: |
+        Without `position` the todo is added at the end of its siblings. A
+        subtask takes its parent's section; a `sectionId` that differs from
+        it, a parent in another project, or a parent on the fifth level
+        answers 400 `invalid_todo`. An open subtask of a done todo sets its
+        done ancestors open.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TodoFields"
+                - required: [projectId, title]
+      responses:
+        "201":
+          description: The new todo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Todo" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /todos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    get:
+      tags: [Todos]
+      summary: Get a todo
+      responses:
+        "200":
+          description: The todo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Todo" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Todos]
+      summary: Change, complete or move a todo
+      description: |
+        Only the fields that are present change. `version` must be the
+        todo's current version, else 409 `version_conflict` and nothing
+        changes. Setting a todo done sets its open subtasks done; setting it
+        open sets its done ancestors open. `projectId`, `sectionId`,
+        `parentId` and `position` move the todo with its subtasks; moving to
+        another project without `sectionId` puts it in no section, at the
+        top level unless `parentId` is given. A reorder alone doesn't change
+        the version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TodoFields"
+                - type: object
+                  required: [version]
+                  properties:
+                    version: { type: integer, description: The version the change is based on. }
+      responses:
+        "200":
+          description: The changed todo, and every other todo whose version went up through the change.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [todo, changed]
+                properties:
+                  todo: { $ref: "#/components/schemas/Todo" }
+                  changed:
+                    type: array
+                    items: { $ref: "#/components/schemas/Todo" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Todos]
+      summary: Delete a todo
+      description: Deletes its subtasks at every depth.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   # --- Feeds ----------------------------------------------------------------
 
@@ -2387,7 +2680,7 @@ components:
 
     DataImportReport:
       type: object
-      required: [favourites, dashboards, notes, media, feeds, files]
+      required: [favourites, dashboards, notes, todos, media, feeds, files]
       properties:
         favourites:
           oneOf:
@@ -2412,6 +2705,14 @@ components:
                 notes: { type: integer }
                 categories: { type: integer }
                 duplicateNotes: { type: integer }
+        todos:
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                projects: { type: integer }
+                sections: { type: integer }
+                todos: { type: integer }
         media:
           oneOf:
             - type: "null"
@@ -2784,6 +3085,99 @@ components:
         icon: { $ref: "#/components/schemas/Icon" }
         color: { $ref: "#/components/schemas/Colour" }
         parentId: { type: [string, "null"] }
+
+    TodoProject:
+      type: object
+      required: [id, parentId, title, color, position, openCount, todoCount, prefs, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        parentId: { type: [string, "null"] }
+        title: { type: string }
+        color: { $ref: "#/components/schemas/Colour" }
+        position: { type: integer, description: The index among the projects with the same parent. }
+        openCount: { type: integer, description: Open todos in the project itself, subtasks included, subprojects not. }
+        todoCount: { type: integer, description: All todos in the project itself, counted the same way. }
+        prefs: { $ref: "#/components/schemas/TodoProjectPrefs" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    TodoProjectPrefs:
+      type: object
+      required: [showCompleted]
+      additionalProperties: false
+      properties:
+        showCompleted: { type: boolean, description: "The user's own preference; false by default." }
+
+    TodoSection:
+      type: object
+      required: [id, projectId, title, position, todoCount, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        title: { type: string }
+        position: { type: integer }
+        todoCount: { type: integer, description: Its todos, done ones and subtasks included. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    TodoDue:
+      type: [object, "null"]
+      description: |
+        A due date: `date` as `YYYY-MM-DD`, an optional wall-clock `time` as
+        `HH:MM`, and an optional IANA `timeZone`, which needs a time. A time
+        without a zone is floating. Missing `time` and `timeZone` mean null.
+      required: [date]
+      additionalProperties: false
+      properties:
+        date: { type: string, format: date }
+        time: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        timeZone: { type: [string, "null"], example: Europe/Vienna }
+
+    TodoDescription:
+      description: |
+        A note document (see `NoteDocument`) of at most 64 KB with only
+        paragraphs, headings, quotes, code, dividers, and bullet and ordered
+        lists; anything else answers 400 `invalid_document`. A document
+        without text is stored as null.
+      oneOf:
+        - $ref: "#/components/schemas/NoteDocument"
+        - type: "null"
+
+    TodoFields:
+      type: object
+      additionalProperties: false
+      properties:
+        projectId: { type: string }
+        sectionId: { type: [string, "null"] }
+        parentId: { type: [string, "null"] }
+        position: { type: integer, minimum: 0, description: The index among the siblings; a larger index means last. }
+        title: { type: string, description: 1 to 500 characters after trimming, without line breaks. }
+        description: { $ref: "#/components/schemas/TodoDescription" }
+        priority: { type: string, enum: [urgent, high, normal, low], default: normal }
+        due: { $ref: "#/components/schemas/TodoDue" }
+        done: { type: boolean }
+
+    Todo:
+      type: object
+      required: [id, projectId, sectionId, parentId, position, title, description, priority, due, done, completedAt, version, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        sectionId: { type: [string, "null"] }
+        parentId: { type: [string, "null"] }
+        position: { type: integer, description: "The index among its siblings: the todos with the same project, parent and section." }
+        title: { type: string }
+        description: { $ref: "#/components/schemas/TodoDescription" }
+        priority: { type: string, enum: [urgent, high, normal, low] }
+        due:
+          oneOf:
+            - $ref: "#/components/schemas/TodoDue"
+          description: "Always with `time` and `timeZone`, which may be null."
+        done: { type: boolean }
+        completedAt: { type: [string, "null"], format: date-time }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
 
     NoteCategory:
       type: object

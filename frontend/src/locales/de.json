@@ -8,6 +8,7 @@
 		"dashboards": "Dashboards",
 		"favourites": "Favoriten",
 		"notes": "Notizen",
+		"todos": "Todos",
 		"media": "Medien",
 		"attachments": "Anhänge",
 		"settings": "Einstellungen",
@@ -272,6 +273,7 @@
 				"favourites": "Favoriten",
 				"dashboards": "Dashboards",
 				"notes": "Notizen",
+				"todos": "Todos",
 				"media": "Medienquellen",
 				"feeds": "Feeds"
 			},
@@ -289,6 +291,12 @@
 				"dashboards_other": "{{count}} Dashboards",
 				"notes_one": "{{count}} Notiz",
 				"notes_other": "{{count}} Notizen",
+				"todoProjects_one": "{{count}} Todo-Projekt",
+				"todoProjects_other": "{{count}} Todo-Projekte",
+				"todoSections_one": "{{count}} Abschnitt",
+				"todoSections_other": "{{count}} Abschnitte",
+				"todos_one": "{{count}} Todo",
+				"todos_other": "{{count}} Todos",
 				"categories_one": "{{count}} Kategorie",
 				"categories_other": "{{count}} Kategorien",
 				"sources_one": "{{count}} Medienquelle",
@@ -1684,6 +1692,151 @@
 		"errors": {
 			"lastAdmin": "Diese Gruppe braucht zuerst einen weiteren Gruppen-Admin.",
 			"invalidName": "Gruppennamen brauchen 1 bis 100 Zeichen."
+		}
+	},
+	"todos": {
+		"title": "Todos",
+		"cancel": "Abbrechen",
+		"save": "Speichern",
+		"delete": "Löschen",
+		"undo": "Rückgängig",
+		"completed": "„{{title}}“ erledigt",
+		"showCompleted": "Erledigte anzeigen",
+		"noSection": "Ohne Abschnitt",
+		"todoCount_one": "{{count}} Todo",
+		"todoCount_other": "{{count}} Todos",
+		"subtaskCount_one": "{{count}} Unteraufgabe",
+		"subtaskCount_other": "{{count}} Unteraufgaben",
+		"subprojectCount_one": "{{count}} Unterprojekt",
+		"subprojectCount_other": "{{count}} Unterprojekte",
+		"projects": {
+			"heading": "Projekte",
+			"new": "Neues Projekt",
+			"open": "Projekte",
+			"close": "Projekte schließen",
+			"rename": "Umbenennen",
+			"colour": "Farbe",
+			"addSub": "Unterprojekt hinzufügen",
+			"delete": "Löschen",
+			"actions": "Aktionen für {{title}}",
+			"move": "{{title}} verschieben",
+			"collapse": "{{title}} zuklappen",
+			"expand": "{{title}} aufklappen",
+			"open_count": "offen"
+		},
+		"projectDialog": {
+			"newTitle": "Neues Projekt",
+			"newSubTitle": "Neues Projekt in {{parent}}",
+			"editTitle": "Projekt bearbeiten",
+			"name": "Name",
+			"create": "Projekt erstellen",
+			"titleRequired": "Gib einen Namen ein.",
+			"titleTooLong": "Namen können bis zu 200 Zeichen haben."
+		},
+		"deleteProject": {
+			"title": "„{{title}}“ löschen?",
+			"text": "Damit werden auch {{subprojects}} und {{todos}} gelöscht. Das lässt sich nicht rückgängig machen.",
+			"empty": "Das Projekt ist leer. Das lässt sich nicht rückgängig machen."
+		},
+		"deleteTodo": {
+			"title": "„{{title}}“ löschen?",
+			"text": "Damit werden auch {{subtasks}} gelöscht. Das lässt sich nicht rückgängig machen."
+		},
+		"empty": {
+			"none": "Noch keine Projekte.",
+			"firstTitle": "Beginne mit einem Projekt",
+			"firstText": "Projekte enthalten deine Todos: eines für zu Hause, eines für die Arbeit, eines für die Reise nächsten Monat. Abschnitte und Unteraufgaben kommen später, wenn eine Liste sie braucht.",
+			"pickTitle": "Wähle ein Projekt",
+			"pickText": "Wähle links ein Projekt, um seine Todos zu sehen, oder beginne ein neues.",
+			"noTodos": "Noch keine Todos"
+		},
+		"sections": {
+			"add": "Abschnitt hinzufügen",
+			"addTitle": "Abschnitt hinzufügen",
+			"renameTitle": "Abschnitt umbenennen",
+			"name": "Name",
+			"create": "Abschnitt hinzufügen",
+			"rename": "Umbenennen",
+			"actions": "Aktionen für Abschnitt {{title}}",
+			"collapse": "Abschnitt {{title}} zuklappen",
+			"expand": "Abschnitt {{title}} aufklappen",
+			"deleteTitle": "Abschnitt „{{title}}“ löschen?",
+			"deleteText": "Damit werden auch {{todos}} darin gelöscht. Das lässt sich nicht rückgängig machen.",
+			"deleteEmpty": "Der Abschnitt ist leer. Das lässt sich nicht rückgängig machen."
+		},
+		"quickAdd": {
+			"open": "Todo hinzufügen",
+			"placeholder": "Name des Todos",
+			"add": "Hinzufügen"
+		},
+		"row": {
+			"checkbox": "{{title}}, Priorität {{priority}}",
+			"open": "Öffnen",
+			"addSubtask": "Unteraufgabe hinzufügen",
+			"moveTo": "In Projekt verschieben…",
+			"actions": "Aktionen für {{title}}",
+			"move": "{{title}} verschieben",
+			"collapse": "Unteraufgaben von {{title}} zuklappen",
+			"expand": "Unteraufgaben von {{title}} aufklappen",
+			"hasDescription": "Hat eine Beschreibung",
+			"subtasks_one": "{{done}} von {{count}} Unteraufgabe erledigt",
+			"subtasks_other": "{{done}} von {{count}} Unteraufgaben erledigt"
+		},
+		"priority": {
+			"label": "Priorität",
+			"urgent": "Dringend",
+			"high": "Hoch",
+			"normal": "Normal",
+			"low": "Niedrig"
+		},
+		"due": {
+			"label": "Fälligkeit",
+			"button": "Fälligkeit",
+			"today": "Heute",
+			"tomorrow": "Morgen",
+			"yesterday": "Gestern",
+			"nextWeek": "Nächste Woche",
+			"date": "Datum",
+			"time": "Uhrzeit (optional)",
+			"apply": "Datum setzen",
+			"none": "Keine Fälligkeit",
+			"overdue": "überfällig"
+		},
+		"move": {
+			"title": "„{{title}}“ verschieben",
+			"project": "Projekt",
+			"section": "Abschnitt",
+			"noSection": "Kein Abschnitt",
+			"submit": "Verschieben"
+		},
+		"dialog": {
+			"title": "Titel",
+			"description": "Beschreibung",
+			"descriptionPlaceholder": "Beschreibung",
+			"subtasks": "Unteraufgaben",
+			"properties": "Details",
+			"path": "Wo das Todo liegt",
+			"actions": "Aktionen für das Todo"
+		},
+		"dnd": {
+			"instructions": "Drücke Leertaste oder Eingabe zum Aufnehmen. Bewege mit den Pfeiltasten nach oben und unten, mit links und rechts änderst du die Ebene. Leertaste oder Eingabe legt ab, Escape bricht ab.",
+			"pickedUp": "{{name}} aufgenommen.",
+			"after": "Nach {{name}}, Ebene {{level}}.",
+			"first": "Ganz oben, Ebene {{level}}.",
+			"sectionStart": "Am Anfang von {{section}}.",
+			"projectBlocked": "Projekte lassen sich nur 3 Ebenen tief verschachteln.",
+			"todoBlocked": "Todos lassen sich nur 5 Ebenen tief verschachteln.",
+			"dropped": "{{name}} abgelegt.",
+			"cancelled": "Verschieben von {{name}} abgebrochen."
+		},
+		"errors": {
+			"loadProjects": "Die Projekte konnten nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.",
+			"loadTodos": "Die Todos konnten nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.",
+			"saveFailed": "Die Änderung konnte nicht gespeichert werden.",
+			"conflict": "Dieses Todo wurde anderswo geändert. Die aktuelle Fassung wird angezeigt.",
+			"addFailed": "Das Todo konnte nicht hinzugefügt werden. Versuche es noch einmal.",
+			"deleteFailed": "Das Todo konnte nicht gelöscht werden.",
+			"moveFailed": "Das Projekt konnte nicht verschoben werden."
 		}
 	}
 }

@@ -251,6 +251,7 @@ describe("boardly import", () => {
 		},
 		dashboards: { dashboards: 1, skippedWidgets: 0 },
 		notes: null,
+		todos: { projects: 2, sections: 1, todos: 7 },
 		media: null,
 		files: { images: 0, attachments: 0, skipped: 2 },
 	};
@@ -287,6 +288,7 @@ describe("boardly import", () => {
 			"Favourites",
 			"Dashboards",
 			"Notes",
+			"Todos",
 			"Media sources",
 			"Feeds",
 		]) {
@@ -320,14 +322,14 @@ describe("boardly import", () => {
 		await user.click(submit);
 		const result = await within(panel).findByRole("status");
 		expect(result).toHaveTextContent(
-			"Imported 3 links, 1 folder, 2 tags, 1 dashboard.",
+			"Imported 3 links, 1 folder, 2 tags, 1 dashboard, 2 todo projects, 1 section, 7 todos.",
 		);
 		expect(result).toHaveTextContent("Imported dashboards are private");
 		expect(result).toHaveTextContent("1 link was already in your favourites");
 		expect(result).toHaveTextContent("2 files were missing or aren't allowed");
 
 		const sent = search as unknown as URLSearchParams;
-		expect(sent.get("parts")).toBe("dashboards,media,feeds");
+		expect(sent.get("parts")).toBe("dashboards,todos,media,feeds");
 		expect(sent.has("folderId")).toBe(false);
 		expect(sent.has("categoryId")).toBe(false);
 	});
@@ -339,6 +341,7 @@ describe("boardly import", () => {
 			"Favourites",
 			"Dashboards",
 			"Notes",
+			"Todos",
 			"Media sources",
 			"Feeds",
 		]) {

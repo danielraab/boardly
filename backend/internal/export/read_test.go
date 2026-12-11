@@ -162,7 +162,7 @@ func TestDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if doc.Format != "boardly" || doc.Version != 4 || doc.ExportedAt != "2026-11-02T10:00:00.000Z" || doc.WithFiles {
+	if doc.Format != "boardly" || doc.Version != 5 || doc.ExportedAt != "2026-11-02T10:00:00.000Z" || doc.WithFiles {
 		t.Errorf("header = %q %d %q %v", doc.Format, doc.Version, doc.ExportedAt, doc.WithFiles)
 	}
 	p := doc.Profile
@@ -316,7 +316,7 @@ func TestDocumentEmptyUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{"tags", "dashboards", "noteCategories", "notes", "mediaSources", "images", "attachments"} {
+	for _, field := range []string{"tags", "dashboards", "noteCategories", "notes", "todoProjects", "todoSections", "todos", "mediaSources", "images", "attachments"} {
 		if !strings.Contains(string(raw), `"`+field+`":[]`) {
 			t.Errorf("%s isn't an empty list: %s", field, raw)
 		}

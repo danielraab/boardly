@@ -21,6 +21,7 @@ import (
 	"boardly/internal/media"
 	"boardly/internal/notes"
 	"boardly/internal/offline"
+	"boardly/internal/todos"
 )
 
 // Errors of an import besides ErrInvalidFile and those of the database.
@@ -35,7 +36,7 @@ const maxPreviewBytes = 5 << 20
 
 // Parts are the parts of an export to import.
 type Parts struct {
-	Favourites, Dashboards, Notes, Media, Feeds bool
+	Favourites, Dashboards, Notes, Todos, Media, Feeds bool
 }
 
 // Options are the choices of an import.
@@ -54,6 +55,7 @@ type Report struct {
 	Favourites *FavouritesReport `json:"favourites"`
 	Dashboards *DashboardsReport `json:"dashboards"`
 	Notes      *NotesReport      `json:"notes"`
+	Todos      *TodosReport      `json:"todos"`
 	Media      *MediaReport      `json:"media"`
 	Feeds      *FeedsReport      `json:"feeds"`
 	Files      FilesReport       `json:"files"`
@@ -77,6 +79,9 @@ type NotesReport struct {
 	Categories     int `json:"categories"`
 	DuplicateNotes int `json:"duplicateNotes"`
 }
+
+// TodosReport counts the added todo projects, sections and todos.
+type TodosReport = todos.ImportReport
 
 // FeedsReport counts the added subscriptions, duplicates and invalid ones,
 // and the flagged items that were restored or skipped.
@@ -169,7 +174,7 @@ func (s *Service) Import(ctx context.Context, userID string, data []byte, opts O
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, step := range []func(db.Querier) error{
-		r.insertFiles, r.importFavourites, r.importNotes, r.importMedia, r.importFeeds, r.importDashboards, r.setDefaults,
+		r.insertFiles, r.importFavourites, r.importNotes, r.importTodos, r.importMedia, r.importFeeds, r.importDashboards, r.setDefaults,
 	} {
 		if err := step(tx); err != nil {
 			return Report{}, err
@@ -528,6 +533,7 @@ func invalid(err error) error {
 		favourites.ErrInvalidTitle, favourites.ErrInvalidTag, favourites.ErrInvalidDescription, favourites.ErrInvalidURL,
 		notes.ErrInvalidTitle, notes.ErrInvalidIcon, notes.ErrInvalidColor, notes.ErrInvalidDocument,
 		dashboards.ErrInvalidTitle,
+		todos.ErrInvalidProject, todos.ErrInvalidSection, todos.ErrInvalidTodo,
 	} {
 		if errors.Is(err, target) {
 			return fmt.Errorf("%w: %v", ErrInvalidFile, err)
@@ -669,6 +675,49 @@ func (r *run) noteContent(raw json.RawMessage) (notes.Doc, error) {
 	}
 	d.Blocks = blocks
 	return d, nil
+}
+
+// importTodos adds the todo projects with their sections and todos. Their
+// IDs go into r.ids, so that imported widgets refer to the new projects.
+func (r *run) importTodos(q db.Querier) error {
+	if !r.opts.Parts.Todos {
+		return nil
+	}
+	var in todos.Import
+	for _, p := range r.doc.TodoProjects {
+		in.Projects = append(in.Projects, todos.ImportProject{
+			ID: p.ID, ParentID: p.ParentID, Title: p.Title, Color: p.Color, Position: p.Position,
+			CreatedAt: parseTime(p.CreatedAt), UpdatedAt: parseTime(p.UpdatedAt),
+		})
+	}
+	for _, s := range r.doc.TodoSections {
+		in.Sections = append(in.Sections, todos.ImportSection{
+			ID: s.ID, ProjectID: s.ProjectID, Title: s.Title, Position: s.Position,
+			CreatedAt: parseTime(s.CreatedAt), UpdatedAt: parseTime(s.UpdatedAt),
+		})
+	}
+	for _, t := range r.doc.Todos {
+		it := todos.ImportTodo{
+			ID: t.ID, ProjectID: t.ProjectID, SectionID: t.SectionID, ParentID: t.ParentID, Position: t.Position,
+			Title: t.Title, Description: t.Description, Priority: t.Priority, Done: t.Done,
+			CreatedAt: parseTime(t.CreatedAt), UpdatedAt: parseTime(t.UpdatedAt),
+		}
+		if t.Due != nil {
+			it.Due = &todos.Due{Date: t.Due.Date, Time: t.Due.Time, TimeZone: t.Due.TimeZone}
+		}
+		if t.CompletedAt != nil {
+			if c := parseTime(*t.CompletedAt); !c.IsZero() {
+				it.CompletedAt = &c
+			}
+		}
+		in.Todos = append(in.Todos, it)
+	}
+	report, err := todos.ImportTx(r.ctx, q, r.userID, in, r.ids, time.Now())
+	if err != nil {
+		return invalid(err)
+	}
+	r.report.Todos = &report
+	return nil
 }
 
 func (r *run) importMedia(q db.Querier) error {
@@ -863,6 +912,8 @@ func ParseParts(s string) (Parts, bool) {
 			p.Dashboards = true
 		case "notes":
 			p.Notes = true
+		case "todos":
+			p.Todos = true
 		case "media":
 			p.Media = true
 		case "feeds":

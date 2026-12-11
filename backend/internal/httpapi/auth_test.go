@@ -34,6 +34,7 @@ import (
 	"boardly/internal/notes"
 	"boardly/internal/offline"
 	"boardly/internal/shares"
+	"boardly/internal/todos"
 	"boardly/internal/users"
 	"boardly/internal/widgets"
 )
@@ -140,6 +141,8 @@ func newServer(t *testing.T, opts ...func(*Deps)) *server {
 	favouriteStore.Jobs = queue
 	noteStore := notes.NewStore(database)
 	noteStore.Now = c.Now
+	todoStore := todos.NewStore(database)
+	todoStore.Now = c.Now
 	attachmentStore, err := attachments.NewStore(database, t.TempDir(), 1<<20, attachments.DefaultAllowed(), 30)
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +169,7 @@ func newServer(t *testing.T, opts ...func(*Deps)) *server {
 	invitationStore := &invitations.Store{DB: database, Now: c.Now, Jobs: queue, Mailer: box, BaseURL: base}
 
 	d := Deps{
-		DB: database, Web: fakeWeb, Auth: svc, Users: store, Favourites: favouriteStore, Dashboards: dashboardStore, Notes: noteStore, Media: mediaStore, Feeds: feedStore, Directory: directory,
+		DB: database, Web: fakeWeb, Auth: svc, Users: store, Favourites: favouriteStore, Dashboards: dashboardStore, Notes: noteStore, Todos: todoStore, Media: mediaStore, Feeds: feedStore, Directory: directory,
 		Images: imageStore, Attachments: attachmentStore, Favicons: favicons, Previews: previews, Offline: offlineStore, AppTokens: appTokens,
 		Accounts: accountService, Origin: testOrigin, SecureCookies: true,
 		Groups: groupStore, Shares: shareStore, Invitations: invitationStore,

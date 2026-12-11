@@ -314,6 +314,17 @@ func TestDeleteAccount(t *testing.T) {
 	if err := f.s.AttachmentFiles.Write(att, []byte("pdf")); err != nil {
 		t.Fatal(err)
 	}
+	// A todo project with a subproject, a section, a todo with a subtask and
+	// preferences; Bob keeps his own project.
+	for _, u := range []string{ann, bob} {
+		f.exec(`INSERT INTO todo_projects (id, user_id, parent_id, title, position, created_at, updated_at) VALUES (?, ?, NULL, 'Home', 0, ?, ?)`, "tp-"+u, u, now, now)
+	}
+	f.exec(`INSERT INTO todo_projects (id, user_id, parent_id, title, position, created_at, updated_at) VALUES ('tp-garden', ?, ?, 'Garden', 0, ?, ?)`, ann, "tp-"+ann, now, now)
+	f.exec(`INSERT INTO todo_sections (id, project_id, title, position, created_at, updated_at) VALUES ('ts1', 'tp-garden', 'Spring', 0, ?, ?)`, now, now)
+	f.exec(`INSERT INTO todos (id, project_id, section_id, parent_id, title, position, created_at, updated_at) VALUES ('td1', 'tp-garden', 'ts1', NULL, 'Mow lawn', 0, ?, ?)`, now, now)
+	f.exec(`INSERT INTO todos (id, project_id, section_id, parent_id, title, position, created_at, updated_at) VALUES ('td2', 'tp-garden', 'ts1', 'td1', 'Buy fuel', 0, ?, ?)`, now, now)
+	f.exec(`INSERT INTO todo_project_prefs (user_id, project_id, show_completed) VALUES (?, 'tp-garden', 1)`, ann)
+	f.exec(`INSERT INTO todo_project_prefs (user_id, project_id, show_completed) VALUES (?, ?, 1)`, bob, "tp-"+bob)
 	// An uploaded image used as a media source icon, and a shared favicon.
 	f.exec(`INSERT INTO images (id, source, user_id, content_type, size, created_at) VALUES (?, 'upload', ?, 'image/png', 3, ?)`, img, ann, now)
 	f.exec(`INSERT INTO images (id, source, user_id, content_type, size, created_at) VALUES (?, 'favicon', NULL, 'image/png', 3, ?)`, fav, now)
@@ -360,13 +371,27 @@ func TestDeleteAccount(t *testing.T) {
 		t.Fatalf("user still exists: %v", err)
 	}
 	for _, table := range []string{"sessions", "passkeys", "app_tokens", "dashboards", "favourite_nodes", "tags",
-		"notes", "note_categories", "attachments", "media_sources", "images", "offline_copies"} {
+		"notes", "note_categories", "todo_projects", "attachments", "media_sources", "images", "offline_copies"} {
 		if n := f.count(`SELECT COUNT(*) FROM `+table+` WHERE user_id = ?`, ann); n != 0 {
 			t.Errorf("%s: %d rows of the deleted user left", table, n)
 		}
 	}
 	if n := f.count(`SELECT COUNT(*) FROM dashboard_widgets`); n != 0 {
 		t.Errorf("dashboard_widgets: %d rows left", n)
+	}
+	for _, table := range []string{"todo_sections", "todos"} {
+		if n := f.count(`SELECT COUNT(*) FROM ` + table); n != 0 {
+			t.Errorf("%s: %d rows left", table, n)
+		}
+	}
+	if n := f.count(`SELECT COUNT(*) FROM todo_project_prefs WHERE user_id = ?`, ann); n != 0 {
+		t.Errorf("todo_project_prefs: %d rows of the deleted user left", n)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM todo_projects WHERE user_id = ?`, bob); n != 1 {
+		t.Error("Bob's todo project is gone")
+	}
+	if n := f.count(`SELECT COUNT(*) FROM todo_project_prefs WHERE user_id = ?`, bob); n != 1 {
+		t.Error("Bob's todo project preferences are gone")
 	}
 	if n := f.count(`SELECT COUNT(*) FROM note_attachments`); n != 0 {
 		t.Errorf("note_attachments: %d rows left", n)

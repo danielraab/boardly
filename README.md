@@ -7,6 +7,7 @@ real user accounts.
 - **Dashboards** like Homepage, but built and edited visually in the browser (WYSIWYG) instead of YAML files.
 - **Bookmarks** like Karakeep: every user has one favourites tree that holds all their links.
 - **Notes** with todos, written with Markdown shortcuts and sorted into nested categories.
+- **Todos** in projects with sections, subtasks, due dates and priorities, like Todoist.
 - **Internet radio** in a player that keeps playing while you move around the app.
 - **News and podcasts** from RSS, Atom and JSON feeds, on their own page and in a dashboard widget.
 - **Karakeep- and Linkwarden-compatible server**, so the Karakeep and Linkwarden browser extensions and mobile apps can save straight into Boardly, and [Floccus](#floccus-bookmark-sync) can sync your browser bookmarks with it.
@@ -139,10 +140,10 @@ scheduled, too.
   `boardly-export-<slug>-<date>.zip`, that holds the same JSON as `boardly.json`, the uploaded
   images and link preview images as `images/<id>.<ext>`, and the note attachments as
   `attachments/<id>/<file name>`.
-- **The JSON** has `"format": "boardly"` and `"version": 3`, and contains the profile (email address,
+- **The JSON** has `"format": "boardly"` and `"version": 5`, and contains the profile (email address,
   name, slug, default folder and note category), the favourites tree with tags, all tags,
   dashboards with their widgets, note categories, notes (archived ones too, with their content
-  document as stored), media sources, feed subscriptions with the items you marked or listened to
+  document as stored), todo projects with their sections and todos, media sources, feed subscriptions with the items you marked or listened to
   (and where you are in them), and the records of images and attachments. IDs are the ones
   the API uses, so references between items (a widget's folder, a note's attachments, an icon's
   image) stay intact. `file` is the path of a file in the ZIP, or `null` when the export has no
@@ -159,7 +160,7 @@ scheduled, too.
 
 The import section on **Settings → Import / Export** also takes a Boardly export, as the JSON file
 or the ZIP file. Pick the format **Boardly export (JSON or ZIP)** and the parts to import:
-favourites, dashboards, notes and media sources (all are checked at first).
+favourites, dashboards, notes, todos, media sources and feeds (all are checked at first).
 
 - **It only adds.** Nothing in the account is changed or deleted, and every imported item gets a new
   ID. Into an empty account, that is a full restore.
@@ -171,6 +172,9 @@ favourites, dashboards, notes and media sources (all are checked at first).
   They are never public and never the default dashboard, so nothing becomes visible to others until
   you decide.
 - **Media sources** whose stream address you already have are skipped.
+- **Todos** are always added: the projects go after your own, with their sections, todos and
+  subtasks. Nesting deeper than allowed is flattened, and a done todo with an open subtask is
+  imported open.
 - **References stay intact.** A widget, an icon or an attachment that points to something imported
   in the same run points to the imported item, or to the existing item it was matched with. A
   reference to something not imported is kept as it is, so a dashboards-only import into the same
@@ -442,6 +446,34 @@ lists leave out the shared notes they can't see. Visitors who aren't signed in n
 notes. When a note or category is no longer shared with you, its widget says it is no longer
 available. A layout can only be saved with someone else's note or category when it is shared with
 you.
+
+### Todos
+
+The **Todos** page (`/todos`, in the user menu after **Notes**) keeps your todos in projects, each
+with its own list.
+
+- **Projects** are on the side panel (a drawer on phones), with their colour and the number of open
+  todos. They nest up to 3 levels deep and can be renamed, recoloured and dragged to another place
+  or into another project, with the mouse or the keyboard. Deleting a project deletes its
+  subprojects and todos, and asks first with their numbers.
+- **Sections** split a project's list into headed groups, which can be collapsed. Todos without a
+  section come first. Deleting a section deletes its todos.
+- **Subtasks** nest up to 5 levels deep. Drag a todo sideways to change its level, or press Tab
+  and Shift+Tab on its row. Ticking a todo ticks its subtasks too, and reopening a subtask reopens
+  the todos above it. Done todos are hidden unless **Show completed** is on for the project, and
+  a ticked todo can be brought back with **Undo** for a few seconds.
+- **Due dates** have an optional time, saved with your browser's time zone. The list shows Today,
+  Tomorrow, Yesterday, a weekday or a date, overdue ones in red. A time from another zone is
+  shown in yours, with the original in its tooltip.
+- **Priorities** are urgent, high, normal and low, shown by the colour of the checkbox.
+- **The todo dialog** (`?todo=<id>` in the address) edits the title and a description with the
+  note editor's formatting (no task lists, attachments or locations), the project and section, the
+  due date, the priority and the subtasks. Title and description are saved a second after you stop
+  typing. When the todo was changed elsewhere in the meantime, the dialog says so and shows the
+  current version.
+
+Todos are part of the data export and of the import of a Boardly export. Each user's **Show
+completed** setting isn't exported.
 
 ### Media
 

@@ -31,7 +31,7 @@ import (
 var (
 	pngData  = append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 32)...)
 	pdfData  = []byte("%PDF-1.7\nhello")
-	allParts = Parts{Favourites: true, Dashboards: true, Notes: true, Media: true, Feeds: true}
+	allParts = Parts{Favourites: true, Dashboards: true, Notes: true, Todos: true, Media: true, Feeds: true}
 )
 
 type fixture struct {
@@ -518,7 +518,7 @@ func TestImportErrorsAddNothing(t *testing.T) {
 }
 
 func TestParseParts(t *testing.T) {
-	if p, ok := ParseParts("favourites, notes"); !ok || p != (Parts{Favourites: true, Notes: true}) {
+	if p, ok := ParseParts("favourites, notes,todos"); !ok || p != (Parts{Favourites: true, Notes: true, Todos: true}) {
 		t.Errorf("ParseParts = %+v, %v", p, ok)
 	}
 	for _, s := range []string{"", " ", "favourites,passkeys", "favourites,"} {

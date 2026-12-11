@@ -112,12 +112,12 @@ describe("signed-in user menu", () => {
 		return screen.findByRole("menu");
 	}
 
-	it("shows name, email, Dashboards, Shared with me, Favourites, Notes, Media, Attachments, Groups, Settings, GitHub and Sign out in this order", async () => {
+	it("shows name, email, Dashboards, Shared with me, Favourites, Notes, Todos, Media, Attachments, Groups, Settings, GitHub and Sign out in this order", async () => {
 		mockApi({ "GET /api/me": signedIn({ name: "Ann" }) });
 		const { user } = renderApp("/");
 		const menu = await openMenu(user);
 		expect(menu.textContent).toBe(
-			"Annann@example.orgDashboardsShared with meFavouritesNotesMediaFeedsAttachmentsGroupsSettingsGitHubSign out",
+			"Annann@example.orgDashboardsShared with meFavouritesNotesTodosMediaFeedsAttachmentsGroupsSettingsGitHubSign out",
 		);
 		expect(
 			within(menu)
@@ -128,6 +128,7 @@ describe("signed-in user menu", () => {
 			"Shared with me",
 			"Favourites",
 			"Notes",
+			"Todos",
 			"Media",
 			"Feeds",
 			"Attachments",
@@ -143,7 +144,7 @@ describe("signed-in user menu", () => {
 		const { user } = renderApp("/");
 		const menu = await openMenu(user);
 		expect(menu.textContent).toBe(
-			"ann@example.orgDashboardsShared with meFavouritesNotesMediaFeedsAttachmentsGroupsSettingsGitHubSign out",
+			"ann@example.orgDashboardsShared with meFavouritesNotesTodosMediaFeedsAttachmentsGroupsSettingsGitHubSign out",
 		);
 		expect(
 			within(menu).getByText("ann@example.org").previousSibling,
@@ -216,6 +217,18 @@ describe("signed-in user menu", () => {
 		const menu = await openMenu(user);
 		await user.click(within(menu).getByRole("menuitem", { name: "Notes" }));
 		await waitFor(() => expect(router.state.location.pathname).toBe("/notes"));
+		await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+	});
+
+	it("goes to /todos from the Todos item and closes the menu", async () => {
+		mockApi({
+			"GET /api/me": signedIn(),
+			"GET /api/todo-projects": { body: [] },
+		});
+		const { user, router } = renderApp("/");
+		const menu = await openMenu(user);
+		await user.click(within(menu).getByRole("menuitem", { name: "Todos" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/todos"));
 		await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 	});
 

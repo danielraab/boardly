@@ -8,6 +8,7 @@
 		"dashboards": "Dashboards",
 		"favourites": "Favourites",
 		"notes": "Notes",
+		"todos": "Todos",
 		"media": "Media",
 		"attachments": "Attachments",
 		"settings": "Settings",
@@ -272,6 +273,7 @@
 				"favourites": "Favourites",
 				"dashboards": "Dashboards",
 				"notes": "Notes",
+				"todos": "Todos",
 				"media": "Media sources",
 				"feeds": "Feeds"
 			},
@@ -289,6 +291,12 @@
 				"dashboards_other": "{{count}} dashboards",
 				"notes_one": "{{count}} note",
 				"notes_other": "{{count}} notes",
+				"todoProjects_one": "{{count}} todo project",
+				"todoProjects_other": "{{count}} todo projects",
+				"todoSections_one": "{{count}} section",
+				"todoSections_other": "{{count}} sections",
+				"todos_one": "{{count}} todo",
+				"todos_other": "{{count}} todos",
 				"categories_one": "{{count}} category",
 				"categories_other": "{{count}} categories",
 				"sources_one": "{{count}} media source",
@@ -1684,6 +1692,151 @@
 		"errors": {
 			"lastAdmin": "This group needs another group admin first.",
 			"invalidName": "Group names need 1 to 100 characters."
+		}
+	},
+	"todos": {
+		"title": "Todos",
+		"cancel": "Cancel",
+		"save": "Save",
+		"delete": "Delete",
+		"undo": "Undo",
+		"completed": "Completed “{{title}}”",
+		"showCompleted": "Show completed",
+		"noSection": "Without section",
+		"todoCount_one": "{{count}} todo",
+		"todoCount_other": "{{count}} todos",
+		"subtaskCount_one": "{{count}} subtask",
+		"subtaskCount_other": "{{count}} subtasks",
+		"subprojectCount_one": "{{count}} subproject",
+		"subprojectCount_other": "{{count}} subprojects",
+		"projects": {
+			"heading": "Projects",
+			"new": "New project",
+			"open": "Projects",
+			"close": "Close projects",
+			"rename": "Rename",
+			"colour": "Colour",
+			"addSub": "Add subproject",
+			"delete": "Delete",
+			"actions": "Actions for {{title}}",
+			"move": "Move {{title}}",
+			"collapse": "Collapse {{title}}",
+			"expand": "Expand {{title}}",
+			"open_count": "open"
+		},
+		"projectDialog": {
+			"newTitle": "New project",
+			"newSubTitle": "New project in {{parent}}",
+			"editTitle": "Edit project",
+			"name": "Name",
+			"create": "Create project",
+			"titleRequired": "Enter a name.",
+			"titleTooLong": "Names can have up to 200 characters."
+		},
+		"deleteProject": {
+			"title": "Delete “{{title}}”?",
+			"text": "This also deletes {{subprojects}} and {{todos}}. This can't be undone.",
+			"empty": "The project is empty. This can't be undone."
+		},
+		"deleteTodo": {
+			"title": "Delete “{{title}}”?",
+			"text": "This also deletes {{subtasks}}. This can't be undone."
+		},
+		"empty": {
+			"none": "No projects yet.",
+			"firstTitle": "Start with a project",
+			"firstText": "Projects hold your todos: one for home, one for work, one for the trip next month. Sections and subtasks come later, when a list needs them.",
+			"pickTitle": "Pick a project",
+			"pickText": "Choose a project on the left to see its todos, or start a new one.",
+			"noTodos": "No todos yet"
+		},
+		"sections": {
+			"add": "Add section",
+			"addTitle": "Add section",
+			"renameTitle": "Rename section",
+			"name": "Name",
+			"create": "Add section",
+			"rename": "Rename",
+			"actions": "Actions for section {{title}}",
+			"collapse": "Collapse section {{title}}",
+			"expand": "Expand section {{title}}",
+			"deleteTitle": "Delete section “{{title}}”?",
+			"deleteText": "This also deletes {{todos}} in it. This can't be undone.",
+			"deleteEmpty": "The section is empty. This can't be undone."
+		},
+		"quickAdd": {
+			"open": "Add todo",
+			"placeholder": "Todo name",
+			"add": "Add"
+		},
+		"row": {
+			"checkbox": "{{title}}, priority {{priority}}",
+			"open": "Open",
+			"addSubtask": "Add subtask",
+			"moveTo": "Move to project…",
+			"actions": "Actions for {{title}}",
+			"move": "Move {{title}}",
+			"collapse": "Collapse subtasks of {{title}}",
+			"expand": "Expand subtasks of {{title}}",
+			"hasDescription": "Has a description",
+			"subtasks_one": "{{done}} of {{count}} subtask done",
+			"subtasks_other": "{{done}} of {{count}} subtasks done"
+		},
+		"priority": {
+			"label": "Priority",
+			"urgent": "Urgent",
+			"high": "High",
+			"normal": "Normal",
+			"low": "Low"
+		},
+		"due": {
+			"label": "Due date",
+			"button": "Due date",
+			"today": "Today",
+			"tomorrow": "Tomorrow",
+			"yesterday": "Yesterday",
+			"nextWeek": "Next week",
+			"date": "Date",
+			"time": "Time (optional)",
+			"apply": "Set date",
+			"none": "No due date",
+			"overdue": "overdue"
+		},
+		"move": {
+			"title": "Move “{{title}}”",
+			"project": "Project",
+			"section": "Section",
+			"noSection": "No section",
+			"submit": "Move"
+		},
+		"dialog": {
+			"title": "Title",
+			"description": "Description",
+			"descriptionPlaceholder": "Description",
+			"subtasks": "Subtasks",
+			"properties": "Details",
+			"path": "Where the todo is",
+			"actions": "Todo actions"
+		},
+		"dnd": {
+			"instructions": "Press Space or Enter to pick up. Use the arrow keys to move up and down and left and right to change the level. Press Space or Enter to drop, Escape to cancel.",
+			"pickedUp": "Picked up {{name}}.",
+			"after": "After {{name}}, level {{level}}.",
+			"first": "At the top, level {{level}}.",
+			"sectionStart": "At the start of {{section}}.",
+			"projectBlocked": "Projects can only be nested 3 levels deep.",
+			"todoBlocked": "Todos can only be nested 5 levels deep.",
+			"dropped": "Dropped {{name}}.",
+			"cancelled": "Moving {{name}} was cancelled."
+		},
+		"errors": {
+			"loadProjects": "Projects couldn't be loaded. Reload the page to try again.",
+			"loadTodos": "The todos couldn't be loaded. Reload the page to try again.",
+			"saveFailed": "The change couldn't be saved.",
+			"conflict": "This todo was changed elsewhere. The current version is shown.",
+			"addFailed": "The todo couldn't be added. Try again.",
+			"deleteFailed": "The todo couldn't be deleted.",
+			"moveFailed": "The project couldn't be moved."
 		}
 	}
 }

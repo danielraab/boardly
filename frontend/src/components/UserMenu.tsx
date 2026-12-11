@@ -4,6 +4,7 @@ import {
 	ArrowUpRight,
 	CircleUserRound,
 	LayoutGrid,
+	ListTodo,
 	LogIn,
 	LogOut,
 	NotebookPen,
@@ -88,6 +89,14 @@ export function UserMenu() {
 								>
 									<NotebookPen className="size-4 text-muted" aria-hidden />
 									{t("shell.notes")}
+								</Menu.LinkItem>
+								<Menu.LinkItem
+									closeOnClick
+									className={menuItem}
+									render={<Link to="/todos" />}
+								>
+									<ListTodo className="size-4 text-muted" aria-hidden />
+									{t("shell.todos")}
 								</Menu.LinkItem>
 								<Menu.LinkItem
 									closeOnClick
