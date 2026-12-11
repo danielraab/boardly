@@ -172,7 +172,7 @@ func run() error {
 	feedStore := feeds.NewStore(database, feeds.NewFetcher(cfg.FetchAllowPrivate), favicons,
 		time.Duration(cfg.Feeds.RefreshMinutes)*time.Minute, cfg.Feeds.LatestItems)
 	go feedStore.Run(ctx, time.Minute, time.Hour)
-	widgets.Register(dashboardStore, favouriteStore, noteStore, mediaStore, feedStore, favicons)
+	widgets.Register(dashboardStore, favouriteStore, noteStore, mediaStore, feedStore, todoStore, favicons)
 
 	srv := &http.Server{
 		Addr: ":" + strconv.Itoa(cfg.Port),

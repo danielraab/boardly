@@ -141,6 +141,7 @@ describe("adding, editing and deleting widgets", () => {
 		expect(groups.map((g) => g.getAttribute("aria-labelledby"))).toEqual([
 			"widget-group-favourites",
 			"widget-group-notes",
+			"widget-group-todos",
 			"widget-group-media",
 			"widget-group-feeds",
 		]);
@@ -161,6 +162,9 @@ describe("adding, editing and deleting widgets", () => {
 			names(within(picker).getByRole("region", { name: "Notes" })),
 		).toEqual(["Note", "Recent notes", "Note list", "Selected notes"]);
 		expect(
+			names(within(picker).getByRole("region", { name: "Todos" })),
+		).toEqual(["Todo list"]);
+		expect(
 			names(within(picker).getByRole("region", { name: "Media" })),
 		).toEqual(["Media"]);
 	});
@@ -176,7 +180,7 @@ describe("adding, editing and deleting widgets", () => {
 			within(picker)
 				.getAllByRole("heading", { level: 3 })
 				.map((h) => h.textContent),
-		).toEqual(["Favoriten", "Notizen", "Medien", "Feeds"]);
+		).toEqual(["Favoriten", "Notizen", "Todos", "Medien", "Feeds"]);
 	});
 
 	it("adds nothing when the settings are cancelled", async () => {

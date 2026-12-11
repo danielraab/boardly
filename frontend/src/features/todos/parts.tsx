@@ -34,6 +34,8 @@ export function TodoCheckbox({
 	onChange,
 	disabled,
 	title,
+	boxClass = "size-[1.375rem]",
+	checkClass = "size-3",
 }: {
 	checked: boolean;
 	priority: Priority;
@@ -42,12 +44,15 @@ export function TodoCheckbox({
 	disabled?: boolean;
 	/** A tooltip, such as why the checkbox is disabled. */
 	title?: string;
+	/** The size of the circle and of its check, for smaller or larger rows. */
+	boxClass?: string;
+	checkClass?: string;
 }) {
 	const ring = priority === "normal" ? "text-line" : priorityText[priority];
 	return (
 		<label
 			title={title}
-			className={`relative inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-full ${disabled ? "cursor-not-allowed" : "cursor-pointer"} ${ring}`}
+			className={`relative inline-flex ${boxClass} shrink-0 items-center justify-center rounded-full ${disabled ? "cursor-not-allowed" : "cursor-pointer"} ${ring}`}
 		>
 			<input
 				type="checkbox"
@@ -61,7 +66,7 @@ export function TodoCheckbox({
 			<Check
 				aria-hidden
 				strokeWidth={3}
-				className="pointer-events-none relative size-3 text-current opacity-0 transition-opacity duration-150 peer-hover:opacity-60 peer-checked:text-paper peer-checked:opacity-100 motion-reduce:transition-none"
+				className={`pointer-events-none relative ${checkClass} text-current opacity-0 transition-opacity duration-150 peer-hover:opacity-60 peer-checked:text-paper peer-checked:opacity-100 motion-reduce:transition-none`}
 			/>
 		</label>
 	);

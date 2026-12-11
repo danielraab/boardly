@@ -780,6 +780,7 @@
 			"groups": {
 				"favourites": "Favoriten",
 				"notes": "Notizen",
+				"todos": "Todos",
 				"media": "Medien",
 				"feeds": "Feeds"
 			}
@@ -985,6 +986,34 @@
 				"publicLabel": "Anderen Betrachtern zeigen",
 				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen die Titel der aufgelisteten Notizen, aber nicht ihren Inhalt. Sonst siehst nur du das Widget.",
 				"missing": "Keine der ausgewählten Notizen existiert mehr"
+			},
+			"todoList": {
+				"name": "Todoliste",
+				"description": "Zeigt die offenen Todos eines Projekts zum Abhaken.",
+				"addTitle": "Todoliste hinzufügen",
+				"editTitle": "Todoliste bearbeiten",
+				"projectLabel": "Projekt",
+				"sharedProjects": "Mit mir geteilt",
+				"loadingProjects": "Projekte werden geladen…",
+				"noProjects": "Du hast noch keine Projekte.",
+				"subprojectsLabel": "Unterprojekte einbeziehen",
+				"titleLabel": "Titel",
+				"titleHint": "Optional. Wird über den Todos angezeigt.",
+				"sortLabel": "Sortierung",
+				"sort": {
+					"manual": "Manuell",
+					"due": "Fälligkeit",
+					"priority": "Priorität",
+					"created": "Hinzugefügt"
+				},
+				"countLabel": "Anzahl Todos",
+				"countHint": "1 bis {{max}}, Unteraufgaben mitgezählt.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen dann die Titel und Fälligkeiten der aufgelisteten Todos, können sie aber nicht abhaken. Sonst siehst nur du das Widget.",
+				"empty": "Keine offenen Todos",
+				"missing": "Dieses Projekt existiert nicht mehr",
+				"changeFailed": "Die Änderung konnte nicht gespeichert werden. Versuche es erneut.",
+				"changedElsewhere": "Dieses Todo wurde anderswo geändert. Die Liste zeigt jetzt seinen aktuellen Stand."
 			},
 			"media": {
 				"name": "Medien",

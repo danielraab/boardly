@@ -18,8 +18,10 @@ Widget kinds live in `backend/internal/widgets`, each with `Normalize` (validate
 
 ```json
 { "projectId": "…", "includeSubprojects": true, "sort": "manual|due|priority|created",
-  "count": 10, "title": "", "size": "M", "showToOthers": false }
+  "count": 10, "title": "", "size": "M", "showIfPublic": false }
 ```
+
+The kind is `todo_list`, and "Show to other viewers" is `showIfPublic`, as in every other widget kind.
 
 `Normalize` rejects a missing project, an unknown sort, a count outside 1–100, a title over 200 characters and a size other than `S`, `M` or `L` with `invalid_layout`. As with the note list, the project doesn't have to exist when the layout is saved.
 
@@ -33,8 +35,9 @@ Widget kinds live in `backend/internal/widgets`, each with `Normalize` (validate
  3. sort siblings at every level by the sort:
       manual    project order (subprojects after their parent, depth first), then section
                 order with "No section" first, then position
-      due       due date and time (in the todo's zone; floating and date-only at the start
-                of their day in the server's zone), todos without a due date last
+      due       due date and time (in the todo's zone; floating times at their time and
+                date-only at the start of their day, in the server's zone), todos without
+                a due date last
       priority  urgent, high, normal, low, then like due
       created   creation time, newest first
     ties are broken by position, then ID
@@ -59,7 +62,7 @@ The project picker shows the owner's project tree and, under "Shared with me", t
 
 ## Risks / Trade-offs
 
-- [Due sort with mixed zones and floating times] → Date-only and floating times count as the start of their day in the server's zone, which is close enough for ordering a short list. The rows still show each due date correctly in the browser's zone.
+- [Due sort with mixed zones and floating times] → Floating times count at their time and date-only ones at the start of their day, in the server's zone (in the browser's zone for the draft preview in edit mode), which is close enough for ordering a short list. The rows still show each due date correctly in the browser's zone.
 - [A widget with `includeSubprojects` on a large tree loads many todos] → The store query filters `done = 0` and the project set in SQL, and only `count` rows go to the client.
 - [Stale rows after someone else changes the project] → A tick on a changed todo gets `version_conflict` and reloads the widget.
 

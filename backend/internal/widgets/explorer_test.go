@@ -15,6 +15,7 @@ import (
 	"boardly/internal/images"
 	"boardly/internal/media"
 	"boardly/internal/notes"
+	"boardly/internal/todos"
 	"boardly/internal/users"
 )
 
@@ -25,6 +26,7 @@ type fixture struct {
 	fav       *favourites.Store
 	notes     *notes.Store
 	media     *media.Store
+	todos     *todos.Store
 	ann, bob  string
 	dashboard string
 }
@@ -55,7 +57,8 @@ func newFixture(t *testing.T) *fixture {
 		func(_ context.Context, rawURL string) (string, error) { return rawURL, nil },
 		func(context.Context, string, string) (string, error) { return "", errors.New("no logos in tests") },
 		func(context.Context, string) (media.EmbedInfo, error) { return media.EmbedInfo{Title: "Album"}, nil })
-	Register(f.dash, f.fav, f.notes, f.media, feeds.NewStore(database, feeds.NewFetcher(true), nil, time.Hour, 100), images.NewFavicons(imageStore, false))
+	f.todos = todos.NewStore(database)
+	Register(f.dash, f.fav, f.notes, f.media, feeds.NewStore(database, feeds.NewFetcher(true), nil, time.Hour, 100), f.todos, images.NewFavicons(imageStore, false))
 	d, err := f.dash.Create(ctx, ann.ID, dashboards.Fields{Title: "Home", Slug: "home", IsPublic: true})
 	if err != nil {
 		t.Fatal(err)

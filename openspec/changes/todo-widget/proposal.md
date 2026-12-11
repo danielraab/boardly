@@ -21,7 +21,7 @@ Todos are most useful where they're seen every day. Boardly's dashboards are peo
 
 ## Impact
 
-- **Backend**: a new widget kind `todoList` in `backend/internal/widgets` (normalize, resolve for owner and visitors, visitor config) using the todos store's access checks, and registration in the dashboard store.
+- **Backend**: a new widget kind `todo_list` in `backend/internal/widgets` (normalize, and resolve for owner and visitors) using the todos store's access checks, and registration in the dashboard store.
 - **Frontend**: the widget component, its settings dialog with a project tree picker (own and shared), the picker group, ticking with the existing todo `PATCH`, and en and de strings.
 - **API docs**: the widget's config and data schemas in the layout schemas of `backend/internal/httpapi/openapi/boardly.yaml`. No new routes.
 - **Export and import**: the widget's configuration is exported as stored, like every widget's. The import already maps every ID in a widget's configuration to the imported item ("References between imported items"). `todo-projects` prepared the project mapping for this, and this change adds a test with a todo list widget. No change to the format or its version.

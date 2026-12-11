@@ -150,7 +150,7 @@ func newServer(t *testing.T, opts ...func(*Deps)) *server {
 	attachmentStore.Now = c.Now
 	mediaStore := media.NewStore(database, fakeStreamCheck, favicons.FetchLogo, fakeEmbedInfo)
 	feedStore := feeds.NewStore(database, feeds.NewFetcher(true), favicons, time.Hour, 100)
-	widgets.Register(dashboardStore, favouriteStore, noteStore, mediaStore, feedStore, favicons)
+	widgets.Register(dashboardStore, favouriteStore, noteStore, mediaStore, feedStore, todoStore, favicons)
 
 	offlineStore, err := offline.NewStore(database, t.TempDir())
 	if err != nil {

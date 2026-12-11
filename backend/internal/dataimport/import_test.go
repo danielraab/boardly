@@ -24,6 +24,7 @@ import (
 	"boardly/internal/images"
 	"boardly/internal/media"
 	"boardly/internal/notes"
+	"boardly/internal/todos"
 	"boardly/internal/users"
 	"boardly/internal/widgets"
 )
@@ -82,7 +83,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.media = media.NewStore(database, noCheck, noLogo, noInfo)
 	f.feeds = feeds.NewStore(database, feeds.NewFetcher(true), nil, time.Hour, 100)
-	widgets.Register(f.dash, f.fav, f.notes, f.media, f.feeds, images.NewFavicons(f.images, false))
+	widgets.Register(f.dash, f.fav, f.notes, f.media, f.feeds, todos.NewStore(database), images.NewFavicons(f.images, false))
 	offlineDir, err := blobs.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -949,5 +950,53 @@ func TestImportWidgetOnSharedNote(t *testing.T) {
 	}
 	if configs := f.widgetConfigs(dashID); configs[widgets.KindNote]["noteId"] != groceries.ID {
 		t.Errorf("widget lost its shared note: %v", configs)
+	}
+}
+
+// TestImportTodoListWidget: a todo list widget follows its project when the
+// todos are imported with it, and keeps the old ID otherwise.
+func TestImportTodoListWidget(t *testing.T) {
+	f := newFixture(t)
+	todoStore := todos.NewStore(f.db)
+	home, err := todoStore.CreateProject(f.ctx, f.ann, todos.NewProject{Title: "Home"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.dash.Create(f.ctx, f.ann, dashboards.Fields{Title: "Home", Slug: "home"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := dashboards.Widget{Kind: dashboards.KindSection, Width: 6, Children: []dashboards.Widget{
+		{Kind: widgets.KindTodoList, Width: 2, Config: json.RawMessage(`{"projectId":"` + home.ID + `","includeSubprojects":true,"sort":"due","count":10,"size":"M"}`)},
+	}}
+	if _, err := f.dash.SaveLayout(f.ctx, f.ann, d.ID, 0, false, []dashboards.Widget{section}); err != nil {
+		t.Fatal(err)
+	}
+	data := f.exportOf(f.ann, false)
+
+	bobsWidget := func() map[string]any {
+		t.Helper()
+		var dashID string
+		if err := f.db.QueryRowContext(f.ctx, `SELECT id FROM dashboards WHERE user_id = ? ORDER BY created_at DESC, id LIMIT 1`, f.bob).Scan(&dashID); err != nil {
+			t.Fatal(err)
+		}
+		return f.widgetConfigs(dashID)[widgets.KindTodoList]
+	}
+
+	f.importInto(f.bob, data, Options{Parts: Parts{Todos: true, Dashboards: true}})
+	var bobsHome string
+	if err := f.db.QueryRowContext(f.ctx, `SELECT id FROM todo_projects WHERE user_id = ? AND title = 'Home'`, f.bob).Scan(&bobsHome); err != nil {
+		t.Fatal(err)
+	}
+	if got := bobsWidget(); got["projectId"] != bobsHome || bobsHome == home.ID || got["sort"] != "due" {
+		t.Errorf("with the todos the widget = %v, want project %s", got, bobsHome)
+	}
+	if _, err := f.db.ExecContext(f.ctx, `DELETE FROM dashboards WHERE user_id = ?`, f.bob); err != nil {
+		t.Fatal(err)
+	}
+
+	f.importInto(f.bob, data, Options{Parts: Parts{Dashboards: true}})
+	if got := bobsWidget(); got["projectId"] != home.ID {
+		t.Errorf("without the todos the widget = %v, want project %s", got, home.ID)
 	}
 }

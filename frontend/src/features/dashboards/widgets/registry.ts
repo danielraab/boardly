@@ -12,6 +12,7 @@ import { noteListKind } from "./noteList";
 import { recentFavouritesKind } from "./recentFavourites";
 import { recentNotesKind } from "./recentNotes";
 import { selectedNotesKind } from "./selectedNotes";
+import { todoListKind } from "./todoList";
 
 export type WidgetViewProps = {
 	widget: ContentWidget;
@@ -31,7 +32,13 @@ export type WidgetSettingsProps = {
 };
 
 /** The groups of the widget picker, in the order it shows them. */
-export const widgetGroups = ["favourites", "notes", "media", "feeds"] as const;
+export const widgetGroups = [
+	"favourites",
+	"notes",
+	"todos",
+	"media",
+	"feeds",
+] as const;
 
 export type WidgetGroup = (typeof widgetGroups)[number];
 
@@ -59,6 +66,7 @@ export const widgetKinds: WidgetKind[] = [
 	recentNotesKind,
 	noteListKind,
 	selectedNotesKind,
+	todoListKind,
 	mediaKind,
 	feedKind,
 ];

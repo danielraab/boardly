@@ -780,6 +780,7 @@
 			"groups": {
 				"favourites": "Favourites",
 				"notes": "Notes",
+				"todos": "Todos",
 				"media": "Media",
 				"feeds": "Feeds"
 			}
@@ -985,6 +986,34 @@
 				"publicLabel": "Show to other viewers",
 				"publicHint": "Others with access to this dashboard see the titles of the listed notes, but not their content. Otherwise only you see the widget.",
 				"missing": "None of the selected notes exist anymore"
+			},
+			"todoList": {
+				"name": "Todo list",
+				"description": "Shows the open todos of a project, to tick them off.",
+				"addTitle": "Add todo list",
+				"editTitle": "Edit todo list",
+				"projectLabel": "Project",
+				"sharedProjects": "Shared with me",
+				"loadingProjects": "Loading projects…",
+				"noProjects": "You have no projects yet.",
+				"subprojectsLabel": "Include subprojects",
+				"titleLabel": "Title",
+				"titleHint": "Optional. Shown above the todos.",
+				"sortLabel": "Sort",
+				"sort": {
+					"manual": "Manual",
+					"due": "Due date",
+					"priority": "Priority",
+					"created": "Added"
+				},
+				"countLabel": "Number of todos",
+				"countHint": "1 to {{max}}, subtasks included.",
+				"publicLabel": "Show to other viewers",
+				"publicHint": "Others with access to this dashboard then see the titles and due dates of the listed todos, but can't tick them off. Otherwise only you see the widget.",
+				"empty": "No open todos",
+				"missing": "This project no longer exists",
+				"changeFailed": "The change couldn't be saved. Try again.",
+				"changedElsewhere": "This todo was changed elsewhere. The list now shows its current state."
 			},
 			"media": {
 				"name": "Media",

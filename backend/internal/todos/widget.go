@@ -1,0 +1,139 @@
+package todos
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+)
+
+// ListedProject is a project of OpenTodos, with the viewer's level on it.
+type ListedProject struct {
+	ID       string
+	ParentID *string
+	Title    string
+	Position int
+	Level    Level
+}
+
+// ListedTodo is an open todo of OpenTodos, with the position of its section,
+// -1 for a todo without a section.
+type ListedTodo struct {
+	Todo
+	SectionPosition int
+}
+
+// extraScan scans a row's leading columns into the destinations its caller
+// gives and the remaining ones into extra.
+type extraScan struct {
+	row   interface{ Scan(...any) error }
+	extra []any
+}
+
+func (e extraScan) Scan(dest ...any) error {
+	return e.row.Scan(append(dest, e.extra...)...)
+}
+
+// OpenTodos returns the project id and, with subprojects, every project
+// below it, parents before their subprojects and siblings by position, each
+// with the viewer's level on it, and the open todos of those projects. It
+// returns ErrNotFound when the project doesn't exist or the viewer has no
+// access to it. Done todos are filtered out in SQL.
+func (s *Store) OpenTodos(ctx context.Context, viewerID, id string, subprojects bool) ([]ListedProject, []ListedTodo, error) {
+	a, err := projectAccess(ctx, s.DB, viewerID, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, err := s.DB.QueryContext(ctx,
+		`WITH RECURSIVE down (id, depth) AS (
+			SELECT id, 0 FROM todo_projects WHERE id = ?
+			UNION ALL
+			SELECT p.id, down.depth + 1 FROM todo_projects p JOIN down ON p.parent_id = down.id WHERE ?
+		 )
+		 SELECT p.id, p.parent_id, p.title, p.position,
+		   (SELECT MAX(s.level = 'edit') FROM shares s WHERE s.todo_project_id = p.id AND `+viewerShare+`)
+		 FROM down JOIN todo_projects p ON p.id = down.id
+		 ORDER BY down.depth, p.position, p.id`, id, subprojects, viewerID, viewerID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var found []ListedProject
+	levels := map[string]Level{}
+	for rows.Next() {
+		var p ListedProject
+		var edit sql.NullBool
+		if err := rows.Scan(&p.ID, &p.ParentID, &p.Title, &p.Position, &edit); err != nil {
+			return nil, nil, err
+		}
+		// A subproject has at least its parent's level, and more with a
+		// share of its own at the level edit.
+		switch {
+		case p.ID == id:
+			p.Level = a.Level
+		case a.Level == LevelOwner:
+			p.Level = LevelOwner
+		default:
+			p.Level = levels[*p.ParentID]
+			if edit.Valid {
+				p.Level = maxLevel(p.Level, editLevel(edit.Bool))
+			}
+		}
+		if p.ID == id && a.Parent == "" {
+			// The topmost project shared with the viewer shows no parent.
+			p.ParentID = nil
+		}
+		levels[p.ID] = p.Level
+		found = append(found, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	rows.Close()
+	projects := orderProjects(found, id)
+
+	args := make([]any, len(projects))
+	for i, p := range projects {
+		args[i] = p.ID
+	}
+	todoRows, err := s.DB.QueryContext(ctx,
+		`SELECT `+todoColumns+`, COALESCE(s.position, -1) FROM todos t `+todoJoins+
+			` LEFT JOIN todo_sections s ON s.id = t.section_id
+		 WHERE t.done = 0 AND t.project_id IN (?`+strings.Repeat(", ?", len(args)-1)+`)`, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer todoRows.Close()
+	todos := []ListedTodo{}
+	for todoRows.Next() {
+		var t ListedTodo
+		if t.Todo, err = scanTodo(extraScan{todoRows, []any{&t.SectionPosition}}); err != nil {
+			return nil, nil, err
+		}
+		todos = append(todos, t)
+	}
+	return projects, todos, todoRows.Err()
+}
+
+// orderProjects puts projects, which come parents first and siblings by
+// position, into depth-first order from the project root.
+func orderProjects(projects []ListedProject, root string) []ListedProject {
+	children := map[string][]ListedProject{}
+	var top ListedProject
+	for _, p := range projects {
+		if p.ID == root {
+			top = p
+		} else if p.ParentID != nil {
+			children[*p.ParentID] = append(children[*p.ParentID], p)
+		}
+	}
+	out := make([]ListedProject, 0, len(projects))
+	var walk func(p ListedProject)
+	walk = func(p ListedProject) {
+		out = append(out, p)
+		for _, c := range children[p.ID] {
+			walk(c)
+		}
+	}
+	walk(top)
+	return out
+}

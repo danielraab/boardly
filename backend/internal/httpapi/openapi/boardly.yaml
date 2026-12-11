@@ -3005,7 +3005,7 @@ components:
             id: { type: string }
             kind:
               type: string
-              enum: [link, link_list, favourite_explorer, recent_favourites, media, feed, note, note_list, recent_notes, selected_notes]
+              enum: [link, link_list, favourite_explorer, recent_favourites, media, feed, note, note_list, recent_notes, selected_notes, todo_list]
             width: { type: integer, minimum: 1, description: "A width above the parent's renders as the parent's, so 12 is full width." }
             config: { type: object }
             data:
@@ -3018,6 +3018,8 @@ components:
                 `note` widget or `note_list` on a note or category of someone
                 else that the widget's owner no longer has access to has the
                 data `{"missing": "access"}`, only for its owner.
+                A `todo_list` has the config TodoListConfig and the data
+                TodoListData.
             mine: { type: boolean, description: "Whether the viewer owns the widget. Only in responses." }
             state:
               type: string
@@ -3030,6 +3032,53 @@ components:
               properties:
                 slug: { type: string }
                 name: { type: [string, "null"] }
+
+    TodoListConfig:
+      type: object
+      description: The config of a `todo_list` widget. The project doesn't have to exist when the layout is saved.
+      required: [projectId, sort, count, size]
+      additionalProperties: false
+      properties:
+        projectId: { type: string, maxLength: 64, description: "A project of the widget's owner or one shared with them." }
+        includeSubprojects: { type: boolean, description: "Also list the open todos of every subproject." }
+        sort: { type: string, enum: [manual, due, priority, created], description: "The order of siblings at every level; subtasks stay below their parent." }
+        count: { type: integer, minimum: 1, maximum: 100, description: "The number of rows, subtasks included." }
+        title: { type: [string, "null"], maxLength: 200 }
+        size: { type: string, enum: [S, M, L] }
+        showIfPublic: { type: boolean, description: "Show the widget to anyone other than its owner." }
+
+    TodoListData:
+      description: |
+        The open todos a `todo_list` shows, in their order, subtasks directly
+        below their parent. Its owner gets `{"missing": true}` when the
+        project doesn't exist or they no longer have access to it; anyone
+        else doesn't get the widget then. Anyone but the widget's owner gets
+        only `depth`, `title`, `priority`, `due` and `projectTitle` of each
+        row.
+      oneOf:
+        - type: object
+          required: [missing]
+          properties:
+            missing: { const: true }
+        - type: object
+          required: [todos]
+          properties:
+            todos:
+              type: array
+              items:
+                type: object
+                required: [depth, title, priority, due]
+                properties:
+                  id: { type: string, description: "Only for the widget's owner." }
+                  projectId: { type: string, description: "Only for the widget's owner." }
+                  projectTitle: { type: string, description: "Only when the list includes subprojects." }
+                  depth: { type: integer, minimum: 0, description: "0 for a top-level todo." }
+                  title: { type: string }
+                  priority: { type: string, enum: [urgent, high, normal, low] }
+                  due: { $ref: "#/components/schemas/TodoDue" }
+                  hasDescription: { type: boolean, description: "Only for the widget's owner." }
+                  version: { type: integer, description: "Only for the widget's owner; the version to tick the todo off with." }
+                  canComplete: { type: boolean, description: "Only for the widget's owner: whether their level on the project is `edit` or `owner`." }
 
     SharedNoteOwner:
       type: object
