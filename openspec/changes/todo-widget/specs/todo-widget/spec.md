@@ -45,11 +45,15 @@ Todos that are equal by the sort are ordered by position, then by ID. The number
 - **THEN** the todo list doesn't show "Buy paint"
 
 ### Requirement: Todo list rows
-Each row SHALL show a round checkbox in the colour of its priority, the title, the due date as in the list view of the `todo-page` capability (in red when it is overdue), and an icon when the todo has a description. The size SHALL set the checkbox size, the font size and the padding of the rows on the same scale as the note list: S is the smallest, L the largest, and M is in between. For the widget's owner, activating a row outside its checkbox SHALL open `/todos/<projectId>?todo=<id>`.
+Each row SHALL show a round checkbox in the colour of its priority, the title, the due date as in the list view of the `todo-page` capability (in red when it is overdue), and an icon when the todo has a description. The size SHALL set the checkbox size, the font size and the padding of the rows on the same scale as the note list: S is the smallest, L the largest, and M is in between. For the widget's owner, activating a row outside its checkbox SHALL open the todo's dialog, as on the todos page, on top of the dashboard, without leaving it. The dashboard's address gets `?todo=<id>` as a new history entry, so going back closes the dialog, and opening that address shows the dialog too. In the dialog the owner can change the todo as far as their level on its project allows; with `read` it only shows the todo. Closing the dialog loads the dashboard's data again, so the widget shows the changes. Opening a todo isn't possible in edit mode, and a `todo` parameter is ignored for anyone who can't edit the dashboard.
 
 #### Scenario: Open a todo
 - **WHEN** Ann activates the row "Call plumber" in her todo list
-- **THEN** the browser shows `/todos/<id of Home>?todo=<id of Call plumber>` with the todo dialog
+- **THEN** the dialog of "Call plumber" opens on top of the dashboard, and the address is the dashboard's with `?todo=<id of Call plumber>`
+
+#### Scenario: Close the todo dialog
+- **WHEN** Ann renames "Call plumber" to "Call the plumber" in the dialog and closes it
+- **THEN** she is still on the dashboard, without `todo` in the address, and the row shows "Call the plumber"
 
 ### Requirement: Ticking off in the todo list
 The widget's owner SHALL be able to tick a todo off with its checkbox, with a click, a tap or the keyboard, when their level on its project is `owner` or `edit`. The todo is saved as done right away, and its row, and the rows of the subtasks set done with it, stay where they are, checked, struck through and in `muted`. Activating the checkbox again sets the todo open, and the rows of the parents opened with it show as open. The rows stay in the list until the widget's data is loaded again, for example by reloading the page. Then done todos are no longer shown. When saving fails, the checkbox returns to its previous state and the widget shows that the change couldn't be saved. For `version_conflict`, the widget shows that the todo was changed elsewhere and loads its data again. With the level `read`, the checkboxes are disabled.

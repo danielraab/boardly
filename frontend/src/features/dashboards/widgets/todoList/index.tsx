@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { textInput } from "#/components/dialogStyles";
 import { dashboardViewQueryKey } from "#/features/dashboards/api";
 import { useOwnsWidget } from "#/features/dashboards/currentDashboard";
+import { useOpenTodo } from "#/features/dashboards/todoParam";
 import {
 	projectTodosQueryOptions,
 	todoProjectsQueryKey,
@@ -49,7 +50,7 @@ type DraftTodoListConfig = Omit<TodoListConfig, "projectId"> & {
 
 /**
  * In view mode the server's data, where the owner ticks todos off and opens
- * them on the todos page; in edit mode the owner's current todos, since a
+ * their dialog on the dashboard; in edit mode the owner's current todos, since a
  * draft widget has no data yet and its settings may have changed.
  */
 function View({ widget, editing, headingLevel }: WidgetViewProps) {
@@ -134,6 +135,7 @@ function OwnerTodoList({
 }) {
 	const { t } = useTranslation();
 	const queryClient = useQueryClient();
+	const openTodo = useOpenTodo();
 	const [loaded, setLoaded] = useState(data);
 	const [changed, setChanged] = useState<Record<string, Changed>>({});
 	const [error, setError] = useState<SaveError | null>(null);
@@ -189,7 +191,9 @@ function OwnerTodoList({
 			headingLevel={headingLevel}
 			isDone={(todo) => stateOf(todo).done}
 			onCheck={(todo, done) => void check(todo, done)}
-			linked
+			onOpen={(todo) => {
+				if (todo.id) openTodo(todo.id);
+			}}
 			message={
 				error &&
 				t(

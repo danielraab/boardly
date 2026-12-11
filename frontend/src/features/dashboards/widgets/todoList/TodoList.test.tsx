@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ContentWidget, Widget } from "#/features/dashboards/api";
 import type { Todo, TodoProject, TodoSection } from "#/features/todos/api";
@@ -229,7 +229,7 @@ const checkbox = (title: string) =>
 	screen.getByRole("checkbox", { name: new RegExp(`^${title}`) });
 
 describe("the todo list widget", () => {
-	it("shows indented rows that open the todo on the todos page", async () => {
+	it("shows indented rows that open the todo", async () => {
 		dashboard(() => [
 			section(
 				"Work",
@@ -254,10 +254,9 @@ describe("the todo list widget", () => {
 		expect(within(rows[1]).getByText("Home")).toBeVisible();
 		// Overdue in red.
 		expect(rows[1].querySelector(".text-danger")).not.toBeNull();
-		expect(within(rows[0]).getByRole("link")).toHaveAttribute(
-			"href",
-			"/todos/home?todo=mow",
-		);
+		expect(
+			within(rows[0]).getByRole("button", { name: /Mow lawn/ }),
+		).toBeVisible();
 	});
 
 	it("keeps ticked rows in place and can untick them", async () => {
@@ -374,7 +373,7 @@ describe("the todo list widget", () => {
 		renderApp("/ann/home");
 		await screen.findByText("Call plumber");
 		expect(checkbox("Call plumber")).toBeDisabled();
-		expect(screen.queryByRole("link", { name: /Call plumber/ })).toBeNull();
+		expect(screen.queryByRole("button", { name: /Call plumber/ })).toBeNull();
 	});
 
 	it("shows the empty and deleted states", async () => {
@@ -456,7 +455,7 @@ describe("the todo list widget", () => {
 			expect.stringContaining("Mow lawn"),
 			expect.stringContaining("Buy fuel"),
 		]);
-		expect(screen.queryByRole("link", { name: /Mow lawn/ })).toBeNull();
+		expect(screen.queryByRole("button", { name: /Mow lawn/ })).toBeNull();
 		expect(checkbox("Mow lawn")).toBeDisabled();
 
 		await user.click(screen.getByRole("button", { name: "Save and exit" }));
@@ -478,5 +477,77 @@ describe("the todo list widget", () => {
 				},
 			],
 		});
+	});
+
+	it("opens a todo's dialog on the dashboard and closes it with back", async () => {
+		let loads = 0;
+		const api = dashboard(
+			() => {
+				loads += 1;
+				return [
+					section("Work", {}, listWidget({}, { todos: [mowRow, callRow] })),
+				];
+			},
+			{ "GET /api/todos/mow": { body: homeTodos[1] } },
+		);
+		const { user, router } = renderApp("/ann/home");
+		await user.click(await screen.findByRole("button", { name: /Mow lawn/ }));
+		const dialog = await screen.findByRole("dialog");
+		expect(
+			await within(dialog).findByRole("textbox", { name: "Title" }),
+		).toHaveTextContent("Mow lawn");
+		expect(router.state.location.pathname).toBe("/ann/home");
+		expect(router.state.location.search).toEqual({ todo: "mow" });
+		expect(router.history.length).toBe(2);
+
+		const before = loads;
+		await user.click(within(dialog).getByRole("button", { name: "Close" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(router.state.location.pathname).toBe("/ann/home");
+		expect(router.state.location.search).toEqual({});
+		expect(router.history.location.state.__TSR_index).toBe(0);
+		// The dashboard is loaded again, so the widget shows the changes.
+		await waitFor(() => expect(loads).toBeGreaterThan(before));
+		expect(api.callsTo("GET", "/api/todos/mow")).toHaveLength(1);
+	});
+
+	it("opens a todo from the address and drops a missing one", async () => {
+		dashboard(
+			() => [section("Work", {}, listWidget({}, { todos: [mowRow] }))],
+			{
+				"GET /api/todos/mow": { body: homeTodos[1] },
+				"GET /api/todos/gone": apiError(404, "not_found"),
+			},
+		);
+		const { router } = renderApp("/ann/home?todo=mow");
+		expect(await screen.findByRole("dialog")).toBeVisible();
+		await act(() =>
+			router.navigate({
+				to: "/$userSlug/$dashboardSlug",
+				params: { userSlug: "ann", dashboardSlug: "home" },
+				search: { todo: "gone" },
+			}),
+		);
+		await waitFor(() => expect(router.state.location.search).toEqual({}));
+		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+
+	it("ignores the todo in the address for visitors", async () => {
+		const api = dashboard(
+			() => [
+				section(
+					"Work",
+					{},
+					listWidget({ showIfPublic: true }, { todos: [] }, { mine: false }),
+				),
+			],
+			{ "GET /api/todos/mow": { body: homeTodos[1] } },
+			{ isOwner: false, id: undefined },
+		);
+		const { router } = renderApp("/ann/home?todo=mow");
+		await screen.findByText("No open todos");
+		await waitFor(() => expect(router.state.location.search).toEqual({}));
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(api.callsTo("GET", "/api/todos/mow")).toHaveLength(0);
 	});
 });

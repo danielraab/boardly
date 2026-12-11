@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { AlignLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,8 +16,8 @@ const checkboxSizes: Record<WidgetSize, { box: string; check: string }> = {
  * The rows of a todo list below its title, as a heading of headingLevel
  * when it has one, or that its project is gone. isDone tells which rows
  * were ticked off since the data was loaded. With onCheck, rows whose todo
- * can be completed have a working checkbox; with linked, each row opens its
- * todo on the todos page.
+ * can be completed have a working checkbox; with onOpen, each row is a button
+ * that calls it with the todo.
  */
 export function TodoListView({
 	data,
@@ -27,7 +26,7 @@ export function TodoListView({
 	headingLevel = 2,
 	isDone = () => false,
 	onCheck,
-	linked = false,
+	onOpen,
 	message,
 }: {
 	data: TodoListData;
@@ -36,7 +35,7 @@ export function TodoListView({
 	headingLevel?: number;
 	isDone?: (todo: ListedTodo) => boolean;
 	onCheck?: (todo: ListedTodo, done: boolean) => void;
-	linked?: boolean;
+	onOpen?: (todo: ListedTodo) => void;
 	message?: string | null;
 }) {
 	const { t } = useTranslation();
@@ -111,15 +110,14 @@ export function TodoListView({
 									checkClass={checkbox.check}
 								/>
 							</span>
-							{linked && todo.id && todo.projectId ? (
-								<Link
-									to="/todos/$projectId"
-									params={{ projectId: todo.projectId }}
-									search={{ todo: todo.id }}
-									className={`${meta} rounded-sm outline-offset-2 hover:text-accent`}
+							{onOpen && todo.id ? (
+								<button
+									type="button"
+									onClick={() => onOpen(todo)}
+									className={`${meta} rounded-sm text-left outline-offset-2 hover:text-accent`}
 								>
 									{content}
-								</Link>
+								</button>
 							) : (
 								<span className={meta}>{content}</span>
 							)}

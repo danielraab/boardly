@@ -7,7 +7,7 @@ Todos are most useful where they're seen every day. Boardly's dashboards are peo
 - A new widget kind **"Todo list" / "Todoliste"** in a new "Todos" group of the widget picker.
 - Settings: the project (own projects, and projects shared with the widget's owner), "Include subprojects", the sort ("Manual", "Due date", "Priority", "Added"), the number of todos (1–100, default 10), an optional title, a size (`S`, `M`, `L`), and "Show to other viewers".
 - It lists the **open** todos of the project, with subtasks indented below their parent, and with the project's name when subprojects are included.
-- The widget's owner can **tick todos off** in the widget, when their level on the project allows it. A ticked todo stays visible, checked and struck through, and can be unticked again until the page is reloaded. Activating a row opens the todo on `/todos`.
+- The widget's owner can **tick todos off** in the widget, when their level on the project allows it. A ticked todo stays visible, checked and struck through, and can be unticked again until the page is reloaded. Activating a row opens the todo's dialog on top of the dashboard, without leaving it.
 - Visitors see the widget only with "Show to other viewers" on, and then only the titles, due dates, priorities and nesting of the listed todos.
 
 ## Capabilities

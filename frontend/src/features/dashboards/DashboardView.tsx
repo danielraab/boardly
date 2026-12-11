@@ -15,23 +15,26 @@ import { LayoutEditor } from "./layout/LayoutEditor";
 import { DashboardGrid } from "./layout/SectionGrid";
 import { useColumns } from "./layout/useColumns";
 import { DashboardNoteDialog, useDropNote } from "./noteParam";
+import { DashboardTodoDialog, useDropTodo } from "./todoParam";
 
 /**
  * Search params of pages that show a dashboard; `edit` opens edit mode and
- * `note` the editor modal of that note.
+ * `note` the editor modal of that note, `todo` the dialog of that todo.
  */
-export type DashboardSearch = { edit?: true; note?: string };
+export type DashboardSearch = { edit?: true; note?: string; todo?: string };
+
+const searchId = (value: unknown) =>
+	typeof value === "string" && value !== "" && value.length <= 64
+		? value
+		: undefined;
 
 export function validateDashboardSearch(
 	search: Record<string, unknown>,
 ): DashboardSearch {
-	const note = search.note;
 	return {
 		edit: search.edit === true ? true : undefined,
-		note:
-			typeof note === "string" && note !== "" && note.length <= 64
-				? note
-				: undefined,
+		note: searchId(search.note),
+		todo: searchId(search.todo),
 	};
 }
 
@@ -62,6 +65,7 @@ export function DashboardView({
 				...prev,
 				edit: edit || undefined,
 				note: undefined,
+				todo: undefined,
 			}),
 			replace: !edit,
 		});
@@ -73,6 +77,15 @@ export function DashboardView({
 	useEffect(() => {
 		if (strayNote) dropNote();
 	}, [strayNote, dropNote]);
+
+	// Only those who can edit own widgets, so only they open todos, outside
+	// edit mode; otherwise `todo` goes.
+	const canOpenTodo = canEdit && !editing;
+	const dropTodo = useDropTodo();
+	const strayTodo = search.todo !== undefined && !canOpenTodo;
+	useEffect(() => {
+		if (strayTodo) dropTodo();
+	}, [strayTodo, dropTodo]);
 
 	// After a save, follow the dashboard when its current address stops showing it.
 	const onSaved = (saved: Dashboard) => {
@@ -120,6 +133,7 @@ export function DashboardView({
 					<DashboardGrid sections={view.sections} columns={columns} />
 				)}
 				{canOpenNote && <DashboardNoteDialog noteId={search.note} />}
+				{canOpenTodo && <DashboardTodoDialog todoId={search.todo} />}
 			</DashboardPage>
 		</ShownDashboard>
 	);

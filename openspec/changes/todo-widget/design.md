@@ -56,6 +56,10 @@ The owner gets, per row: `id`, `projectId`, `projectTitle` (only with `includeSu
 
 The widget keeps the rows it loaded in local state. Ticking sends `PATCH /api/todos/{id}` with `done: true` and the row's `version`, marks the row and the subtasks in `changed` as done, and keeps them in place. Unticking sends `done: false` and marks the row and any ancestors from `changed` as open. Nothing is removed or added until the widget's data is loaded again, which happens on a page reload or a dashboard reload. Done rows are struck through and in `muted`. On `version_conflict`, the row keeps its previous state, the widget shows a short error, and it loads the data again.
 
+### Opening a todo on the dashboard
+
+Like a note widget's note, a row opens the todo's dialog on the dashboard: the dashboard's search params get `todo` next to `note`, pushed as a history entry so back closes it. `DashboardTodoDialog` loads the todo (`GET /api/todos/{id}`) to learn its project, finds the project in the user's projects, and shows the todos page's `TodoDialog` with `useTodoActions` for that project, read-only at `read`. Failures show in a toast. Closing it invalidates the dashboard view, so the widget shows the changes. It is offered to anyone who can edit the layout outside edit mode, because only they can own a widget; for anyone else the parameter is dropped. A todo that doesn't exist or isn't accessible drops the parameter.
+
 ### Picker and settings dialog
 
 The project picker shows the owner's project tree and, under "Shared with me", the shared projects as trees below their owners' names, as the note list's category picker does. "Include subprojects" can always be changed, because every choice is a project.
