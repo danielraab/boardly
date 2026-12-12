@@ -22,7 +22,7 @@ import { ConfirmDelete } from "./dialogs";
 import { PlacePicker } from "./MoveDialog";
 import { ProjectDot } from "./ProjectPanel";
 import { moveTo } from "./ProjectView";
-import { DuePicker, PriorityPicker, TodoCheckbox } from "./parts";
+import { DuePicker, PriorityPicker, RepeatsIcon, TodoCheckbox } from "./parts";
 import { AddTodo } from "./QuickAdd";
 import { subtasksOf, todoDepth } from "./tree";
 import type { TodoActions } from "./useTodoActions";
@@ -243,8 +243,11 @@ function TodoForm({
 									priority: t(`todos.priority.${todo.priority}`),
 								})}
 								onChange={(done) => void actions.patch(todo.id, { done })}
-								disabled={!canEdit}
-								title={readOnly}
+								disabled={!canEdit || todo.recurring}
+								title={
+									readOnly ??
+									(todo.recurring ? t("todos.repeatsTooltip") : undefined)
+								}
 							/>
 						</span>
 						<div className="min-w-0 flex-1">
@@ -285,6 +288,7 @@ function TodoForm({
 								</p>
 							)}
 						</div>
+						{todo.recurring && <RepeatsIcon className="mt-2" />}
 					</div>
 					<div className="mt-4 rounded-lg border border-line bg-paper/40 px-3 pb-3 focus-within:border-ink/40">
 						<NoteEditor
@@ -331,8 +335,11 @@ function TodoForm({
 											priority: t(`todos.priority.${s.priority}`),
 										})}
 										onChange={(done) => void actions.patch(s.id, { done })}
-										disabled={!canEdit}
-										title={readOnly}
+										disabled={!canEdit || s.recurring}
+										title={
+											readOnly ??
+											(s.recurring ? t("todos.repeatsTooltip") : undefined)
+										}
 									/>
 									<button
 										type="button"
@@ -340,6 +347,7 @@ function TodoForm({
 										onClick={() => onOpen(s.id)}
 									>
 										{s.title}
+										{s.recurring && <RepeatsIcon className="ml-1.5" />}
 									</button>
 								</li>
 							))}

@@ -13,10 +13,12 @@ import { favouritesQueryOptions } from "#/features/favourites/api";
 import { pathsOf } from "#/features/favourites/tree";
 import { noteCategoriesQueryOptions } from "#/features/notes/api";
 import { categoryPath } from "#/features/notes/categories/tree";
+import { todoProjectsQueryOptions } from "#/features/todos/api";
 import { AppLogo } from "./appTokens/AppLogo";
 import {
 	type AppToken,
 	type AppTokenStatus,
+	appHasProjects,
 	appHasRoot,
 	appNames,
 	appTokensQueryKey,
@@ -24,6 +26,7 @@ import {
 	deleteAppToken,
 	revokeAppToken,
 } from "./appTokens/api";
+import { projectPath } from "./appTokens/RootProjectField";
 import { CreateAppTokenDialog } from "./CreateAppTokenDialog";
 import { EditAppTokenDialog } from "./EditAppTokenDialog";
 
@@ -38,9 +41,27 @@ export function ConnectedAppsTab() {
 	const tokens = useQuery(appTokensQueryOptions);
 	const favourites = useQuery(favouritesQueryOptions);
 	const categories = useQuery(noteCategoriesQueryOptions);
+	const projects = useQuery({
+		...todoProjectsQueryOptions,
+		enabled: tokens.data?.some((token) => appHasProjects(token.app)) ?? false,
+	});
 	const paths = favourites.data
 		? pathsOf(favourites.data, t("favourites.title"))
 		: null;
+
+	// The projects a CalDAV token sees. The server sets the root to null once
+	// the root project is deleted, and revokes the token.
+	const projectsPath = (token: AppToken) => {
+		if (token.rootProjectId !== null) {
+			return projects.data
+				? projectPath(projects.data, token.rootProjectId) ||
+						t("settings.apps.deletedProject")
+				: "…";
+		}
+		return token.status === "revoked"
+			? t("settings.apps.deletedProject")
+			: t("settings.apps.allProjects");
+	};
 
 	// The notes a Karakeep or Memos token sees; Linkwarden tokens have none.
 	const notesPath = (token: AppToken) => {
@@ -87,11 +108,13 @@ export function ConnectedAppsTab() {
 								key={token.id}
 								token={token}
 								rootPath={
-									!appHasRoot(token.app)
-										? null
-										: token.rootId === null
-											? t("settings.apps.deletedFolder")
-											: (paths?.get(token.rootId) ?? "…")
+									appHasProjects(token.app)
+										? projectsPath(token)
+										: !appHasRoot(token.app)
+											? null
+											: token.rootId === null
+												? t("settings.apps.deletedFolder")
+												: (paths?.get(token.rootId) ?? "…")
 								}
 								notesPath={notesPath(token)}
 							/>
@@ -143,7 +166,13 @@ function AppTokenItem({
 						appNames[token.app],
 						rootPath,
 						notesPath,
-						token.includeShared ? t("settings.apps.sharedIncluded") : null,
+						token.includeShared
+							? t(
+									appHasProjects(token.app)
+										? "settings.apps.sharedProjectsIncluded"
+										: "settings.apps.sharedIncluded",
+								)
+							: null,
 					]
 						.filter((part) => part !== null)
 						.join(" · ")}

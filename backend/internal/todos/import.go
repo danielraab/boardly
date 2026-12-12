@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -56,6 +58,24 @@ type ImportTodo struct {
 	CompletedAt *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// Calendar is the todo's CalDAV data, or nil.
+	Calendar *ImportCalendar
+}
+
+// ImportCalendar is the CalDAV data of an exported todo: its UID, its
+// resource name and its stored calendar data.
+type ImportCalendar struct {
+	UID          string
+	ResourceName string
+	Data         *string
+}
+
+// MaxDavName bounds UIDs and resource names, in characters.
+const MaxDavName = 255
+
+// validDavName reports whether s can be a UID or resource name.
+func validDavName(s string) bool {
+	return s != "" && utf8.RuneCountInString(s) <= MaxDavName && !strings.ContainsAny(s, "\r\n")
 }
 
 // ImportReport counts what an import added.
@@ -217,7 +237,8 @@ func ImportTx(ctx context.Context, q db.Querier, userID string, in Import, ids m
 		o := !t.Done
 		open[t.ID] = o
 		for _, c := range todoChildren[t.ID] {
-			if markOpen(c) {
+			// A recurring subtask may stay open below a done todo.
+			if markOpen(c) && !c.recurring() {
 				o = true
 			}
 		}
@@ -279,13 +300,19 @@ func ImportTx(ctx context.Context, q db.Querier, userID string, in Import, ids m
 		}
 		id := uuid.NewString()
 		ids[t.ID] = id
+		uid, davName, extra, err := im.calendar(t.Calendar, id, project)
+		if err != nil {
+			return err
+		}
 		date, clock, zone := dueColumns(due)
 		if _, err := q.ExecContext(ctx,
 			`INSERT INTO todos (id, project_id, section_id, parent_id, title, description, priority, due_date, due_time, due_tz,
-				done, completed_at, position, version, created_by, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+				done, completed_at, position, version, created_by, created_at, updated_at,
+				owner_id, uid, dav_name, ical_extra, recurring)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, project, section, parent, title, descJSON, priority, date, clock, zone,
 			done, completed, todoPositions[g], im.userID, im.time(t.CreatedAt), im.time(t.UpdatedAt),
+			im.userID, uid, davName, extra, IsRecurring(ParseExtra(extra)),
 		); err != nil {
 			return err
 		}
@@ -331,6 +358,50 @@ type todoImporter struct {
 	ids map[string]string
 	// userID is the importing user, who is recorded as every todo's creator.
 	userID string
+}
+
+// calendar returns the UID, resource name and stored calendar data of an
+// imported todo with the new ID id in the new project: those of c, apart
+// from a UID the user's todos already have and a resource name the project
+// already has, which become id and id.ics. Calendar data that isn't
+// iCalendar is left out.
+func (im *todoImporter) calendar(c *ImportCalendar, id, project string) (string, string, *string, error) {
+	uid, name := id, id+".ics"
+	if c == nil {
+		return uid, name, nil, nil
+	}
+	if validDavName(c.UID) {
+		var used bool
+		if err := im.q.QueryRowContext(im.ctx,
+			`SELECT EXISTS (SELECT 1 FROM todos WHERE owner_id = ? AND uid = ?)`, im.userID, c.UID,
+		).Scan(&used); err != nil {
+			return "", "", nil, err
+		}
+		if !used {
+			uid = c.UID
+		}
+	}
+	if validDavName(c.ResourceName) && !strings.Contains(c.ResourceName, "/") {
+		var used bool
+		if err := im.q.QueryRowContext(im.ctx,
+			`SELECT EXISTS (SELECT 1 FROM todos WHERE project_id = ? AND dav_name = ?)`, project, c.ResourceName,
+		).Scan(&used); err != nil {
+			return "", "", nil, err
+		}
+		if !used {
+			name = c.ResourceName
+		}
+	}
+	var extra *string
+	if ParseExtra(c.Data) != nil {
+		extra = c.Data
+	}
+	return uid, name, extra, nil
+}
+
+// recurring reports whether the todo's calendar data makes it recurring.
+func (t ImportTodo) recurring() bool {
+	return t.Calendar != nil && IsRecurring(ParseExtra(t.Calendar.Data))
 }
 
 // time formats t for storage; a zero t is now.

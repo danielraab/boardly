@@ -59,6 +59,9 @@ type ownerListedTodo struct {
 	// CanComplete is whether the owner's level on the project allows ticking
 	// the todo off.
 	CanComplete bool `json:"canComplete"`
+	// Recurring is whether the todo repeats in a CalDAV client, which
+	// keeps the owner from ticking it off here.
+	Recurring bool `json:"recurring"`
 }
 
 type todoListData struct {
@@ -132,7 +135,7 @@ func TodoList(store *todos.Store) dashboards.Kind {
 					visitor[i].ProjectTitle = &title
 				}
 				owned[i] = ownerListedTodo{ID: r.ID, ProjectID: r.ProjectID, listedTodo: visitor[i],
-					HasDescription: r.Description != nil, Version: r.Version, CanComplete: p.Level.CanEdit()}
+					HasDescription: r.Description != nil, Version: r.Version, CanComplete: p.Level.CanEdit(), Recurring: r.Recurring}
 			}
 			if !viewer.IsOwner {
 				return todoListData{Todos: visitor}, true, nil

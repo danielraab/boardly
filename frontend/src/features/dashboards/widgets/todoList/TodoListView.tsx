@@ -1,7 +1,7 @@
 import { AlignLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DueText, TodoCheckbox } from "#/features/todos/parts";
+import { DueText, RepeatsIcon, TodoCheckbox } from "#/features/todos/parts";
 import { sizeStyles, type WidgetSize } from "../sizes";
 import type { ListedTodo, TodoListData } from "./list";
 
@@ -56,13 +56,16 @@ export function TodoListView({
 			<ul>
 				{data.todos.map((todo, i) => {
 					const done = isDone(todo);
-					const canCheck = Boolean(onCheck && todo.canComplete);
+					const canCheck = Boolean(
+						onCheck && todo.canComplete && !todo.recurring,
+					);
 					const content = (
 						<>
 							<span
 								className={`break-words ${done ? "text-muted line-through decoration-muted/70" : ""}`}
 							>
 								{todo.title}
+								{todo.recurring && <RepeatsIcon className="ml-1.5" />}
 							</span>
 							{todo.projectTitle && (
 								<span className="truncate text-xs text-muted">
@@ -104,7 +107,9 @@ export function TodoListView({
 									title={
 										onCheck && !todo.canComplete
 											? t("todos.readOnly")
-											: undefined
+											: onCheck && todo.recurring
+												? t("todos.repeatsTooltip")
+												: undefined
 									}
 									boxClass={checkbox.box}
 									checkClass={checkbox.check}

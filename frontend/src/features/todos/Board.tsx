@@ -64,7 +64,7 @@ import {
 	targetPosition,
 } from "./board";
 import { maxTitle } from "./dialogs";
-import { DueText, TodoCheckbox } from "./parts";
+import { DueText, RepeatsIcon, TodoCheckbox } from "./parts";
 import { AddTodo } from "./QuickAdd";
 import type { TodoActions } from "./useTodoActions";
 
@@ -825,6 +825,7 @@ function CardFace({
 				className={`block text-sm leading-6 break-words ${todo.done ? "text-muted line-through decoration-muted/70" : ""}`}
 			>
 				{todo.title}
+				{todo.recurring && <RepeatsIcon className="ml-1.5" />}
 			</span>
 			{hasMeta && (
 				<span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pb-0.5 text-xs text-muted">
@@ -872,8 +873,14 @@ function CardFace({
 						priority: t(`todos.priority.${todo.priority}`),
 					})}
 					onChange={onCheck ?? (() => undefined)}
-					disabled={!onCheck}
-					title={readOnly ? t("todos.readOnly") : undefined}
+					disabled={!onCheck || todo.recurring}
+					title={
+						readOnly
+							? t("todos.readOnly")
+							: todo.recurring
+								? t("todos.repeatsTooltip")
+								: undefined
+					}
 				/>
 			</span>
 			{onOpen ? (

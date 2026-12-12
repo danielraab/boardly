@@ -21,8 +21,10 @@ func appTokensError(err error) error {
 		return NewError(http.StatusBadRequest, "invalid_root", "The root must be one of your folders, and Memos apps have none")
 	case errors.Is(err, apptokens.ErrInvalidRootCategory):
 		return NewError(http.StatusBadRequest, "invalid_root_category", "The root category must be one of your categories, and only Karakeep and Memos apps have one")
+	case errors.Is(err, apptokens.ErrInvalidRootProject):
+		return NewError(http.StatusBadRequest, "invalid_root_project", "The root project must be one of your own projects, and only CalDAV apps have one")
 	case errors.Is(err, apptokens.ErrInvalidIncludeShared):
-		return NewError(http.StatusBadRequest, "invalid_request", "Only Karakeep and Memos tokens can include shared notes")
+		return NewError(http.StatusBadRequest, "invalid_request", "Only Karakeep, Memos and CalDAV tokens can include shared items")
 	case errors.Is(err, apptokens.ErrInvalidExpiry):
 		return errInvalidExpiry
 	case errors.Is(err, apptokens.ErrInactive):
@@ -51,13 +53,15 @@ func (a *api) createAppToken(w http.ResponseWriter, r *http.Request) error {
 		App            apptokens.App `json:"app"`
 		RootID         string        `json:"rootId"`
 		RootCategoryID *string       `json:"rootCategoryId"`
+		RootProjectID  *string       `json:"rootProjectId"`
 		IncludeShared  bool          `json:"includeShared"`
 		ExpiresAt      *string       `json:"expiresAt"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		return err
 	}
-	n := apptokens.NewToken{Name: body.Name, App: body.App, RootID: body.RootID, RootCategoryID: body.RootCategoryID, IncludeShared: body.IncludeShared}
+	n := apptokens.NewToken{Name: body.Name, App: body.App, RootID: body.RootID, RootCategoryID: body.RootCategoryID,
+		RootProjectID: body.RootProjectID, IncludeShared: body.IncludeShared}
 	if body.ExpiresAt != nil {
 		t, err := time.Parse(time.RFC3339, *body.ExpiresAt)
 		if err != nil {
@@ -78,7 +82,8 @@ func (a *api) createAppToken(w http.ResponseWriter, r *http.Request) error {
 }
 
 // updateAppToken changes the root folder (rootId), the root category
-// (rootCategoryId, null for all notes) and whether shared notes are included
+// (rootCategoryId, null for all notes), the root project (rootProjectId,
+// null for all projects) and whether shared items are included
 // (includeShared) of an active token. Nothing else of a
 // token can be changed.
 func (a *api) updateAppToken(w http.ResponseWriter, r *http.Request) error {
@@ -98,6 +103,12 @@ func (a *api) updateAppToken(w http.ResponseWriter, r *http.Request) error {
 		return err
 	} else if ok {
 		p.RootCategoryID = &category
+	}
+	var project *string
+	if ok, err := field(body, "rootProjectId", &project, appTokensError(apptokens.ErrInvalidRootProject)); err != nil {
+		return err
+	} else if ok {
+		p.RootProjectID = &project
 	}
 	var includeShared *bool
 	badShared := invalid("invalid_request", "includeShared must be a boolean")

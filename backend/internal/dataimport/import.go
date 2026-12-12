@@ -710,6 +710,9 @@ func (r *run) importTodos(q db.Querier) error {
 				it.CompletedAt = &c
 			}
 		}
+		if t.Calendar != nil {
+			it.Calendar = &todos.ImportCalendar{UID: t.Calendar.UID, ResourceName: t.Calendar.ResourceName, Data: t.Calendar.Data}
+		}
 		in.Todos = append(in.Todos, it)
 	}
 	report, err := todos.ImportTx(r.ctx, q, r.userID, in, r.ids, time.Now())

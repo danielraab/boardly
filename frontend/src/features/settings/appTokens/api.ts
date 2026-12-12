@@ -1,17 +1,22 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "#/lib/api";
 
-export type AppTokenApp = "karakeep" | "linkwarden" | "memos";
+export type AppTokenApp = "karakeep" | "linkwarden" | "memos" | "caldav";
 
 /** The apps' product names, which aren't translated. */
 export const appNames: Record<AppTokenApp, string> = {
 	karakeep: "Karakeep",
 	linkwarden: "Linkwarden",
 	memos: "Memos",
+	caldav: "CalDAV",
 };
 
-/** Whether tokens for app have a root folder; Memos has no bookmarks. */
-export const appHasRoot = (app: AppTokenApp) => app !== "memos";
+/** Whether tokens for app have a root folder; Memos and CalDAV have no bookmarks. */
+export const appHasRoot = (app: AppTokenApp) =>
+	app !== "memos" && app !== "caldav";
+
+/** Whether tokens for app see todo projects, and so have a root project. */
+export const appHasProjects = (app: AppTokenApp) => app === "caldav";
 
 /** Whether tokens for app see notes, and so have a root category. */
 export const appHasNotes = (app: AppTokenApp) =>
@@ -34,7 +39,12 @@ export type AppToken = {
 	noteScope: NoteScope;
 	/** The root category for the scope "category", null once it was deleted. */
 	rootCategoryId: string | null;
-	/** Karakeep and Memos: the app also reaches the notes shared with the user. */
+	/** CalDAV: the root project, null for all projects or once it was deleted. */
+	rootProjectId: string | null;
+	/**
+	 * Karakeep and Memos: the app also reaches the notes shared with the user;
+	 * CalDAV: the projects shared with the user.
+	 */
 	includeShared: boolean;
 	createdAt: string;
 	lastUsedAt: string | null;
@@ -53,7 +63,9 @@ export type NewAppToken = {
 	rootId?: string;
 	/** Karakeep and Memos only: a root category, or null for all notes. */
 	rootCategoryId?: string | null;
-	/** Karakeep and Memos only: also reach the notes shared with the user. */
+	/** CalDAV only: a root project, or null for all projects. */
+	rootProjectId?: string | null;
+	/** Karakeep, Memos and CalDAV only: also reach what is shared with the user. */
 	includeShared?: boolean;
 	/** RFC 3339, or null for no expiry. */
 	expiresAt: string | null;
@@ -77,6 +89,8 @@ export function createAppToken(token: NewAppToken) {
 export type AppTokenPatch = {
 	rootId?: string;
 	rootCategoryId?: string | null;
+	/** CalDAV: null is all projects. */
+	rootProjectId?: string | null;
 	includeShared?: boolean;
 };
 
@@ -99,7 +113,11 @@ export function deleteAppToken(id: string) {
 	});
 }
 
-/** The address to enter in the app, which calls `<address>/api/v1/…`. */
+/**
+ * The address to enter in the app, which calls `<address>/api/v1/…`, or for
+ * CalDAV the address where clients find the calendars.
+ */
 export function serverAddress(app: AppTokenApp) {
+	if (app === "caldav") return `${window.location.origin}/dav/`;
 	return `${window.location.origin}/api/${app}`;
 }

@@ -168,6 +168,7 @@ func run() error {
 	dashboardStore := dashboards.NewStore(database)
 	noteStore := notes.NewStore(database)
 	todoStore := todos.NewStore(database)
+	go todoStore.RunTombstoneCleanup(ctx, 24*time.Hour)
 	mediaStore := media.NewStore(database, media.NewChecker(cfg.FetchAllowPrivate).Check, favicons.FetchLogo, media.NewEmbedFetcher(cfg.FetchAllowPrivate).Fetch)
 	feedStore := feeds.NewStore(database, feeds.NewFetcher(cfg.FetchAllowPrivate), favicons,
 		time.Duration(cfg.Feeds.RefreshMinutes)*time.Minute, cfg.Feeds.LatestItems)

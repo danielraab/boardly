@@ -40,6 +40,8 @@ export type ListedTodo = {
 	hasDescription?: boolean;
 	version?: number;
 	canComplete?: boolean;
+	/** It repeats in a CalDAV client and can't be ticked off here. */
+	recurring?: boolean;
 };
 
 export type TodoListData = { missing: true } | { todos: ListedTodo[] };
@@ -171,6 +173,7 @@ export function todoListRows(
 				hasDescription: todo.description !== null,
 				version: todo.version,
 				canComplete: canEditProject(project),
+				recurring: todo.recurring,
 			});
 			walk(todo.id, depth + 1);
 		}

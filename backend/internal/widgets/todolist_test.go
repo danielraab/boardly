@@ -167,7 +167,7 @@ func TestTodoListResolve(t *testing.T) {
 	// The owner gets what opening and ticking off needs.
 	data := f.resolveTodoList(owner, cfg(todoSortManual, true, 1))
 	want := canonical(t, `{"todos":[{"id":"`+mow.ID+`","projectId":"`+home.ID+`","projectTitle":"Home","depth":0,"title":"Mow lawn",`+
-		`"priority":"normal","due":{"date":"2026-12-12","time":null,"timeZone":null},"hasDescription":true,"version":1,"canComplete":true}]}`)
+		`"priority":"normal","due":{"date":"2026-12-12","time":null,"timeZone":null},"hasDescription":true,"version":1,"canComplete":true,"recurring":false}]}`)
 	if canonical(t, data) != want {
 		t.Errorf("owner data =\n%s\nwant\n%s", data, want)
 	}

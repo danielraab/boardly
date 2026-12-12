@@ -110,3 +110,44 @@ func TestDocumentTodoAddedBySomeoneElse(t *testing.T) {
 		t.Errorf("Bob's document = %+v %+v", doc.TodoProjects, doc.Todos)
 	}
 }
+
+func TestDocumentTodoCalendar(t *testing.T) {
+	f := newFixture(t)
+	ts := todos.NewStore(f.db)
+	home, err := ts.CreateProject(f.ctx, f.ann.ID, todos.NewProject{Title: "Home"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := ts.CreateTodo(f.ctx, f.ann.ID, todos.NewTodo{ProjectID: home.ID, Title: "Call plumber"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nRRULE:FREQ=DAILY\r\nCATEGORIES:Phone\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+	if _, _, err := ts.DavPut(f.ctx, f.ann.ID, home.ID, "a1b2.ics", todos.DavInput{UID: "a1b2", Title: "Water plants",
+		Priority: todos.PriorityNormal, Extra: &extra}, func(string) bool { return true }, func(*todos.Todo) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	doc, err := f.s.Document(f.ctx, f.ann.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, td := range doc.Todos {
+		switch td.Title {
+		case plain.Title:
+			if td.Calendar != nil {
+				t.Errorf("web todo has calendar data: %+v", td.Calendar)
+			}
+		case "Water plants":
+			if c := td.Calendar; c == nil || c.UID != "a1b2" || c.ResourceName != "a1b2.ics" || c.Data == nil || !strings.Contains(*c.Data, "RRULE:FREQ=DAILY") {
+				t.Errorf("calendar = %+v", c)
+			}
+		default:
+			t.Errorf("unexpected todo %q", td.Title)
+		}
+	}
+	data, err := json.Marshal(doc.Todos)
+	if err != nil || !strings.Contains(string(data), `"calendar":null`) {
+		t.Errorf("calendar not exported as null for a web todo: %s", data)
+	}
+}

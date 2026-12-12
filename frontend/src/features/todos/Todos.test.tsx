@@ -641,3 +641,85 @@ describe("project board", () => {
 		});
 	});
 });
+
+describe("recurring todos", () => {
+	const tooltip = "Repeats in another app. Tick it off there.";
+	const water = todo("water", {
+		title: "Water plants",
+		recurring: true,
+		position: 2,
+	});
+
+	it("can't be ticked off on the list, and show the Repeats icon", async () => {
+		fakeTodos({ todos: [todo("call", { title: "Call plumber" }), water] });
+		renderApp("/todos/home");
+		await screen.findByText("Water plants");
+		const box = screen.getByRole("checkbox", {
+			name: "Water plants, priority Normal",
+		});
+		expect(box).toBeDisabled();
+		expect(box.closest("label")).toHaveAttribute("title", tooltip);
+		expect(screen.getAllByTitle("Repeats")).toHaveLength(1);
+		expect(
+			screen.getByRole("checkbox", { name: "Call plumber, priority Normal" }),
+		).toBeEnabled();
+	});
+
+	it("can't be ticked off on the board", async () => {
+		fakeTodos({
+			projects: [
+				project("home", {
+					title: "Home",
+					prefs: { showCompleted: false, view: "board" },
+				}),
+			],
+			todos: [water],
+		});
+		renderApp("/todos/home");
+		await screen.findByText("Water plants");
+		expect(
+			screen.getByRole("checkbox", { name: "Water plants, priority Normal" }),
+		).toBeDisabled();
+		expect(screen.getByTitle("Repeats")).toBeInTheDocument();
+	});
+
+	it("can't be ticked off in the dialog, also as a subtask", async () => {
+		fakeTodos({
+			todos: [
+				todo("mow", { title: "Mow lawn" }),
+				{ ...water, parentId: "mow" },
+				todo("oil", { title: "Oil blade", parentId: "mow", position: 3 }),
+			],
+		});
+		const { user } = renderApp("/todos/home");
+		await user.click(await screen.findByText("Mow lawn"));
+		const dialog = await screen.findByRole("dialog");
+		const sub = within(dialog).getByRole("checkbox", {
+			name: "Water plants, priority Normal",
+		});
+		expect(sub).toBeDisabled();
+		expect(sub.closest("label")).toHaveAttribute("title", tooltip);
+		expect(
+			within(dialog).getByRole("checkbox", {
+				name: "Oil blade, priority Normal",
+			}),
+		).toBeEnabled();
+		await user.click(
+			within(dialog).getByRole("button", { name: /Water plants/ }),
+		);
+		await waitFor(() =>
+			expect(
+				within(screen.getByRole("dialog")).getByRole("textbox", {
+					name: "Title",
+				}),
+			).toHaveValue("Water plants"),
+		);
+		const own = within(screen.getByRole("dialog")).getByRole("checkbox", {
+			name: "Water plants, priority Normal",
+		});
+		expect(own).toBeDisabled();
+		expect(
+			within(screen.getByRole("dialog")).getByTitle("Repeats"),
+		).toBeInTheDocument();
+	});
+});

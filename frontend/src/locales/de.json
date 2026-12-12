@@ -137,7 +137,7 @@
 			"data": "Import / Export"
 		},
 		"apps": {
-			"intro": "Verbinde Apps wie die Browsererweiterung oder die Mobil-App von Karakeep oder Linkwarden, oder eine Memos-App wie MoeMemos, mit deinen Favoriten und Notizen. Jede Verbindung bekommt einen eigenen API-Schlüssel und sieht nur den Ordner, den du dafür auswählst, und bei Karakeep und Memos die Notizen der gewählten Kategorie. Um deine Browser-Lesezeichen mit Floccus zu synchronisieren, verbinde eine Linkwarden-App.",
+			"intro": "Verbinde Apps wie die Browsererweiterung oder die Mobil-App von Karakeep oder Linkwarden, eine Memos-App wie MoeMemos oder eine Aufgaben-App über CalDAV mit deinen Favoriten, Notizen und Aufgaben. Jede Verbindung bekommt einen eigenen API-Schlüssel und sieht nur den Ordner, den du dafür auswählst, bei Karakeep und Memos die Notizen der gewählten Kategorie und bei CalDAV die gewählten Projekte. Um deine Browser-Lesezeichen mit Floccus zu synchronisieren, verbinde eine Linkwarden-App.",
 			"connect": "App verbinden",
 			"emptyTitle": "Noch keine verbundenen Apps",
 			"emptyText": "Verbinde eine Karakeep- oder Linkwarden-App, um Links direkt in einem Ordner deiner Favoriten zu speichern, oder eine Memos-App, um unterwegs Notizen zu schreiben. Die App sieht nur den Ordner oder die Kategorie, die du auswählst.",
@@ -165,7 +165,7 @@
 			"cancel": "Abbrechen",
 			"form": {
 				"title": "App verbinden",
-				"text": "Die App bekommt einen API-Schlüssel, der nur für den gewählten Ordner gilt. Ordner und Kategorie kannst du später ändern, Name, App und Ablauf nicht.",
+				"text": "Die App bekommt einen API-Schlüssel, der nur für das gilt, was du für sie auswählst. Ordner, Kategorie oder Projekte kannst du später ändern, Name, App und Ablauf nicht.",
 				"name": "Name",
 				"namePlaceholder": "z. B. Handy",
 				"app": "App",
@@ -190,7 +190,13 @@
 				"rootCategoryHintMemos": "Neue Memos aus der App werden als Notizen in dieser Kategorie gespeichert. Die App sieht die Notizen dieser Kategorie und ihrer Unterkategorien.",
 				"rootCategoryInvalid": "Wähle eine deiner Kategorien.",
 				"includeShared": "Mit mir geteilte Notizen einbeziehen",
-				"includeSharedHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Sie bleiben in den Kategorien ihrer Besitzer."
+				"includeSharedHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Sie bleiben in den Kategorien ihrer Besitzer.",
+				"caldavHint": "Für Aufgaben-Apps wie Tasks.org, Thunderbird oder Apple Erinnerungen. Sie sehen nur Aufgaben.",
+				"rootProject": "Projekte",
+				"rootProjectHint": "Die App sieht dieses Projekt und die Projekte darin, jedes als eigene Liste. Neue Listen aus der App werden hier angelegt.",
+				"rootProjectInvalid": "Wähle eines deiner Projekte.",
+				"includeSharedProjects": "Mit mir geteilte Projekte einbeziehen",
+				"includeSharedProjectsHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Ihre Namen zeigen den Besitzer."
 			},
 			"secret": {
 				"title": "App verbunden",
@@ -200,19 +206,25 @@
 				"copy": "{{label}} kopieren",
 				"copied": "Kopiert",
 				"once": "Kopiere den API-Schlüssel jetzt. Er wird nicht noch einmal angezeigt.",
-				"done": "Fertig"
+				"done": "Fertig",
+				"username": "Benutzername",
+				"usernameHint": "Jeder Benutzername funktioniert. Es zählt das Passwort.",
+				"password": "Passwort"
 			},
 			"allNotes": "Alle Notizen",
 			"deletedCategory": "Gelöschte Kategorie",
 			"edit": "{{name}} bearbeiten",
 			"editForm": {
 				"title": "Verbundene App bearbeiten",
-				"text": "Die App behält ihren API-Schlüssel und sieht den neuen Ordner und die neue Kategorie ab ihrer nächsten Anfrage.",
+				"text": "Die App behält ihren API-Schlüssel und sieht den neuen Ordner, die neue Kategorie oder die neuen Projekte ab ihrer nächsten Anfrage.",
 				"save": "Speichern",
 				"saving": "Wird gespeichert…",
 				"inactive": "Diese App ist nicht mehr aktiv."
 			},
-			"sharedIncluded": "Inkl. geteilter Notizen"
+			"sharedIncluded": "Inkl. geteilter Notizen",
+			"allProjects": "Alle Projekte",
+			"deletedProject": "Gelöschtes Projekt",
+			"sharedProjectsIncluded": "Inkl. geteilter Projekte"
 		},
 		"import": {
 			"title": "Importieren",
@@ -1894,6 +1906,8 @@
 			"columnMoveFailed": "Der Abschnitt konnte nicht verschoben werden."
 		},
 		"readOnly": "Du kannst dieses Projekt nur ansehen",
-		"sharedBy": "Geteilt von {{name}}"
+		"sharedBy": "Geteilt von {{name}}",
+		"repeats": "Wiederholt sich",
+		"repeatsTooltip": "Wiederholt sich in einer anderen App. Hake es dort ab."
 	}
 }

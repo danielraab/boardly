@@ -335,16 +335,22 @@ func (r reader) todos(doc *Document) error {
 	doc.Todos = []Todo{}
 	return r.each(
 		`SELECT t.id, t.project_id, t.section_id, t.parent_id, t.position, t.title, t.description, t.priority,
-			t.due_date, t.due_time, t.due_tz, t.done, t.completed_at, t.created_at, t.updated_at
+			t.due_date, t.due_time, t.due_tz, t.done, t.completed_at, t.created_at, t.updated_at,
+			t.uid, t.dav_name, t.ical_extra
 		 FROM todos t JOIN todo_projects p ON p.id = t.project_id
 		 WHERE p.user_id = ?
 		 ORDER BY t.project_id, t.section_id IS NOT NULL, t.section_id, t.parent_id IS NOT NULL, t.parent_id, t.position, t.id`,
 		func(rows *sql.Rows) error {
 			var t Todo
 			var description, dueDate, dueTime, dueTZ *string
+			var cal TodoCalendar
 			if err := rows.Scan(&t.ID, &t.ProjectID, &t.SectionID, &t.ParentID, &t.Position, &t.Title, &description,
-				&t.Priority, &dueDate, &dueTime, &dueTZ, &t.Done, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt); err != nil {
+				&t.Priority, &dueDate, &dueTime, &dueTZ, &t.Done, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
+				&cal.UID, &cal.ResourceName, &cal.Data); err != nil {
 				return err
+			}
+			if cal.Data != nil || cal.UID != t.ID || cal.ResourceName != t.ID+".ics" {
+				t.Calendar = &cal
 			}
 			t.Description = json.RawMessage("null")
 			if description != nil {

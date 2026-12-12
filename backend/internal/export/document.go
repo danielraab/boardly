@@ -239,6 +239,17 @@ type Todo struct {
 	CompletedAt *string         `json:"completedAt"`
 	CreatedAt   string          `json:"createdAt"`
 	UpdatedAt   string          `json:"updatedAt"`
+	// Calendar is the todo's CalDAV data, or nil when it has none beyond
+	// the defaults (its ID as UID, "<id>.ics" as resource name).
+	Calendar *TodoCalendar `json:"calendar"`
+}
+
+// TodoCalendar is a todo's CalDAV data: its UID, its resource name, and its
+// calendar data stored as received from a client as iCalendar text, or nil.
+type TodoCalendar struct {
+	UID          string  `json:"uid"`
+	ResourceName string  `json:"resourceName"`
+	Data         *string `json:"data"`
 }
 
 // TodoDue is a todo's due date: a date, and an optional time and time zone.

@@ -16,7 +16,7 @@ import { iconButton } from "#/components/buttonStyles";
 import { menuItem, menuPopup } from "#/components/menuStyles";
 import { maxTodoDepth } from "./api";
 import { LineMark } from "./ProjectPanel";
-import { DueText, TodoCheckbox } from "./parts";
+import { DueText, RepeatsIcon, TodoCheckbox } from "./parts";
 import type { TodoRow as Row } from "./tree";
 import type { DropLine } from "./useTreeDrag";
 
@@ -123,8 +123,14 @@ export function TodoRow({
 						priority: t(`todos.priority.${todo.priority}`),
 					})}
 					onChange={onCheck}
-					disabled={!canEdit}
-					title={canEdit ? undefined : t("todos.readOnly")}
+					disabled={!canEdit || todo.recurring}
+					title={
+						!canEdit
+							? t("todos.readOnly")
+							: todo.recurring
+								? t("todos.repeatsTooltip")
+								: undefined
+					}
 				/>
 			</span>
 			<button
@@ -138,6 +144,7 @@ export function TodoRow({
 					className={`block text-sm leading-6 break-words ${todo.done ? "text-muted line-through decoration-muted/70" : ""}`}
 				>
 					{todo.title}
+					{todo.recurring && <RepeatsIcon className="ml-1.5" />}
 				</span>
 				{hasMeta && (
 					<span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pb-0.5 text-xs text-muted">

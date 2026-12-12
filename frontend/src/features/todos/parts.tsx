@@ -5,6 +5,7 @@ import {
 	CalendarX2,
 	Check,
 	Flag,
+	Repeat,
 	Sofa,
 	Sun,
 	Sunrise,
@@ -69,6 +70,23 @@ export function TodoCheckbox({
 				className={`pointer-events-none relative ${checkClass} text-current opacity-0 transition-opacity duration-150 peer-hover:opacity-60 peer-checked:text-paper peer-checked:opacity-100 motion-reduce:transition-none`}
 			/>
 		</label>
+	);
+}
+
+/**
+ * Marks a todo that repeats in a CalDAV client, next to its title. Its
+ * checkbox is disabled with the tooltip of repeatsTooltip.
+ */
+export function RepeatsIcon({ className = "" }: { className?: string }) {
+	const { t } = useTranslation();
+	return (
+		<span
+			className={`inline-flex items-center align-[-0.125em] text-muted ${className}`}
+			title={t("todos.repeats")}
+		>
+			<Repeat className="size-3.5" aria-hidden />
+			<span className="sr-only">{t("todos.repeats")}</span>
+		</span>
 	);
 }
 

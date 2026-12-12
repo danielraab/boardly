@@ -133,6 +133,19 @@ describe("todoListRows", () => {
 		expect(rows("created", false)[0]).toBe("Call plumber");
 	});
 
+	it("marks recurring todos", () => {
+		const listed = todoListRows(
+			listedProjects(projects, "garden", false),
+			() => ({
+				sections: [],
+				todos: gardenTodos.map((t) => ({ ...t, recurring: !t.done })),
+			}),
+			{ sort: "manual", includeSubprojects: false, count: 10 },
+		);
+		expect(listed.length).toBeGreaterThan(0);
+		expect(listed.every((r) => r.recurring)).toBe(true);
+	});
+
 	it("counts subtasks as rows", () => {
 		expect(rows("manual", false, 2)).toEqual(["Mow lawn", "-Buy fuel"]);
 	});
@@ -343,6 +356,25 @@ describe("the todo list widget", () => {
 		renderApp("/ann/home");
 		await screen.findByText("Call plumber");
 		expect(checkbox("Call plumber")).toBeDisabled();
+	});
+
+	it("disables the checkbox of a recurring todo and shows the Repeats icon", async () => {
+		dashboard(() => [
+			section(
+				"Work",
+				{},
+				listWidget({}, { todos: [{ ...callRow, recurring: true }, mowRow] }),
+			),
+		]);
+		renderApp("/ann/home");
+		await screen.findByText("Call plumber");
+		expect(checkbox("Call plumber")).toBeDisabled();
+		expect(checkbox("Call plumber").closest("label")).toHaveAttribute(
+			"title",
+			"Repeats in another app. Tick it off there.",
+		);
+		expect(screen.getByTitle("Repeats")).toBeInTheDocument();
+		expect(checkbox("Mow lawn")).toBeEnabled();
 	});
 
 	it("can't be ticked or opened by visitors", async () => {

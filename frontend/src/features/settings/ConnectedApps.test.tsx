@@ -29,6 +29,7 @@ const active: AppToken = {
 	rootId: "later",
 	noteScope: "all",
 	rootCategoryId: null,
+	rootProjectId: null,
 	includeShared: false,
 	createdAt: "2026-02-01T10:00:00Z",
 	lastUsedAt: null,
@@ -51,12 +52,49 @@ const categories = [
 	{ id: "ideas", title: "Ideas", icon: null, color: null, parentId: "inbox" },
 ];
 
+const project = (
+	id: string,
+	title: string,
+	parentId: string | null,
+	position: number,
+	level: "owner" | "edit" = "owner",
+) => ({
+	id,
+	parentId,
+	title,
+	color: null,
+	position,
+	openCount: 0,
+	todoCount: 0,
+	prefs: { showCompleted: false, view: "list" },
+	owner: { id: level === "owner" ? "u1" : "u2", slug: "bob", name: null },
+	level,
+	createdAt: "2026-02-01T10:00:00Z",
+	updatedAt: "2026-02-01T10:00:00Z",
+});
+
+const projects = [
+	project("home", "Home", null, 0),
+	project("garden", "Garden", "home", 0),
+	project("work", "Work", null, 1),
+	project("bobs", "Bob's list", null, 0, "edit"),
+];
+
+const caldav: AppToken = {
+	...active,
+	app: "caldav",
+	rootId: null,
+	noteScope: "none",
+	rootProjectId: null,
+};
+
 function routes(tokens: AppToken[]) {
 	return {
 		"GET /api/me": signedIn(),
 		"GET /api/favourites": { body: tree },
 		"GET /api/app-tokens": { body: tokens },
 		"GET /api/note-categories": { body: categories },
+		"GET /api/todo-projects": { body: projects },
 	};
 }
 
@@ -364,7 +402,7 @@ describe("create dialog", () => {
 			within(appSelect)
 				.getAllByRole("option")
 				.map((o) => o.textContent),
-		).toEqual(["Karakeep", "Linkwarden", "Memos"]);
+		).toEqual(["Karakeep", "Linkwarden", "Memos", "CalDAV"]);
 
 		await user.selectOptions(appSelect, "linkwarden");
 		await user.type(within(dialog).getByLabelText("Name"), "Phone");
@@ -673,5 +711,169 @@ describe("edit dialog", () => {
 		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
 			"This app is no longer active.",
 		);
+	});
+});
+
+describe("CalDAV tokens", () => {
+	it("lists them with the calendar icon, their projects and the shared setting", async () => {
+		const { panel } = await openTab([
+			{ ...caldav, rootProjectId: "garden", includeShared: true },
+			{ ...caldav, id: "t2", name: "Tablet" },
+			{
+				...caldav,
+				id: "t3",
+				name: "Laptop",
+				revokedAt: "2026-02-20T10:00:00Z",
+				status: "revoked",
+			},
+		]);
+		const [phone, tablet, laptop] =
+			await within(panel).findAllByRole("listitem");
+		expect(within(phone).getByTestId("caldav-icon")).toBeInTheDocument();
+		expect(phone.querySelector("img")).toBeNull();
+		await waitFor(() =>
+			expect(phone).toHaveTextContent(
+				"CalDAV · Home › Garden · Shared projects included",
+			),
+		);
+		expect(tablet).toHaveTextContent("CalDAV · All projects");
+		expect(laptop).toHaveTextContent("CalDAV · Deleted project");
+	});
+
+	it("creates one for a project and shows the address, username and password", async () => {
+		const { panel, user, api } = await openTab([]);
+		api.set({
+			"POST /api/app-tokens": ({ body }) => ({
+				status: 201,
+				body: { ...caldav, ...(body as object), secret: "bdly_X" },
+			}),
+		});
+		await user.click(
+			await within(panel).findByRole("button", { name: "Connect app" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.selectOptions(within(dialog).getByLabelText("App"), "caldav");
+		expect(within(dialog).getByText(/Tasks.org, Thunderbird/)).toBeVisible();
+		expect(within(dialog).queryByRole("radio", { name: "Reading" })).toBeNull();
+		expect(
+			within(dialog).queryByRole("radiogroup", { name: "Category for notes" }),
+		).toBeNull();
+		const picker = within(dialog).getByRole("radiogroup", { name: "Projects" });
+		expect(
+			within(picker).getByRole("radio", { name: "All projects" }),
+		).toBeChecked();
+		await user.click(
+			await within(picker).findByRole("radio", { name: "Garden" }),
+		);
+		expect(
+			within(picker).queryByRole("radio", { name: "Bob's list" }),
+		).toBeNull();
+		const shared = within(dialog).getByRole("checkbox", {
+			name: "Include projects shared with me",
+		});
+		expect(shared).not.toBeChecked();
+		await user.click(shared);
+		await user.type(within(dialog).getByLabelText("Name"), "Phone");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Create key" }),
+		);
+
+		await within(dialog).findByRole("heading", { name: "App connected" });
+		const body = api.callsTo("POST", "/api/app-tokens")[0].body;
+		expect(body).toMatchObject({
+			app: "caldav",
+			rootProjectId: "garden",
+			includeShared: true,
+		});
+		expect(body).not.toHaveProperty("rootId");
+		expect(body).not.toHaveProperty("rootCategoryId");
+		expect(within(dialog).getByLabelText("Server address")).toHaveValue(
+			`${window.location.origin}/dav/`,
+		);
+		expect(within(dialog).getByLabelText("Username")).toHaveValue(
+			"ann@example.org",
+		);
+		expect(within(dialog).getByText(/Any username works/)).toBeVisible();
+		expect(within(dialog).getByLabelText("Password")).toHaveValue("bdly_X");
+	});
+
+	it("creates one for all projects", async () => {
+		const { panel, user, api } = await openTab([]);
+		api.set({
+			"POST /api/app-tokens": ({ body }) => ({
+				status: 201,
+				body: { ...caldav, ...(body as object), secret: "bdly_X" },
+			}),
+		});
+		await user.click(
+			await within(panel).findByRole("button", { name: "Connect app" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.selectOptions(within(dialog).getByLabelText("App"), "caldav");
+		await user.type(within(dialog).getByLabelText("Name"), "Phone");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Create key" }),
+		);
+		await within(dialog).findByRole("heading", { name: "App connected" });
+		expect(api.callsTo("POST", "/api/app-tokens")[0].body).toMatchObject({
+			app: "caldav",
+			rootProjectId: null,
+			includeShared: false,
+		});
+	});
+
+	it("shows the error for a project that can't be chosen", async () => {
+		const { panel, user, api } = await openTab([]);
+		api.set({
+			"POST /api/app-tokens": apiError(400, "invalid_root_project"),
+		});
+		await user.click(
+			await within(panel).findByRole("button", { name: "Connect app" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.selectOptions(within(dialog).getByLabelText("App"), "caldav");
+		await user.type(within(dialog).getByLabelText("Name"), "Phone");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Create key" }),
+		);
+		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+			"Choose one of your projects.",
+		);
+	});
+
+	it("changes the project scope in the edit dialog", async () => {
+		const token: AppToken = { ...caldav, rootProjectId: "garden" };
+		const { panel, user, api } = await openTab([token]);
+		api.set({
+			"PATCH /api/app-tokens/t1": ({ body }) => ({
+				body: { ...token, ...(body as object) },
+			}),
+		});
+		await user.click(
+			await within(panel).findByRole("button", { name: "Edit Phone" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		const picker = within(dialog).getByRole("radiogroup", { name: "Projects" });
+		expect(
+			await within(picker).findByRole("radio", { name: "Garden" }),
+		).toBeChecked();
+		expect(
+			within(dialog).queryByRole("radiogroup", { name: "Category for notes" }),
+		).toBeNull();
+		await user.click(
+			within(picker).getByRole("radio", { name: "All projects" }),
+		);
+		await user.click(
+			within(dialog).getByRole("checkbox", {
+				name: "Include projects shared with me",
+			}),
+		);
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(api.callsTo("PATCH", "/api/app-tokens/t1")[0].body).toEqual({
+			rootProjectId: null,
+			includeShared: true,
+		});
 	});
 });

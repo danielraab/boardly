@@ -29,6 +29,20 @@ type Todo struct {
 	Done        bool       `json:"done"`
 	CompletedAt *time.Time `json:"completedAt"`
 	Version     int        `json:"version"`
+	// UID is the todo's iCalendar UID: its ID unless a CalDAV client gave
+	// it another.
+	UID string `json:"uid"`
+	// Recurring is true when the todo's stored calendar data has an RRULE
+	// or RDATE. Boardly doesn't change its done state then.
+	Recurring bool `json:"recurring"`
+	// The todo's CalDAV state, not exposed by the API: its resource name,
+	// the calendar data stored as received, the client's raw PRIORITY, its
+	// revision and the UID of its parent.
+	DavName      string  `json:"-"`
+	ICalExtra    *string `json:"-"`
+	ICalPriority *int    `json:"-"`
+	DavRevision  int64   `json:"-"`
+	ParentUID    *string `json:"-"`
 	// CreatedBy is who created the todo, when that is someone other than its
 	// project's owner whose account still exists.
 	CreatedBy *Person   `json:"createdBy,omitempty"`
@@ -69,7 +83,8 @@ type TodoPatch struct {
 // todoColumns need todoJoins.
 const todoColumns = `t.id, t.project_id, t.section_id, t.parent_id, t.position, t.title, t.description, t.priority,
 	t.due_date, t.due_time, t.due_tz, t.done, t.completed_at, t.version, t.created_at, t.updated_at,
-	p.user_id, cb.id, cb.slug, cb.name`
+	p.user_id, cb.id, cb.slug, cb.name, t.uid, t.recurring, t.dav_name, t.ical_extra, t.ical_priority, t.dav_revision,
+	(SELECT pt.uid FROM todos pt WHERE pt.id = t.parent_id)`
 
 // todoJoins join the project and the creator of todos t.
 const todoJoins = `JOIN todo_projects p ON p.id = t.project_id LEFT JOIN users cb ON cb.id = t.created_by`
@@ -83,7 +98,8 @@ func scanTodo(row interface{ Scan(...any) error }) (Todo, error) {
 	var creatorID, creatorSlug, creatorName *string
 	if err := row.Scan(&t.ID, &t.ProjectID, &t.SectionID, &t.ParentID, &t.Position, &t.Title, &description,
 		&t.Priority, &dueDate, &dueTime, &dueTZ, &t.Done, &completed, &t.Version, &created, &updated,
-		&ownerID, &creatorID, &creatorSlug, &creatorName); err != nil {
+		&ownerID, &creatorID, &creatorSlug, &creatorName, &t.UID, &t.Recurring, &t.DavName, &t.ICalExtra,
+		&t.ICalPriority, &t.DavRevision, &t.ParentUID); err != nil {
 		return Todo{}, err
 	}
 	if creatorID != nil && *creatorID != ownerID {
@@ -278,7 +294,8 @@ func (s *Store) CreateTodo(ctx context.Context, viewerID string, n NewTodo) (Tod
 		return Todo{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := editable(ctx, tx, viewerID, n.ProjectID); err != nil {
+	access, err := editable(ctx, tx, viewerID, n.ProjectID)
+	if err != nil {
 		return Todo{}, asInvalid(err, ErrInvalidTodo)
 	}
 	sectionID := n.SectionID
@@ -320,10 +337,10 @@ func (s *Store) CreateTodo(ctx context.Context, viewerID string, n NewTodo) (Tod
 	date, clock, zone := dueColumns(n.Due)
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO todos (id, project_id, section_id, parent_id, title, description, priority, due_date, due_time, due_tz,
-			done, completed_at, position, version, created_by, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+			done, completed_at, position, version, created_by, created_at, updated_at, owner_id, uid, dav_name)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
 		id, n.ProjectID, sectionID, n.ParentID, title, descJSON, priority, date, clock, zone,
-		n.Done, completed, len(siblings), viewerID, now, now,
+		n.Done, completed, len(siblings), viewerID, now, now, access.OwnerID, id, id+".ics",
 	); err != nil {
 		return Todo{}, err
 	}
@@ -394,8 +411,13 @@ func (s *Store) UpdateTodo(ctx context.Context, viewerID, id string, p TodoPatch
 	if p.Version != t.Version {
 		return Todo{}, nil, ErrVersionConflict
 	}
+	if p.Done != nil && *p.Done != t.Done && t.Recurring {
+		return Todo{}, nil, ErrRecurringTodo
+	}
 	now := s.now()
 	own := false // whether the todo's own version goes up
+	var ec extraChange
+	resetPriority := false
 	if p.Title != nil {
 		if t.Title, err = normalizeTodoTitle(*p.Title); err != nil {
 			return Todo{}, nil, err
@@ -406,12 +428,13 @@ func (s *Store) UpdateTodo(ctx context.Context, viewerID, id string, p TodoPatch
 		if t.Description, err = ParseDescription(p.Description); err != nil {
 			return Todo{}, nil, err
 		}
-		own = true
+		own, ec.description = true, true
 	}
 	if p.Priority != nil {
 		if !ValidPriority(*p.Priority) {
 			return Todo{}, nil, ErrInvalidTodo
 		}
+		resetPriority = *p.Priority != t.Priority
 		t.Priority = *p.Priority
 		own = true
 	}
@@ -420,7 +443,7 @@ func (s *Store) UpdateTodo(ctx context.Context, viewerID, id string, p TodoPatch
 			return Todo{}, nil, err
 		}
 		t.Due = *p.Due
-		own = true
+		own, ec.dueSet = true, t.Due != nil
 	}
 	changed := map[string]bool{}
 	if p.ProjectID != nil || p.SectionID != nil || p.ParentID != nil || p.Position != nil {
@@ -433,8 +456,9 @@ func (s *Store) UpdateTodo(ctx context.Context, viewerID, id string, p TodoPatch
 	if p.Done != nil && *p.Done != t.Done {
 		own = true
 		t.Done = *p.Done
+		ec.done = &t.Done
 		if t.Done {
-			ids, err := s.completeDescendants(ctx, tx, id, now)
+			ids, err := s.completeDescendants(ctx, tx, id, now, now)
 			if err != nil {
 				return Todo{}, nil, err
 			}
@@ -463,9 +487,11 @@ func (s *Store) UpdateTodo(ctx context.Context, viewerID, id string, p TodoPatch
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE todos SET title = ?, description = ?, priority = ?, due_date = ?, due_time = ?, due_tz = ?,
 				done = ?, completed_at = CASE WHEN ? THEN COALESCE(completed_at, ?) ELSE NULL END,
+				ical_extra = ?, ical_priority = CASE WHEN ? THEN NULL ELSE ical_priority END,
 				version = version + 1, updated_at = ?
 			 WHERE id = ?`,
-			t.Title, descJSON, t.Priority, date, clock, zone, t.Done, t.Done, now, now, id,
+			t.Title, descJSON, t.Priority, date, clock, zone, t.Done, t.Done, now,
+			adjustExtra(t.ICalExtra, ec), resetPriority, now, id,
 		); err != nil {
 			return Todo{}, nil, err
 		}
@@ -594,9 +620,9 @@ func (s *Store) moveTodo(ctx context.Context, tx *sql.Tx, viewerID string, a Acc
 	return groupChanged, nil
 }
 
-// completeDescendants sets the open subtasks of a todo done and returns their
-// IDs.
-func (s *Store) completeDescendants(ctx context.Context, tx *sql.Tx, id, now string) ([]string, error) {
+// completeDescendants sets the open subtasks of a todo done, completed at
+// completed, and returns their IDs. Recurring subtasks stay as they are.
+func (s *Store) completeDescendants(ctx context.Context, tx *sql.Tx, id, completed, now string) ([]string, error) {
 	descendants, _, err := todoDescendants(ctx, tx, id)
 	if err != nil {
 		return nil, err
@@ -604,8 +630,8 @@ func (s *Store) completeDescendants(ctx context.Context, tx *sql.Tx, id, now str
 	var out []string
 	for _, d := range descendants {
 		res, err := tx.ExecContext(ctx,
-			`UPDATE todos SET done = 1, completed_at = ?, version = version + 1, updated_at = ? WHERE id = ? AND done = 0`,
-			now, now, d)
+			`UPDATE todos SET done = 1, completed_at = ?, version = version + 1, updated_at = ? WHERE id = ? AND done = 0 AND recurring = 0`,
+			completed, now, d)
 		if err != nil {
 			return nil, err
 		}
@@ -615,11 +641,11 @@ func (s *Store) completeDescendants(ctx context.Context, tx *sql.Tx, id, now str
 			out = append(out, d)
 		}
 	}
-	return out, nil
+	return out, adjustDoneExtra(ctx, tx, out, true)
 }
 
 // reopenAncestors sets the done ancestors of a todo open and returns their
-// IDs.
+// IDs. Recurring ancestors stay as they are.
 func (s *Store) reopenAncestors(ctx context.Context, tx *sql.Tx, id, now string) ([]string, error) {
 	ancestors, err := todoAncestors(ctx, tx, id)
 	if err != nil {
@@ -628,7 +654,7 @@ func (s *Store) reopenAncestors(ctx context.Context, tx *sql.Tx, id, now string)
 	var out []string
 	for _, a := range ancestors {
 		res, err := tx.ExecContext(ctx,
-			`UPDATE todos SET done = 0, completed_at = NULL, version = version + 1, updated_at = ? WHERE id = ? AND done = 1`,
+			`UPDATE todos SET done = 0, completed_at = NULL, version = version + 1, updated_at = ? WHERE id = ? AND done = 1 AND recurring = 0`,
 			now, a)
 		if err != nil {
 			return nil, err
@@ -639,7 +665,7 @@ func (s *Store) reopenAncestors(ctx context.Context, tx *sql.Tx, id, now string)
 			out = append(out, a)
 		}
 	}
-	return out, nil
+	return out, adjustDoneExtra(ctx, tx, out, false)
 }
 
 // DeleteTodo deletes a todo in a project on which the viewer has the level

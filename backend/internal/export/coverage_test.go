@@ -27,6 +27,21 @@ var notExportedTables = []string{
 	"todo_project_prefs",
 }
 
+// syncStateTables hold the CalDAV sync state (removed resources and the
+// revision counter). They have no foreign key to users, so the check below
+// doesn't find them, and they are left out of the export on purpose.
+var syncStateTables = []string{"todo_dav_tombstones", "dav_revisions"}
+
+func TestSyncStateTablesExist(t *testing.T) {
+	database := dbtest.Open(t)
+	for _, table := range syncStateTables {
+		var n int
+		if err := database.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n); err != nil || n != 1 {
+			t.Errorf("table %q is listed as sync state but doesn't exist (renamed or dropped?)", table)
+		}
+	}
+}
+
 // TestEveryUserTableIsCovered fails when a table that holds user data (it
 // references users, directly or through another such table) is neither
 // exported nor explicitly left out, so a new table can't be forgotten.

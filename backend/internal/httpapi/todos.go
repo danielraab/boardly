@@ -31,6 +31,8 @@ func todosError(err error) error {
 		return NewError(http.StatusConflict, "project_in_use", "The project or a project below it is shared on its own")
 	case errors.Is(err, todos.ErrVersionConflict):
 		return NewError(http.StatusConflict, "version_conflict", "The todo was changed elsewhere")
+	case errors.Is(err, todos.ErrRecurringTodo):
+		return NewError(http.StatusConflict, "recurring_todo", "The todo repeats in another app; tick it off there")
 	case errors.Is(err, notes.ErrInvalidDocument):
 		return invalid("invalid_document", "The description is not a valid description document")
 	}

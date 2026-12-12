@@ -13,12 +13,14 @@ import {
 	dialogPopup,
 	textInput,
 } from "#/components/dialogStyles";
+import { useMe } from "#/features/auth/session";
 import { FavouritePicker } from "#/features/favourites/FavouritePicker";
 import { CategoryPicker } from "#/features/notes/categories/CategoryPicker";
 import { ApiError } from "#/lib/api";
 import {
 	type AppTokenApp,
 	appHasNotes,
+	appHasProjects,
 	appHasRoot,
 	appNames,
 	appTokensQueryKey,
@@ -26,6 +28,7 @@ import {
 	createAppToken,
 	serverAddress,
 } from "./appTokens/api";
+import { RootProjectField } from "./appTokens/RootProjectField";
 
 const MAX_NAME = 100;
 
@@ -73,9 +76,10 @@ function expiresAt(expiry: Expiry, customDate: string, now = new Date()) {
 }
 
 /**
- * "Connect app": asks for the token's name, app, root folder (not for Memos),
- * root category (Karakeep and Memos) and expiry, then shows the new secret once. Closing the
- * dialog forgets the secret.
+ * "Connect app": asks for the token's name, app, root folder (Karakeep and
+ * Linkwarden), root category (Karakeep and Memos) or root project (CalDAV)
+ * and expiry, then shows the new secret once. Closing the dialog forgets the
+ * secret.
  */
 export function CreateAppTokenDialog() {
 	const { t } = useTranslation();
@@ -120,6 +124,7 @@ function FormStep({
 	const [app, setApp] = useState<AppTokenApp>("karakeep");
 	const [rootId, setRootId] = useState("");
 	const [rootCategoryId, setRootCategoryId] = useState<string | null>(null);
+	const [rootProjectId, setRootProjectId] = useState<string | null>(null);
 	const [includeShared, setIncludeShared] = useState(false);
 	const [expiry, setExpiry] = useState<Expiry>("90d");
 	const [customDate, setCustomDate] = useState("");
@@ -132,6 +137,7 @@ function FormStep({
 				app,
 				...(appHasRoot(app) ? { rootId } : {}),
 				...(appHasNotes(app) ? { rootCategoryId, includeShared } : {}),
+				...(appHasProjects(app) ? { rootProjectId, includeShared } : {}),
 				expiresAt: expires ? expires.toISOString() : null,
 			}),
 		onSuccess: (token) => {
@@ -154,7 +160,9 @@ function FormStep({
 				? t("settings.apps.form.rootInvalid")
 				: code === "invalid_root_category"
 					? t("settings.apps.form.rootCategoryInvalid")
-					: t("common.genericError");
+					: code === "invalid_root_project"
+						? t("settings.apps.form.rootProjectInvalid")
+						: t("common.genericError");
 	const customInvalid = expiry === "custom" && customDate !== "" && !expires;
 
 	return (
@@ -198,9 +206,9 @@ function FormStep({
 							</option>
 						))}
 					</select>
-					{app === "memos" && (
+					{(app === "memos" || app === "caldav") && (
 						<p className="mt-1 text-sm text-muted">
-							{t("settings.apps.form.memosHint")}
+							{t(`settings.apps.form.${app}Hint`)}
 						</p>
 					)}
 				</div>
@@ -226,9 +234,17 @@ function FormStep({
 						onChange={setRootCategoryId}
 					/>
 				)}
-				{appHasNotes(app) && (
+				{appHasProjects(app) && (
+					<RootProjectField
+						id="app-token-root-project"
+						value={rootProjectId}
+						onChange={setRootProjectId}
+					/>
+				)}
+				{(appHasNotes(app) || appHasProjects(app)) && (
 					<IncludeSharedField
 						id="app-token-include-shared"
+						app={app}
 						checked={includeShared}
 						onChange={setIncludeShared}
 					/>
@@ -343,17 +359,23 @@ export function RootCategoryField({
 	);
 }
 
-/** The checkbox "Include notes shared with me" of Karakeep and Memos tokens. */
+/**
+ * The checkbox "Include notes shared with me" of Karakeep and Memos tokens,
+ * or "Include projects shared with me" of CalDAV tokens.
+ */
 export function IncludeSharedField({
 	id,
+	app,
 	checked,
 	onChange,
 }: {
 	id: string;
+	app: AppTokenApp;
 	checked: boolean;
 	onChange: (checked: boolean) => void;
 }) {
 	const { t } = useTranslation();
+	const projects = appHasProjects(app);
 	return (
 		<div>
 			<div className="flex items-center gap-3">
@@ -366,11 +388,19 @@ export function IncludeSharedField({
 					className="size-4 accent-ink"
 				/>
 				<label htmlFor={id} className="text-sm font-medium">
-					{t("settings.apps.form.includeShared")}
+					{t(
+						projects
+							? "settings.apps.form.includeSharedProjects"
+							: "settings.apps.form.includeShared",
+					)}
 				</label>
 			</div>
 			<p id={`${id}-hint`} className="mt-1 text-sm text-muted">
-				{t("settings.apps.form.includeSharedHint")}
+				{t(
+					projects
+						? "settings.apps.form.includeSharedProjectsHint"
+						: "settings.apps.form.includeSharedHint",
+				)}
 			</p>
 		</div>
 	);
@@ -378,6 +408,7 @@ export function IncludeSharedField({
 
 function SecretStep({ token }: { token: CreatedAppToken }) {
 	const { t } = useTranslation();
+	const me = useMe();
 	return (
 		<>
 			<Dialog.Title className="text-lg font-semibold">
@@ -392,9 +423,21 @@ function SecretStep({ token }: { token: CreatedAppToken }) {
 					label={t("settings.apps.secret.server")}
 					value={serverAddress(token.app)}
 				/>
+				{appHasProjects(token.app) && me.data && (
+					<CopyField
+						id="app-token-username"
+						label={t("settings.apps.secret.username")}
+						hint={t("settings.apps.secret.usernameHint")}
+						value={me.data.email}
+					/>
+				)}
 				<CopyField
 					id="app-token-secret"
-					label={t("settings.apps.secret.key")}
+					label={t(
+						appHasProjects(token.app)
+							? "settings.apps.secret.password"
+							: "settings.apps.secret.key",
+					)}
 					value={token.secret}
 				/>
 			</div>
@@ -417,10 +460,12 @@ function SecretStep({ token }: { token: CreatedAppToken }) {
 function CopyField({
 	id,
 	label,
+	hint,
 	value,
 }: {
 	id: string;
 	label: string;
+	hint?: string;
 	value: string;
 }) {
 	const { t } = useTranslation();
@@ -453,6 +498,7 @@ function CopyField({
 					readOnly
 					value={value}
 					onFocus={(e) => e.currentTarget.select()}
+					aria-describedby={hint ? `${id}-hint` : undefined}
 					className="min-w-0 flex-1 rounded-lg border border-line bg-paper/40 px-4 py-2.5 font-mono text-sm text-ink outline-none focus-visible:border-ink"
 				/>
 				<button
@@ -472,6 +518,11 @@ function CopyField({
 					)}
 				</button>
 			</div>
+			{hint && (
+				<p id={`${id}-hint`} className="mt-1 text-sm text-muted">
+					{hint}
+				</p>
+			)}
 		</div>
 	);
 }

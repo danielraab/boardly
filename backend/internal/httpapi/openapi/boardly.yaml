@@ -23,6 +23,14 @@ info:
     [Karakeep](karakeep/openapi.yaml),
     [Linkwarden](linkwarden/openapi.yaml),
     [Memos](memos/openapi.yaml).
+
+    **CalDAV.** Todos are also served over CalDAV at `/dav/`, with discovery
+    through `/.well-known/caldav`, for task apps such as Tasks.org,
+    Thunderbird and Apple Reminders. CalDAV
+    ([RFC 4791](https://www.rfc-editor.org/rfc/rfc4791)) uses WebDAV methods
+    and XML bodies, so it isn't described here. It needs a `caldav` app token,
+    sent as the password of Basic credentials with any username, or as a
+    Bearer token.
 servers:
   - url: /api
 security:
@@ -1539,6 +1547,10 @@ paths:
         top level unless `parentId` is given. A reorder alone doesn't change
         the version.
 
+        A change of `done` of a recurring todo answers 409 `recurring_todo`
+        and changes nothing: it repeats in a CalDAV client, which ticks it
+        off. Completing a parent leaves its recurring subtasks open.
+
         Needs the level `edit` on the todo's project, or to own it, else 404.
         A todo moves only to a project of the same owner on which the user
         has the level `edit` or that they own; any other `projectId` answers
@@ -2552,7 +2564,12 @@ paths:
       description: |
         The answer contains the secret, which is shown only this once.
         Karakeep and Linkwarden tokens need a root folder; Karakeep and Memos
-        tokens can have a root category (null: all notes).
+        tokens can have a root category (null: all notes). CalDAV tokens can
+        have a root project (null or left out: all projects), which must be
+        one of the user's own projects, else 400 `invalid_root_project`; the
+        same answers a `rootProjectId` for another app. A `rootId` or
+        `rootCategoryId` for a CalDAV token answers 400 `invalid_root` or
+        `invalid_root_category`. Deleting the root project revokes the token.
       requestBody:
         required: true
         content:
@@ -2565,7 +2582,8 @@ paths:
                 app: { $ref: "#/components/schemas/AppName" }
                 rootId: { type: string }
                 rootCategoryId: { type: [string, "null"] }
-                includeShared: { type: boolean, default: false, description: "Karakeep and Memos only: also reach the notes shared with the user." }
+                rootProjectId: { type: [string, "null"], description: "CalDAV only: the root project, with its subprojects. Null for all projects." }
+                includeShared: { type: boolean, default: false, description: "Karakeep and Memos: also reach the notes shared with the user. CalDAV: also reach the projects shared with the user." }
                 expiresAt: { type: [string, "null"], format: date-time }
       responses:
         "201":
@@ -2587,7 +2605,7 @@ paths:
       - $ref: "#/components/parameters/id"
     patch:
       tags: [App tokens]
-      summary: Change an active token's root folder, root category or shared notes
+      summary: Change an active token's root folder, root category, root project or shared items
       requestBody:
         required: true
         content:
@@ -2597,7 +2615,8 @@ paths:
               properties:
                 rootId: { type: [string, "null"] }
                 rootCategoryId: { type: [string, "null"] }
-                includeShared: { type: boolean, description: "Karakeep and Memos only." }
+                rootProjectId: { type: [string, "null"], description: "CalDAV only; null for all projects. Else 400 `invalid_root_project`." }
+                includeShared: { type: boolean, description: "Karakeep, Memos and CalDAV only." }
       responses:
         "200":
           description: The changed token.
@@ -3079,6 +3098,7 @@ components:
                   hasDescription: { type: boolean, description: "Only for the widget's owner." }
                   version: { type: integer, description: "Only for the widget's owner; the version to tick the todo off with." }
                   canComplete: { type: boolean, description: "Only for the widget's owner: whether their level on the project is `edit` or `owner`." }
+                  recurring: { type: boolean, description: "Only for the widget's owner: whether the todo repeats in a CalDAV client, so that it can't be ticked off here." }
 
     SharedNoteOwner:
       type: object
@@ -3297,9 +3317,11 @@ components:
 
     Todo:
       type: object
-      required: [id, projectId, sectionId, parentId, position, title, description, priority, due, done, completedAt, version, createdAt, updatedAt]
+      required: [id, projectId, sectionId, parentId, position, title, description, priority, due, done, completedAt, version, uid, recurring, createdAt, updatedAt]
       properties:
         id: { type: string }
+        uid: { type: string, description: "The todo's iCalendar UID for CalDAV: its ID, unless a CalDAV client created it with another. Read-only." }
+        recurring: { type: boolean, description: "Whether a CalDAV client gave the todo an `RRULE` or `RDATE`. Its `done` can't be changed through this API then. Read-only." }
         projectId: { type: string }
         sectionId: { type: [string, "null"] }
         parentId: { type: [string, "null"] }
@@ -3444,11 +3466,11 @@ components:
 
     AppName:
       type: string
-      enum: [karakeep, linkwarden, memos]
+      enum: [karakeep, linkwarden, memos, caldav]
 
     AppToken:
       type: object
-      required: [id, name, app, prefix, rootId, noteScope, rootCategoryId, includeShared, createdAt, lastUsedAt, expiresAt, revokedAt, status]
+      required: [id, name, app, prefix, rootId, noteScope, rootCategoryId, rootProjectId, includeShared, createdAt, lastUsedAt, expiresAt, revokedAt, status]
       properties:
         id: { type: string }
         name: { type: string }
@@ -3457,7 +3479,8 @@ components:
         rootId: { type: [string, "null"], description: "Root folder of the favourites the app sees." }
         noteScope: { type: string, enum: [all, category, none] }
         rootCategoryId: { type: [string, "null"] }
-        includeShared: { type: boolean, description: "Whether the app also reaches the notes shared with the user." }
+        rootProjectId: { type: [string, "null"], description: "The root project of a CalDAV token. Null for all projects, when the root project was deleted, and for other apps." }
+        includeShared: { type: boolean, description: "Whether the app also reaches the notes (CalDAV: the projects) shared with the user." }
         createdAt: { type: string, format: date-time }
         lastUsedAt: { type: [string, "null"], format: date-time }
         expiresAt: { type: [string, "null"], format: date-time }

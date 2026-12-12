@@ -503,6 +503,21 @@ func (s *Store) DeleteProject(ctx context.Context, viewerID, id string) error {
 	if err := tx.QueryRowContext(ctx, `SELECT parent_id FROM todo_projects WHERE id = ?`, id).Scan(&parent); err != nil {
 		return err
 	}
+	// CalDAV tokens whose root project goes away are revoked, so that the
+	// scope never widens to all projects.
+	now := s.now()
+	if _, err := tx.ExecContext(ctx,
+		`WITH RECURSIVE down (id) AS (
+			SELECT id FROM todo_projects WHERE id = ?1
+			UNION ALL
+			SELECT p.id FROM todo_projects p JOIN down ON p.parent_id = down.id
+		 )
+		 UPDATE app_tokens SET revoked_at = ?2
+		 WHERE app = 'caldav' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)
+		   AND root_project_id IN (SELECT id FROM down)`, id, now,
+	); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM todo_projects WHERE id = ?`, id); err != nil {
 		return err
 	}

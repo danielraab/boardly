@@ -12,6 +12,9 @@ import (
 
 // openAPIRoutes are the OpenAPI documents with the mux whose routes each one
 // describes, and the prefix its paths are relative to (its server URL).
+// CalDAV under /dav/ and /.well-known/caldav has no routeMux and no
+// document: WebDAV methods and XML bodies don't fit OpenAPI (see the
+// caldav-api spec). TestOpenAPIWithoutCalDAV keeps it out of the documents.
 var openAPIRoutes = []struct {
 	file   string
 	prefix string
@@ -110,6 +113,21 @@ func TestOpenAPIDocumentsMatchRoutes(t *testing.T) {
 				t.Errorf("%s documents %q, which is not a registered route", r.file, op)
 			}
 		})
+	}
+}
+
+func TestOpenAPIWithoutCalDAV(t *testing.T) {
+	for _, r := range openAPIRoutes {
+		for _, op := range documentedOperations(loadOpenAPIDoc(t, r.file)) {
+			if strings.Contains(op, "/dav/") || strings.Contains(op, "/.well-known/caldav") {
+				t.Errorf("%s documents the CalDAV route %q", r.file, op)
+			}
+		}
+	}
+	doc := loadOpenAPIDoc(t, "boardly.yaml")
+	info, _ := doc["info"].(map[string]any)
+	if d, _ := info["description"].(string); !strings.Contains(d, "`/dav/`") || !strings.Contains(d, "rfc4791") {
+		t.Error("the Boardly document's description doesn't mention CalDAV at /dav/ with a link to RFC 4791")
 	}
 }
 

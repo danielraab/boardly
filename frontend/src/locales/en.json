@@ -137,7 +137,7 @@
 			"data": "Import / Export"
 		},
 		"apps": {
-			"intro": "Connect apps such as the Karakeep or Linkwarden browser extension or mobile app, or a Memos app like MoeMemos, to your favourites and notes. Each connection gets its own API key and only sees the folder you choose for it, and for Karakeep and Memos the notes of the category you choose. To sync your browser bookmarks with Floccus, connect a Linkwarden app.",
+			"intro": "Connect apps such as the Karakeep or Linkwarden browser extension or mobile app, a Memos app like MoeMemos, or a task app over CalDAV, to your favourites, notes and todos. Each connection gets its own API key and only sees the folder you choose for it, for Karakeep and Memos the notes of the category you choose, and for CalDAV the projects you choose. To sync your browser bookmarks with Floccus, connect a Linkwarden app.",
 			"connect": "Connect app",
 			"emptyTitle": "No connected apps yet",
 			"emptyText": "Connect a Karakeep or Linkwarden app to save links straight into a folder of your favourites, or a Memos app to write your notes on the go. The app only sees the folder or category you choose.",
@@ -165,7 +165,7 @@
 			"cancel": "Cancel",
 			"form": {
 				"title": "Connect app",
-				"text": "The app gets an API key that only works for the folder you choose. You can change the folder and the category later, but not the name, the app or the expiry.",
+				"text": "The app gets an API key that only works for what you choose for it. You can change the folder, the category or the projects later, but not the name, the app or the expiry.",
 				"name": "Name",
 				"namePlaceholder": "e.g. Phone",
 				"app": "App",
@@ -190,7 +190,13 @@
 				"rootCategoryHintMemos": "New memos from the app are saved as notes in this category. The app sees the notes of this category and its subcategories.",
 				"rootCategoryInvalid": "Choose one of your categories.",
 				"includeShared": "Include notes shared with me",
-				"includeSharedHint": "The app can change them as far as the shares allow. They stay in their owner's categories."
+				"includeSharedHint": "The app can change them as far as the shares allow. They stay in their owner's categories.",
+				"caldavHint": "For task apps like Tasks.org, Thunderbird or Apple Reminders. They see only todos.",
+				"rootProject": "Projects",
+				"rootProjectHint": "The app sees this project and the projects inside it, each as its own list. New lists from the app are created here.",
+				"rootProjectInvalid": "Choose one of your projects.",
+				"includeSharedProjects": "Include projects shared with me",
+				"includeSharedProjectsHint": "The app can change them as far as the shares allow. Their names show the owner."
 			},
 			"secret": {
 				"title": "App connected",
@@ -200,19 +206,25 @@
 				"copy": "Copy {{label}}",
 				"copied": "Copied",
 				"once": "Copy the API key now. It won't be shown again.",
-				"done": "Done"
+				"done": "Done",
+				"username": "Username",
+				"usernameHint": "Any username works. The password is what counts.",
+				"password": "Password"
 			},
 			"allNotes": "All notes",
 			"deletedCategory": "Deleted category",
 			"edit": "Edit {{name}}",
 			"editForm": {
 				"title": "Edit connected app",
-				"text": "The app keeps its API key and sees the new folder and category with its next request.",
+				"text": "The app keeps its API key and sees the new folder, category or projects with its next request.",
 				"save": "Save",
 				"saving": "Saving…",
 				"inactive": "This app is no longer active."
 			},
-			"sharedIncluded": "Shared notes included"
+			"sharedIncluded": "Shared notes included",
+			"allProjects": "All projects",
+			"deletedProject": "Deleted project",
+			"sharedProjectsIncluded": "Shared projects included"
 		},
 		"import": {
 			"title": "Import",
@@ -1894,6 +1906,8 @@
 			"columnMoveFailed": "The section couldn't be moved."
 		},
 		"readOnly": "You can only view this project",
-		"sharedBy": "Shared by {{name}}"
+		"sharedBy": "Shared by {{name}}",
+		"repeats": "Repeats",
+		"repeatsTooltip": "Repeats in another app. Tick it off there."
 	}
 }

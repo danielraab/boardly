@@ -1,7 +1,7 @@
 // Package apptokens stores the API tokens that connected apps (such as
 // Karakeep clients) use, each bound to one app, one folder of the owner's
-// favourites tree (except Memos tokens) and, for Karakeep and Memos, a part
-// of the owner's notes.
+// favourites tree (except Memos and CalDAV tokens), for Karakeep and Memos a
+// part of the owner's notes, and for CalDAV a part of their todo projects.
 package apptokens
 
 import (
@@ -28,11 +28,20 @@ const (
 	AppKarakeep   App = "karakeep"
 	AppLinkwarden App = "linkwarden"
 	AppMemos      App = "memos"
+	// AppCalDAV tokens reach todo projects over CalDAV, and nothing else.
+	AppCalDAV App = "caldav"
 )
 
-// hasRoot reports whether tokens for app have a root folder. Memos has no
-// bookmarks, so its tokens have none.
-func (a App) hasRoot() bool { return a != AppMemos }
+// hasRoot reports whether tokens for app have a root folder. Memos and
+// CalDAV have no bookmarks, so their tokens have none.
+func (a App) hasRoot() bool { return a != AppMemos && a != AppCalDAV }
+
+// hasProjects reports whether tokens for app reach todo projects.
+func (a App) hasProjects() bool { return a == AppCalDAV }
+
+// sharesAllowed reports whether tokens for app may include what is shared
+// with their owner: notes, or for CalDAV projects.
+func (a App) sharesAllowed() bool { return a.hasNotes() || a.hasProjects() }
 
 // hasNotes reports whether tokens for app see notes.
 func (a App) hasNotes() bool { return a == AppKarakeep || a == AppMemos }
@@ -86,6 +95,9 @@ var (
 	// ErrInvalidIncludeShared means shared notes were asked for a token
 	// without notes.
 	ErrInvalidIncludeShared = errors.New("shared notes need a token with notes")
+	// ErrInvalidRootProject is returned for a root project that isn't one of
+	// the user's own projects, or one given for an app other than CalDAV.
+	ErrInvalidRootProject = errors.New("root project is not a project of the user")
 	// ErrInvalidToken is returned by Authenticate for every rejected secret.
 	ErrInvalidToken = errors.New("invalid app token")
 )
@@ -102,8 +114,12 @@ type Token struct {
 	// RootCategoryID is the root category for NoteScopeCategory, nil when
 	// it was deleted, and nil for the other scopes.
 	RootCategoryID *string `json:"rootCategoryId"`
+	// RootProjectID is the root project of a CalDAV token: nil for all
+	// projects, when it was deleted, and for other apps.
+	RootProjectID *string `json:"rootProjectId"`
 	// IncludeShared lets a Karakeep or Memos token also reach the notes
-	// shared with its owner. It is always false for Linkwarden tokens.
+	// shared with its owner, and a CalDAV token the projects shared with
+	// them. It is always false for Linkwarden tokens.
 	IncludeShared bool       `json:"includeShared"`
 	CreatedAt     time.Time  `json:"createdAt"`
 	LastUsedAt    *time.Time `json:"lastUsedAt"`
@@ -120,8 +136,11 @@ type NewToken struct {
 	App            App
 	RootID         string
 	RootCategoryID *string
-	IncludeShared  bool
-	ExpiresAt      *time.Time
+	// RootProjectID is the root project of a CalDAV token; nil gives it all
+	// projects.
+	RootProjectID *string
+	IncludeShared bool
+	ExpiresAt     *time.Time
 }
 
 // Patch lists what to change on a token; nil fields stay as they are. A nil
@@ -130,7 +149,10 @@ type NewToken struct {
 type Patch struct {
 	RootID         *string
 	RootCategoryID **string
-	IncludeShared  *bool
+	// RootProjectID changes a CalDAV token's root project; a nil *string
+	// gives it all projects.
+	RootProjectID **string
+	IncludeShared *bool
 }
 
 // Store reads and writes app tokens.
@@ -144,7 +166,7 @@ func NewStore(database *sql.DB) *Store {
 	return &Store{DB: database, Now: time.Now}
 }
 
-const columns = `id, user_id, name, app, prefix, root_id, note_scope, root_category_id, include_shared, created_at, last_used_at, expires_at, revoked_at`
+const columns = `id, user_id, name, app, prefix, root_id, note_scope, root_category_id, root_project_id, include_shared, created_at, last_used_at, expires_at, revoked_at`
 
 // Create stores a new token for the user and returns it with its secret.
 // The secret can't be read again later.
@@ -153,7 +175,7 @@ func (s *Store) Create(ctx context.Context, userID string, n NewToken) (Token, s
 	if name == "" || utf8.RuneCountInString(name) > MaxNameLength {
 		return Token{}, "", ErrInvalidName
 	}
-	if n.App != AppKarakeep && n.App != AppLinkwarden && n.App != AppMemos {
+	if n.App != AppKarakeep && n.App != AppLinkwarden && n.App != AppMemos && n.App != AppCalDAV {
 		return Token{}, "", ErrInvalidApp
 	}
 	now := s.Now()
@@ -171,8 +193,11 @@ func (s *Store) Create(ctx context.Context, userID string, n NewToken) (Token, s
 	if err != nil {
 		return Token{}, "", err
 	}
-	if n.IncludeShared && !n.App.hasNotes() {
+	if n.IncludeShared && !n.App.sharesAllowed() {
 		return Token{}, "", ErrInvalidIncludeShared
+	}
+	if err := checkRootProject(ctx, s.DB, userID, n.App, n.RootProjectID); err != nil {
+		return Token{}, "", err
 	}
 
 	secret := NewSecret()
@@ -183,9 +208,9 @@ func (s *Store) Create(ctx context.Context, userID string, n NewToken) (Token, s
 	}
 	id := uuid.NewString()
 	if _, err := s.DB.ExecContext(ctx,
-		`INSERT INTO app_tokens (id, user_id, name, app, root_id, note_scope, root_category_id, include_shared, token_hash, prefix, created_at, expires_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, userID, name, n.App, rootID, scope, n.RootCategoryID, n.IncludeShared, Hash(secret), secret[:PrefixLength], db.FormatTime(now), expires,
+		`INSERT INTO app_tokens (id, user_id, name, app, root_id, note_scope, root_category_id, root_project_id, include_shared, token_hash, prefix, created_at, expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, userID, name, n.App, rootID, scope, n.RootCategoryID, n.RootProjectID, n.IncludeShared, Hash(secret), secret[:PrefixLength], db.FormatTime(now), expires,
 	); err != nil {
 		return Token{}, "", err
 	}
@@ -211,6 +236,27 @@ func checkRoot(ctx context.Context, q db.Querier, userID string, app App, id str
 	}
 	if !isFolder {
 		return ErrInvalidRoot
+	}
+	return nil
+}
+
+// checkRootProject returns ErrInvalidRootProject unless id is nil or one of
+// the user's own todo projects and app is CalDAV.
+func checkRootProject(ctx context.Context, q db.Querier, userID string, app App, id *string) error {
+	if id == nil {
+		return nil
+	}
+	if !app.hasProjects() {
+		return ErrInvalidRootProject
+	}
+	var ok bool
+	if err := q.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM todo_projects WHERE id = ? AND user_id = ?)`, *id, userID,
+	).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrInvalidRootProject
 	}
 	return nil
 }
@@ -276,8 +322,19 @@ func (s *Store) Update(ctx context.Context, userID, id string, p Patch) (Token, 
 			return Token{}, err
 		}
 	}
+	if p.RootProjectID != nil {
+		if err := checkRootProject(ctx, tx, userID, t.App, *p.RootProjectID); err != nil {
+			return Token{}, err
+		}
+		if !t.App.hasProjects() {
+			return Token{}, ErrInvalidRootProject
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE app_tokens SET root_project_id = ? WHERE id = ?`, *p.RootProjectID, id); err != nil {
+			return Token{}, err
+		}
+	}
 	if p.IncludeShared != nil {
-		if !t.App.hasNotes() {
+		if !t.App.sharesAllowed() {
 			return Token{}, ErrInvalidIncludeShared
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE app_tokens SET include_shared = ? WHERE id = ?`, *p.IncludeShared, id); err != nil {
@@ -426,7 +483,7 @@ func scan(row scanner, now time.Time) (Token, error) {
 	var t Token
 	var rootID, rootCategoryID, lastUsed, expires, revoked sql.NullString
 	var created string
-	if err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.App, &t.Prefix, &rootID, &t.NoteScope, &rootCategoryID, &t.IncludeShared, &created, &lastUsed, &expires, &revoked); err != nil {
+	if err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.App, &t.Prefix, &rootID, &t.NoteScope, &rootCategoryID, &t.RootProjectID, &t.IncludeShared, &created, &lastUsed, &expires, &revoked); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Token{}, ErrNotFound
 		}

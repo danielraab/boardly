@@ -229,3 +229,91 @@ func TestImportTodosMapsProjectIDs(t *testing.T) {
 		t.Errorf("config = %s, %v", config, err)
 	}
 }
+
+// seedCalendarTodo gives Ann the project "Lists" with "Water plants", a
+// recurring todo made in a CalDAV client with UID "a1b2".
+func (f *fixture) seedCalendarTodo() {
+	f.t.Helper()
+	ts := todos.NewStore(f.db)
+	p, err := ts.CreateProject(f.ctx, f.ann, todos.NewProject{Title: "Lists"})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	extra := "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nRRULE:FREQ=DAILY\r\nCATEGORIES:Phone\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+	if _, _, err := ts.DavPut(f.ctx, f.ann, p.ID, "water.ics", todos.DavInput{UID: "a1b2", Title: "Water plants",
+		Priority: todos.PriorityNormal, Extra: &extra}, func(string) bool { return true }, func(*todos.Todo) error { return nil }); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestImportTodoCalendar(t *testing.T) {
+	f := newFixture(t)
+	f.seedTodos()
+	f.seedCalendarTodo()
+	data := f.exportOf(f.ann, false)
+
+	// Into another account: UID, resource name and calendar data kept.
+	f.importInto(f.bob, data, Options{Parts: Parts{Todos: true}})
+	var uid, name string
+	var extra *string
+	var recurring bool
+	row := func(user, title string) {
+		t.Helper()
+		if err := f.db.QueryRow(`SELECT t.uid, t.dav_name, t.ical_extra, t.recurring FROM todos t
+			JOIN todo_projects p ON p.id = t.project_id WHERE p.user_id = ? AND t.title = ? ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1`,
+			user, title).Scan(&uid, &name, &extra, &recurring); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row(f.bob, "Water plants")
+	if uid != "a1b2" || name != "water.ics" || extra == nil || !strings.Contains(*extra, "CATEGORIES:Phone") || !recurring {
+		t.Errorf("Bob's Water plants: %s %s %v %v", uid, name, extra, recurring)
+	}
+	// Todos without calendar data get their new ID.
+	var id string
+	if err := f.db.QueryRow(`SELECT t.id, t.uid, t.dav_name FROM todos t JOIN todo_projects p ON p.id = t.project_id
+		WHERE p.user_id = ? AND t.title = 'Mow lawn'`, f.bob).Scan(&id, &uid, &name); err != nil {
+		t.Fatal(err)
+	}
+	if uid != id || name != id+".ics" {
+		t.Errorf("Bob's Mow lawn: id %s uid %s name %s", id, uid, name)
+	}
+
+	// Into the same account: the UID is taken, so the todo gets its new
+	// ID; the resource name is free in the new project and kept.
+	f.importInto(f.ann, data, Options{Parts: Parts{Todos: true}})
+	if n := f.count(`SELECT COUNT(*) FROM todos WHERE owner_id = ? AND uid = 'a1b2'`, f.ann); n != 1 {
+		t.Errorf("%d of Ann's todos with UID a1b2", n)
+	}
+	if err := f.db.QueryRow(`SELECT t.id, t.uid, t.dav_name FROM todos t JOIN todo_projects p ON p.id = t.project_id
+		WHERE p.user_id = ? AND t.title = 'Water plants' AND t.uid != 'a1b2'`, f.ann).Scan(&id, &uid, &name); err != nil {
+		t.Fatal(err)
+	}
+	if uid != id || name != "water.ics" {
+		t.Errorf("re-imported Water plants: id %s uid %s name %s", id, uid, name)
+	}
+}
+
+func TestImportTodoCalendarRepairs(t *testing.T) {
+	f := newFixture(t)
+	f.seedCalendarTodo()
+	var doc map[string]any
+	if err := json.Unmarshal(f.exportOf(f.ann, false), &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, td := range doc["todos"].([]any) {
+		td.(map[string]any)["calendar"] = map[string]any{"uid": "", "resourceName": "a/b.ics", "data": "not iCalendar"}
+	}
+	data, _ := json.Marshal(doc)
+	f.importInto(f.bob, data, Options{Parts: Parts{Todos: true}})
+	var id, uid, name string
+	var extra *string
+	var recurring bool
+	if err := f.db.QueryRow(`SELECT t.id, t.uid, t.dav_name, t.ical_extra, t.recurring FROM todos t
+		JOIN todo_projects p ON p.id = t.project_id WHERE p.user_id = ?`, f.bob).Scan(&id, &uid, &name, &extra, &recurring); err != nil {
+		t.Fatal(err)
+	}
+	if uid != id || name != id+".ics" || extra != nil || recurring {
+		t.Errorf("repaired: id %s uid %s name %s extra %v recurring %v", id, uid, name, extra, recurring)
+	}
+}

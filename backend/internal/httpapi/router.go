@@ -13,6 +13,7 @@ import (
 	"boardly/internal/apptokens"
 	"boardly/internal/attachments"
 	"boardly/internal/auth"
+	"boardly/internal/caldav"
 	"boardly/internal/dashboards"
 	"boardly/internal/dataimport"
 	"boardly/internal/export"
@@ -107,6 +108,9 @@ func New(d Deps) http.Handler {
 	root.Handle(karakeepPrefix+"/", a.appAPI(apptokens.AppKarakeep, a.karakeepAPI()))
 	root.Handle(linkwardenPrefix+"/", a.appAPI(apptokens.AppLinkwarden, a.linkwardenAPI()))
 	root.Handle(memosPrefix+"/", a.appAPI(apptokens.AppMemos, a.memosAPI()))
+	root.Handle(caldav.Prefix, a.caldavAPI())
+	root.Handle(caldav.WellKnown, a.caldavAPI())
+	root.Handle(caldav.WellKnown+"/", a.caldavAPI())
 	root.Handle("/", d.Web)
 	return logRequests(d.LogRequests, root)
 }

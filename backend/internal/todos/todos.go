@@ -41,6 +41,9 @@ var (
 	ErrInvalidPosition = errors.New("invalid position")
 	ErrVersionConflict = errors.New("version conflict")
 	ErrInvalidPrefs    = errors.New("invalid preferences")
+	// ErrRecurringTodo means a change of the done state of a recurring todo,
+	// which only CalDAV clients may change.
+	ErrRecurringTodo = errors.New("recurring todo")
 )
 
 // Colors are the colours a project can have: the note palette.

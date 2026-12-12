@@ -97,6 +97,11 @@ export type Todo = {
 	due: Due | null;
 	done: boolean;
 	completedAt: string | null;
+	/**
+	 * It repeats in a CalDAV client, which ticks it off; Boardly can't.
+	 * Missing from servers before CalDAV.
+	 */
+	recurring?: boolean;
 	version: number;
 	/** Who created it, when that is someone other than the project's owner. */
 	createdBy?: TodoPerson;
