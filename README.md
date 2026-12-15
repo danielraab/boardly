@@ -767,19 +767,25 @@ The endpoints and data shapes follow MoeMemos' `MemosV1Api.kt` (October 2026).
 
 ### CalDAV sync
 
-Boardly is a CalDAV server for your todos ([RFC 4791](https://www.rfc-editor.org/rfc/rfc4791)), so
-task apps that speak CalDAV keep them in sync in both directions. Each todo project is a task list
-in the app.
+Boardly is a CalDAV server for your todos and notes
+([RFC 4791](https://www.rfc-editor.org/rfc/rfc4791)), so task and note apps that speak CalDAV keep
+them in sync in both directions. Each todo project is a task list in the app, and each note
+category a list of journal entries (`VJOURNAL`), which apps like jtx Board show as notes.
 
 **Setup.** On **Settings → Connected apps**, choose **Connect app** with the app **CalDAV**. Pick
 **All projects** (the default) or one of your projects, which gives the app that project and the
-projects inside it, and turn on **Include projects shared with me** if the app should see those
-too. Both can be changed later with **Edit**. After creating, the dialog shows the server address
+projects inside it. Under **Notes**, pick **No notes** (the default), **All notes**, or one of
+your categories, which gives the app that category and the categories inside it. Turn on
+**Include projects and notes shared with me** if the app should see those too. All of this can be
+changed later with **Edit**. A separate key for your note app is a good idea, so that a task app
+doesn't show your notes as empty lists. After creating, the dialog shows the server address
 `<BOARDLY_BASE_URL>/dav/`, your username and the password (the key, shown only once). Any username
 works; the password is what counts.
 
 - **DAVx⁵** (Android, with Tasks.org or jtx Board): add an account with **Login with URL and user
   name**, enter the server address, username and password, and turn on the task lists to sync.
+  For notes in **jtx Board**, give the key a note scope, refresh the collections in DAVx⁵ and turn
+  on the note lists; jtx Board shows them as collections for journals and notes.
 - **Thunderbird**: **New Calendar → On the Network**, enter the username and the server address as
   location, then the password when asked, and pick the lists.
 - **Apple Reminders** (iPhone, iPad, Mac): add a **CalDAV account** under **Other** accounts in
@@ -799,11 +805,32 @@ works; the password is what counts.
   kept until the priority is changed in Boardly. Due dates keep their time zone, also Windows
   zone names, which are converted to UTC. A todo's section on the board travels as
   `X-BOARDLY-SECTION`, and a todo created in the app goes into no section, or into its parent's.
+- **Sections as kanban columns in jtx Board.** The section's title also travels as `X-STATUS`, the
+  extended status of jtx Board. Base the kanban columns of a jtx Board list on extended statuses,
+  and save the section titles as extended statuses in jtx Board (with the same spelling). Dragging
+  a card into another column then moves the todo to that section in Boardly; a column whose title
+  no section has creates the section. Subtasks stay in their parent's section, and dragging a card
+  into a column of a standard status keeps its section. After renaming a section in Boardly,
+  rename the extended status in jtx Board too.
 - **Everything else** the app stores (alarms, categories, start dates, `IN-PROCESS` and
   `CANCELLED` status, its own properties) is kept as received and returned unchanged, even after an
   edit in Boardly. A cancelled todo is done in Boardly.
 - Moving a todo to another list moves it to that project with its subtasks. Deleting a todo
   deletes its subtasks.
+- **Note lists**: one per category in the key's note scope, with its path as name
+  (`Work / Meetings`), and shared categories with the owner's name (`Recipes (bob)`). With **All
+  notes**, the list **Notes** holds your notes without a category. With shared items included, the
+  list **Shared notes** holds the notes shared with you on their own, outside a shared category.
+  These two names are fixed. Categories shared with **Can view** are read-only. A new list created
+  in the app becomes a new category (below the key's category, if it has one).
+- **Notes**: title, text, colour, pinned state and location. The text is sent as Markdown: task
+  lists become `[ ]` / `[x]` bullets, and attachments become links at the end, which are kept
+  when the text comes back. A journal's date (`DTSTART`) is kept with its time zone. Moving a
+  note to another list moves it to that category.
+- **Everything else** a note app stores (its categories, status, links to other entries, its own
+  properties) is kept as received, even after an edit in Boardly.
+- Archived notes aren't synced: archiving a note removes it from the app; restoring it brings it
+  back. What one person archives stays visible to the others the note is shared with.
 - Changes in Boardly reach the app with its next sync; the app asks only for what changed.
 
 **Recurring todos.** A todo with a repeat rule from the app shows a **Repeats** icon in Boardly,
@@ -817,7 +844,10 @@ Boardly doesn't compute occurrences. Everything else about it can be changed in 
 - Nested projects are shown as flat lists in the app, named with their path.
 - A subtask's parent must reach Boardly first. A subtask uploaded before its parent is refused,
   and appears once the app uploads it again after the parent.
-- Only todos (`VTODO`) are stored; events and journal entries are refused.
+- Only todos (`VTODO`) and journal entries (`VJOURNAL`) are stored; events are refused.
+- Attachments aren't synced as files: an app's own attachments are kept but not shown in
+  Boardly, and Boardly's attachments reach the app only as links.
+- Note categories have no order, so the note lists are sorted by title.
 
 Requests under `/dav/` and `/.well-known/caldav` are authenticated only by the key, as Basic
 password or `Authorization: Bearer <key>`; the session cookie doesn't count. Deleting the key's

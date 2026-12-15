@@ -201,6 +201,11 @@ type Note struct {
 	AttachmentIDs []string        `json:"attachmentIds"`
 	CreatedAt     string          `json:"createdAt"`
 	UpdatedAt     string          `json:"updatedAt"`
+	// JournalStart is the start of a journal from a CalDAV client, or nil.
+	JournalStart *notes.JournalStart `json:"journalStart"`
+	// Calendar is the note's CalDAV data, or nil when it has none beyond
+	// the defaults (its ID as UID, "<id>.ics" as resource name).
+	Calendar *TodoCalendar `json:"calendar"`
 }
 
 // TodoProject is a todo project. Exports before version 5 have none.
@@ -244,8 +249,9 @@ type Todo struct {
 	Calendar *TodoCalendar `json:"calendar"`
 }
 
-// TodoCalendar is a todo's CalDAV data: its UID, its resource name, and its
-// calendar data stored as received from a client as iCalendar text, or nil.
+// TodoCalendar is a todo's or note's CalDAV data: its UID, its resource
+// name, and its calendar data stored as received from a client as iCalendar
+// text, or nil.
 type TodoCalendar struct {
 	UID          string  `json:"uid"`
 	ResourceName string  `json:"resourceName"`

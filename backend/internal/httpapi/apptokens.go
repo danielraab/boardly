@@ -20,9 +20,11 @@ func appTokensError(err error) error {
 	case errors.Is(err, apptokens.ErrInvalidRoot):
 		return NewError(http.StatusBadRequest, "invalid_root", "The root must be one of your folders, and Memos apps have none")
 	case errors.Is(err, apptokens.ErrInvalidRootCategory):
-		return NewError(http.StatusBadRequest, "invalid_root_category", "The root category must be one of your categories, and only Karakeep and Memos apps have one")
+		return NewError(http.StatusBadRequest, "invalid_root_category", "The root category must be one of your categories, and only Karakeep, Memos and CalDAV apps have one")
 	case errors.Is(err, apptokens.ErrInvalidRootProject):
 		return NewError(http.StatusBadRequest, "invalid_root_project", "The root project must be one of your own projects, and only CalDAV apps have one")
+	case errors.Is(err, apptokens.ErrInvalidNoteScope):
+		return NewError(http.StatusBadRequest, "invalid_request", "The note scope must be none, all or category, and only CalDAV apps take one")
 	case errors.Is(err, apptokens.ErrInvalidIncludeShared):
 		return NewError(http.StatusBadRequest, "invalid_request", "Only Karakeep, Memos and CalDAV tokens can include shared items")
 	case errors.Is(err, apptokens.ErrInvalidExpiry):
@@ -54,6 +56,7 @@ func (a *api) createAppToken(w http.ResponseWriter, r *http.Request) error {
 		RootID         string        `json:"rootId"`
 		RootCategoryID *string       `json:"rootCategoryId"`
 		RootProjectID  *string       `json:"rootProjectId"`
+		NoteScope      *string       `json:"noteScope"`
 		IncludeShared  bool          `json:"includeShared"`
 		ExpiresAt      *string       `json:"expiresAt"`
 	}
@@ -62,6 +65,12 @@ func (a *api) createAppToken(w http.ResponseWriter, r *http.Request) error {
 	}
 	n := apptokens.NewToken{Name: body.Name, App: body.App, RootID: body.RootID, RootCategoryID: body.RootCategoryID,
 		RootProjectID: body.RootProjectID, IncludeShared: body.IncludeShared}
+	if body.NoteScope != nil {
+		n.NoteScope = apptokens.NoteScope(*body.NoteScope)
+		if n.NoteScope == "" {
+			return appTokensError(apptokens.ErrInvalidNoteScope)
+		}
+	}
 	if body.ExpiresAt != nil {
 		t, err := time.Parse(time.RFC3339, *body.ExpiresAt)
 		if err != nil {
@@ -82,9 +91,9 @@ func (a *api) createAppToken(w http.ResponseWriter, r *http.Request) error {
 }
 
 // updateAppToken changes the root folder (rootId), the root category
-// (rootCategoryId, null for all notes), the root project (rootProjectId,
-// null for all projects) and whether shared items are included
-// (includeShared) of an active token. Nothing else of a
+// (rootCategoryId, null for all notes), the note scope of a CalDAV token
+// (noteScope), the root project (rootProjectId, null for all projects) and
+// whether shared items are included (includeShared) of an active token. Nothing else of a
 // token can be changed.
 func (a *api) updateAppToken(w http.ResponseWriter, r *http.Request) error {
 	body, err := decodeFields(r, maxBodyBytes, invalid("invalid_request", "The request body is too large"))
@@ -103,6 +112,16 @@ func (a *api) updateAppToken(w http.ResponseWriter, r *http.Request) error {
 		return err
 	} else if ok {
 		p.RootCategoryID = &category
+	}
+	var scope *string
+	badScope := appTokensError(apptokens.ErrInvalidNoteScope)
+	if ok, err := field(body, "noteScope", &scope, badScope); err != nil {
+		return err
+	} else if ok && (scope == nil || *scope == "") {
+		return badScope
+	} else if ok {
+		s := apptokens.NoteScope(*scope)
+		p.NoteScope = &s
 	}
 	var project *string
 	if ok, err := field(body, "rootProjectId", &project, appTokensError(apptokens.ErrInvalidRootProject)); err != nil {

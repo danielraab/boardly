@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"boardly/internal/ical"
-	"boardly/internal/todos"
 )
 
 // report answers REPORT on a collection: calendar-multiget, calendar-query
@@ -43,9 +42,9 @@ func (q *request) report() error {
 	return errSupportedReport
 }
 
-func (q *request) multiget(c todos.DavCollection, body *node, sel selection) error {
+func (q *request) multiget(c collection, body *node, sel selection) error {
 	var out []response
-	base := collectionHref(q.p.UserID, c.ID)
+	base := collectionHref(q.p.UserID, c.id)
 	for _, h := range body.children(nsDAV, "href") {
 		raw := strings.TrimSpace(h.Text)
 		u, err := url.Parse(raw)
@@ -54,25 +53,25 @@ func (q *request) multiget(c todos.DavCollection, body *node, sel selection) err
 			continue
 		}
 		t := parsePath(u.Path)
-		if t.kind != kindTodo || t.userID != q.p.UserID || t.project != c.ID {
+		if t.kind != kindResource || t.userID != q.p.UserID || t.collection != c.id {
 			out = append(out, response{href: raw, status: 404})
 			continue
 		}
-		todo, err := q.h.Todos.DavTodo(q.ctx, c.ID, t.name)
-		if errors.Is(err, todos.ErrNotFound) {
+		r, err := q.resource(c, t.name)
+		if errors.Is(err, errNotFound) {
 			out = append(out, response{href: base + url.PathEscape(t.name), status: 404})
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		out = append(out, q.answer(todoHref(q.p.UserID, c.ID, todo.DavName), q.todoProps(todo, c), sel))
+		out = append(out, q.answer(resourceHref(q.p.UserID, c.id, r.name), q.resourceProps(r, c), sel))
 	}
 	writeMultistatus(q.w, out, "")
 	return nil
 }
 
-func (q *request) query(c todos.DavCollection, body *node, sel selection) error {
+func (q *request) query(c collection, body *node, sel selection) error {
 	filter := body.child(nsCalDAV, "filter")
 	if filter == nil {
 		return errValidFilter
@@ -83,18 +82,18 @@ func (q *request) query(c todos.DavCollection, body *node, sel selection) error 
 	if err := checkFilter(filter); err != nil {
 		return err
 	}
-	list, err := q.h.Todos.DavTodos(q.ctx, c.ID)
+	list, err := q.resources(c)
 	if err != nil {
 		return err
 	}
 	out := []response{}
-	for _, t := range list {
-		comps, err := ical.Decode(renderTodo(t))
+	for _, r := range list {
+		comps, err := ical.Decode(ical.Encode(r.cal()))
 		if err != nil || len(comps) != 1 {
 			continue
 		}
 		if matchFilter(filter, comps[0]) {
-			out = append(out, q.answer(todoHref(q.p.UserID, c.ID, t.DavName), q.todoProps(t, c), sel))
+			out = append(out, q.answer(resourceHref(q.p.UserID, c.id, r.name), q.resourceProps(r, c), sel))
 		}
 	}
 	writeMultistatus(q.w, out, "")
@@ -102,7 +101,7 @@ func (q *request) query(c todos.DavCollection, body *node, sel selection) error 
 }
 
 // syncCollection answers sync-collection (RFC 6578) with sync-level 1.
-func (q *request) syncCollection(c todos.DavCollection, body *node, sel selection) error {
+func (q *request) syncCollection(c collection, body *node, sel selection) error {
 	if lvl := body.child(nsDAV, "sync-level"); lvl != nil && strings.TrimSpace(lvl.Text) != "1" {
 		return errBadRequest
 	}
@@ -112,31 +111,31 @@ func (q *request) syncCollection(c todos.DavCollection, body *node, sel selectio
 	}
 	out := []response{}
 	if token == "" {
-		list, err := q.h.Todos.DavTodos(q.ctx, c.ID)
+		list, err := q.resources(c)
 		if err != nil {
 			return err
 		}
-		for _, t := range list {
-			out = append(out, q.answer(todoHref(q.p.UserID, c.ID, t.DavName), q.todoProps(t, c), sel))
+		for _, r := range list {
+			out = append(out, q.answer(resourceHref(q.p.UserID, c.id, r.name), q.resourceProps(r, c), sel))
 		}
-		writeMultistatus(q.w, out, syncToken(c.ID, c.CTag))
+		writeMultistatus(q.w, out, syncToken(c.id, c.ctag))
 		return nil
 	}
-	since, ok := parseSyncToken(token, c.ID)
-	if !ok || since > c.CTag || since < c.Pruned {
+	since, ok := parseSyncToken(token, c.id)
+	if !ok || since > c.ctag || since < c.pruned {
 		return errValidSyncToken
 	}
-	changed, removed, err := q.h.Todos.DavChanges(q.ctx, c.ID, since)
+	changed, removed, err := q.changes(c, since)
 	if err != nil {
 		return err
 	}
-	for _, t := range changed {
-		out = append(out, q.answer(todoHref(q.p.UserID, c.ID, t.DavName), q.todoProps(t, c), sel))
+	for _, r := range changed {
+		out = append(out, q.answer(resourceHref(q.p.UserID, c.id, r.name), q.resourceProps(r, c), sel))
 	}
 	for _, name := range removed {
-		out = append(out, response{href: todoHref(q.p.UserID, c.ID, name), status: 404})
+		out = append(out, response{href: resourceHref(q.p.UserID, c.id, name), status: 404})
 	}
-	writeMultistatus(q.w, out, syncToken(c.ID, max(c.CTag, since)))
+	writeMultistatus(q.w, out, syncToken(c.id, max(c.ctag, since)))
 	return nil
 }
 

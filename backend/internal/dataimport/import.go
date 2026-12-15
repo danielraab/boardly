@@ -630,7 +630,12 @@ func (r *run) importNotes(q db.Querier) error {
 		notesIn[category] = append(notesIn[category], notes.ImportNote{
 			Title: n.Title, Content: content, CreatedAt: parseTime(n.CreatedAt), UpdatedAt: parseTime(n.UpdatedAt),
 			Archived: n.Archived, Pinned: n.Pinned, SourceID: n.ID, Icon: r.icon(n.Icon), Color: n.Color,
+			Journal: n.JournalStart,
 		})
+		if c := n.Calendar; c != nil {
+			list := notesIn[category]
+			list[len(list)-1].Calendar = &notes.ImportCalendar{UID: c.UID, ResourceName: c.ResourceName, Data: c.Data}
+		}
 	}
 	var build func(c export.Category) notes.ImportCategory
 	build = func(c export.Category) notes.ImportCategory {

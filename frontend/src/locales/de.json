@@ -191,12 +191,14 @@
 				"rootCategoryInvalid": "Wähle eine deiner Kategorien.",
 				"includeShared": "Mit mir geteilte Notizen einbeziehen",
 				"includeSharedHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Sie bleiben in den Kategorien ihrer Besitzer.",
-				"caldavHint": "Für Aufgaben-Apps wie Tasks.org, Thunderbird oder Apple Erinnerungen. Sie sehen nur Aufgaben.",
+				"caldavHint": "Für Aufgaben- und Notiz-Apps wie Tasks.org, jtx Board, Thunderbird oder Apple Erinnerungen. Sie sehen Aufgaben, und Notizen, wenn du unten welche wählst.",
 				"rootProject": "Projekte",
 				"rootProjectHint": "Die App sieht dieses Projekt und die Projekte darin, jedes als eigene Liste. Neue Listen aus der App werden hier angelegt.",
 				"rootProjectInvalid": "Wähle eines deiner Projekte.",
-				"includeSharedProjects": "Mit mir geteilte Projekte einbeziehen",
-				"includeSharedProjectsHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Ihre Namen zeigen den Besitzer."
+				"noteScope": "Notizen",
+				"noteScopeHint": "Jede Kategorie wird zu einer eigenen Liste von Journaleinträgen. Notizen ohne Kategorie stehen in der Liste „Notes“. Archivierte Notizen und Anhänge werden nicht synchronisiert.",
+				"includeSharedProjects": "Mit mir geteilte Projekte und Notizen einbeziehen",
+				"includeSharedProjectsHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Ihre Namen zeigen den Besitzer. Geteilte Notizen nur mit einer Auswahl an Notizen."
 			},
 			"secret": {
 				"title": "App verbunden",
@@ -212,6 +214,7 @@
 				"password": "Passwort"
 			},
 			"allNotes": "Alle Notizen",
+			"noNotes": "Keine Notizen",
 			"deletedCategory": "Gelöschte Kategorie",
 			"edit": "{{name}} bearbeiten",
 			"editForm": {
@@ -224,7 +227,7 @@
 			"sharedIncluded": "Inkl. geteilter Notizen",
 			"allProjects": "Alle Projekte",
 			"deletedProject": "Gelöschtes Projekt",
-			"sharedProjectsIncluded": "Inkl. geteilter Projekte"
+			"sharedProjectsIncluded": "Inkl. geteilter Inhalte"
 		},
 		"import": {
 			"title": "Importieren",

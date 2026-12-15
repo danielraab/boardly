@@ -118,28 +118,7 @@ func NoteMarkdownAttachments(origin string, n Note) *MarkdownAttachments {
 // UserMarkdownAttachments returns all of the user's attachments, for reading
 // Markdown that may refer to any of them.
 func (s *Store) UserMarkdownAttachments(ctx context.Context, userID, origin string) (*MarkdownAttachments, error) {
-	rows, err := s.DB.QueryContext(ctx,
-		`SELECT id, name, content_type, size, created_at FROM attachments WHERE user_id = ?`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	m := &MarkdownAttachments{Origin: origin, ByID: map[string]NoteAttachment{}}
-	for rows.Next() {
-		var (
-			a       NoteAttachment
-			created string
-		)
-		if err := rows.Scan(&a.ID, &a.Name, &a.ContentType, &a.Size, &created); err != nil {
-			return nil, err
-		}
-		if a.CreatedAt, err = db.ParseTime(created); err != nil {
-			return nil, err
-		}
-		a.URL = attachments.URL(a.ID, a.Name)
-		m.ByID[a.ID] = a
-	}
-	return m, rows.Err()
+	return s.userAttachments(ctx, s.DB, userID, origin)
 }
 
 // attachmentPathRe matches the path of an attachment URL.

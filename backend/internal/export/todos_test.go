@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"boardly/internal/notes"
 	"boardly/internal/todos"
 )
 
@@ -151,3 +152,50 @@ func TestDocumentTodoCalendar(t *testing.T) {
 		t.Errorf("calendar not exported as null for a web todo: %s", data)
 	}
 }
+
+func TestDocumentNoteCalendar(t *testing.T) {
+	f := newFixture(t)
+	ns := notes.NewStore(f.db)
+	web, err := ns.CreateNote(f.ctx, f.ann.ID, notes.NewNote{Title: ptrTo("Groceries")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := ns.DavCollection(f.ctx, notes.Scope{UserID: f.ann.ID, Mode: notes.ScopeAll}, notes.DavNotesID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := "BEGIN:VCALENDAR\r\nBEGIN:VJOURNAL\r\nCATEGORIES:meeting\r\nEND:VJOURNAL\r\nEND:VCALENDAR\r\n"
+	if _, err := ns.DavPut(f.ctx, f.ann.ID, all, "standup.ics", notes.DavNoteInput{UID: "abc", Title: ptrTo("Standup"), Extra: &extra,
+		Journal: &notes.JournalStart{Date: "2026-12-15"}}, func(string) bool { return true }, func(*notes.DavNote) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := f.s.Document(f.ctx, f.ann.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Version != 5 {
+		t.Errorf("version %d", doc.Version)
+	}
+	for _, n := range doc.Notes {
+		switch {
+		case n.ID == web.ID:
+			if n.Calendar != nil || n.JournalStart != nil {
+				t.Errorf("web note: %+v %+v", n.Calendar, n.JournalStart)
+			}
+		case *n.Title == "Standup":
+			if c := n.Calendar; c == nil || c.UID != "abc" || c.ResourceName != "standup.ics" || c.Data == nil || !strings.Contains(*c.Data, "CATEGORIES:meeting") {
+				t.Errorf("calendar = %+v", c)
+			}
+			if j := n.JournalStart; j == nil || j.Date != "2026-12-15" || j.Time != nil || j.TimeZone != nil {
+				t.Errorf("journal = %+v", j)
+			}
+		}
+	}
+	data, err := json.Marshal(doc.Notes)
+	if err != nil || !strings.Contains(string(data), `"journalStart":null,"calendar":null`) ||
+		!strings.Contains(string(data), `"journalStart":{"date":"2026-12-15","time":null,"timeZone":null}`) {
+		t.Errorf("notes JSON: %s %v", data, err)
+	}
+}
+
+func ptrTo[T any](v T) *T { return &v }

@@ -28,6 +28,7 @@ import {
 	createAppToken,
 	serverAddress,
 } from "./appTokens/api";
+import { type CalDavNotes, NoteScopeField } from "./appTokens/NoteScopeField";
 import { RootProjectField } from "./appTokens/RootProjectField";
 
 const MAX_NAME = 100;
@@ -77,8 +78,8 @@ function expiresAt(expiry: Expiry, customDate: string, now = new Date()) {
 
 /**
  * "Connect app": asks for the token's name, app, root folder (Karakeep and
- * Linkwarden), root category (Karakeep and Memos) or root project (CalDAV)
- * and expiry, then shows the new secret once. Closing the dialog forgets the
+ * Linkwarden), root category (Karakeep and Memos) or root project and note
+ * scope (CalDAV) and expiry, then shows the new secret once. Closing the dialog forgets the
  * secret.
  */
 export function CreateAppTokenDialog() {
@@ -125,6 +126,10 @@ function FormStep({
 	const [rootId, setRootId] = useState("");
 	const [rootCategoryId, setRootCategoryId] = useState<string | null>(null);
 	const [rootProjectId, setRootProjectId] = useState<string | null>(null);
+	const [calDavNotes, setCalDavNotes] = useState<CalDavNotes>({
+		scope: "none",
+		rootCategoryId: null,
+	});
 	const [includeShared, setIncludeShared] = useState(false);
 	const [expiry, setExpiry] = useState<Expiry>("90d");
 	const [customDate, setCustomDate] = useState("");
@@ -137,7 +142,16 @@ function FormStep({
 				app,
 				...(appHasRoot(app) ? { rootId } : {}),
 				...(appHasNotes(app) ? { rootCategoryId, includeShared } : {}),
-				...(appHasProjects(app) ? { rootProjectId, includeShared } : {}),
+				...(appHasProjects(app)
+					? {
+							rootProjectId,
+							noteScope: calDavNotes.scope,
+							...(calDavNotes.scope === "category"
+								? { rootCategoryId: calDavNotes.rootCategoryId }
+								: {}),
+							includeShared,
+						}
+					: {}),
 				expiresAt: expires ? expires.toISOString() : null,
 			}),
 		onSuccess: (token) => {
@@ -239,6 +253,13 @@ function FormStep({
 						id="app-token-root-project"
 						value={rootProjectId}
 						onChange={setRootProjectId}
+					/>
+				)}
+				{appHasProjects(app) && (
+					<NoteScopeField
+						id="app-token-note-scope"
+						value={calDavNotes}
+						onChange={setCalDavNotes}
 					/>
 				)}
 				{(appHasNotes(app) || appHasProjects(app)) && (
@@ -361,7 +382,7 @@ export function RootCategoryField({
 
 /**
  * The checkbox "Include notes shared with me" of Karakeep and Memos tokens,
- * or "Include projects shared with me" of CalDAV tokens.
+ * or "Include projects and notes shared with me" of CalDAV tokens.
  */
 export function IncludeSharedField({
 	id,

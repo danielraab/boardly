@@ -64,3 +64,11 @@
 
 - [x] 9.1 Run the backend checks and tests, then the frontend checks and tests
 - [x] 9.2 Add a "CalDAV sync" section to `README.md`: setup in DAVx⁵, Thunderbird and Apple Reminders, what is synced, recurring todos, and known limits (order, nested lists shown flat, parents must exist first)
+
+## 10. Sections as extended status (jtx Board)
+
+- [x] 10.1 Write the section title as `X-STATUS` in the VTODO, and add `X-STATUS` to the mapped properties so a stored value is never written twice
+- [x] 10.2 On `PUT`, let a non-empty `X-STATUS` that differs from the current section's title choose or create the section of a top-level todo, as in "Sections as extended status"; ignore it on subtasks
+- [x] 10.3 Give the todos of a section new revisions when the section is renamed
+- [x] 10.4 Tests for every scenario of "Sections as extended status", including the HTTP tests of a jtx-style move and a sync after a rename
+- [x] 10.5 Mention the jtx Board kanban (columns from extended statuses) in the README's "CalDAV sync" section

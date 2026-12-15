@@ -26,7 +26,8 @@ info:
 
     **CalDAV.** Todos are also served over CalDAV at `/dav/`, with discovery
     through `/.well-known/caldav`, for task apps such as Tasks.org,
-    Thunderbird and Apple Reminders. CalDAV
+    Thunderbird and Apple Reminders, and notes as journals (VJOURNAL) for
+    apps such as jtx Board, when the token has a note scope. CalDAV
     ([RFC 4791](https://www.rfc-editor.org/rfc/rfc4791)) uses WebDAV methods
     and XML bodies, so it isn't described here. It needs a `caldav` app token,
     sent as the password of Basic credentials with any username, or as a
@@ -2567,9 +2568,15 @@ paths:
         tokens can have a root category (null: all notes). CalDAV tokens can
         have a root project (null or left out: all projects), which must be
         one of the user's own projects, else 400 `invalid_root_project`; the
-        same answers a `rootProjectId` for another app. A `rootId` or
-        `rootCategoryId` for a CalDAV token answers 400 `invalid_root` or
-        `invalid_root_category`. Deleting the root project revokes the token.
+        same answers a `rootProjectId` for another app. CalDAV tokens also
+        have a note scope (`noteScope`, `none` when left out): `all`, or
+        `category` with one of the user's categories as `rootCategoryId`.
+        Another `noteScope`, or one for another app, answers 400
+        `invalid_request`; `category` without a category of the user, or a
+        `rootCategoryId` with another scope, answers 400
+        `invalid_root_category`. A `rootId` for a CalDAV token answers 400
+        `invalid_root`. Deleting the root project or the root category
+        revokes the token.
       requestBody:
         required: true
         content:
@@ -2581,9 +2588,10 @@ paths:
                 name: { type: string, minLength: 1, maxLength: 100 }
                 app: { $ref: "#/components/schemas/AppName" }
                 rootId: { type: string }
-                rootCategoryId: { type: [string, "null"] }
+                rootCategoryId: { type: [string, "null"], description: "Karakeep and Memos: the root category, null for all notes. CalDAV: the root category of the note scope `category`." }
                 rootProjectId: { type: [string, "null"], description: "CalDAV only: the root project, with its subprojects. Null for all projects." }
-                includeShared: { type: boolean, default: false, description: "Karakeep and Memos: also reach the notes shared with the user. CalDAV: also reach the projects shared with the user." }
+                noteScope: { type: string, enum: [none, all, category], default: none, description: "CalDAV only: which notes the token reaches as journals." }
+                includeShared: { type: boolean, default: false, description: "Karakeep and Memos: also reach the notes shared with the user. CalDAV: also reach the projects and notes shared with the user." }
                 expiresAt: { type: [string, "null"], format: date-time }
       responses:
         "201":
@@ -2605,7 +2613,7 @@ paths:
       - $ref: "#/components/parameters/id"
     patch:
       tags: [App tokens]
-      summary: Change an active token's root folder, root category, root project or shared items
+      summary: Change an active token's root folder, root category, note scope, root project or shared items
       requestBody:
         required: true
         content:
@@ -2614,7 +2622,8 @@ paths:
               type: object
               properties:
                 rootId: { type: [string, "null"] }
-                rootCategoryId: { type: [string, "null"] }
+                rootCategoryId: { type: [string, "null"], description: "For CalDAV with `noteScope` `category`, or alone to make the scope `category`." }
+                noteScope: { type: string, enum: [none, all, category], description: "CalDAV only, else 400 `invalid_request`. `category` needs `rootCategoryId`." }
                 rootProjectId: { type: [string, "null"], description: "CalDAV only; null for all projects. Else 400 `invalid_root_project`." }
                 includeShared: { type: boolean, description: "Karakeep, Memos and CalDAV only." }
       responses:
@@ -3480,7 +3489,7 @@ components:
         noteScope: { type: string, enum: [all, category, none] }
         rootCategoryId: { type: [string, "null"] }
         rootProjectId: { type: [string, "null"], description: "The root project of a CalDAV token. Null for all projects, when the root project was deleted, and for other apps." }
-        includeShared: { type: boolean, description: "Whether the app also reaches the notes (CalDAV: the projects) shared with the user." }
+        includeShared: { type: boolean, description: "Whether the app also reaches the notes (CalDAV: the projects and notes) shared with the user." }
         createdAt: { type: string, format: date-time }
         lastUsedAt: { type: [string, "null"], format: date-time }
         expiresAt: { type: [string, "null"], format: date-time }

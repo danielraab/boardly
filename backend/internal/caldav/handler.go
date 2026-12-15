@@ -1,6 +1,7 @@
 // Package caldav serves todo projects as CalDAV calendar collections of
-// VTODOs (RFC 4791 on WebDAV, RFC 4918), with sync (RFC 6578). Requests come
-// authenticated: the caller puts the Principal into the context.
+// VTODOs, and note categories as collections of VJOURNALs (RFC 4791 on
+// WebDAV, RFC 4918), with sync (RFC 6578). Requests come authenticated: the
+// caller puts the Principal into the context.
 package caldav
 
 import (
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"boardly/internal/ical"
+	"boardly/internal/notes"
 	"boardly/internal/todos"
 )
 
@@ -26,13 +28,16 @@ const Prefix = "/dav/"
 // WellKnown is the discovery path of RFC 6764.
 const WellKnown = "/.well-known/caldav"
 
-// Principal is the authenticated user with their token's scope.
+// Principal is the authenticated user with their token's scopes.
 type Principal struct {
 	UserID string
 	Email  string
 	Name   *string
 	Slug   string
 	Scope  todos.DavScope
+	// Notes is the token's note scope; its Mode is notes.ScopeNone for a
+	// token without notes.
+	Notes notes.Scope
 }
 
 type principalKey struct{}
@@ -50,7 +55,10 @@ func principalFrom(ctx context.Context) (Principal, bool) {
 // Handler serves CalDAV.
 type Handler struct {
 	Todos *todos.Store
-	Now   func() time.Time
+	Notes *notes.Store
+	// Origin is the start of the attachment URLs in note descriptions.
+	Origin string
+	Now    func() time.Time
 }
 
 // kind is the kind of resource a path names.
@@ -62,15 +70,15 @@ const (
 	kindPrincipal
 	kindHome
 	kindCollection
-	kindTodo
+	kindResource
 )
 
 // target is a parsed request path.
 type target struct {
-	kind    kind
-	userID  string
-	project string // collection ID, or the new name for MKCALENDAR
-	name    string // resource name
+	kind       kind
+	userID     string
+	collection string // collection ID, or the new name for MKCALENDAR
+	name       string // resource name
 }
 
 // parsePath reads a path below Prefix. It doesn't check existence.
@@ -98,9 +106,9 @@ func parsePath(p string) target {
 	case parts[0] == "calendars" && len(parts) == 2:
 		return target{kind: kindHome, userID: parts[1]}
 	case parts[0] == "calendars" && len(parts) == 3:
-		return target{kind: kindCollection, userID: parts[1], project: parts[2]}
+		return target{kind: kindCollection, userID: parts[1], collection: parts[2]}
 	case parts[0] == "calendars" && len(parts) == 4 && !trailing:
-		return target{kind: kindTodo, userID: parts[1], project: parts[2], name: parts[3]}
+		return target{kind: kindResource, userID: parts[1], collection: parts[2], name: parts[3]}
 	}
 	return target{}
 }
@@ -109,15 +117,188 @@ func principalHref(userID string) string {
 	return Prefix + "principals/" + url.PathEscape(userID) + "/"
 }
 func homeHref(userID string) string { return Prefix + "calendars/" + url.PathEscape(userID) + "/" }
-func collectionHref(userID, projectID string) string {
-	return homeHref(userID) + url.PathEscape(projectID) + "/"
+func collectionHref(userID, collectionID string) string {
+	return homeHref(userID) + url.PathEscape(collectionID) + "/"
 }
-func todoHref(userID, projectID, name string) string {
-	return collectionHref(userID, projectID) + url.PathEscape(name)
+func resourceHref(userID, collectionID, name string) string {
+	return collectionHref(userID, collectionID) + url.PathEscape(name)
 }
 
 // etag is a todo's strong ETag.
 func etag(t todos.Todo) string { return `"` + strconv.FormatInt(t.DavRevision, 10) + `"` }
+
+// noteETag is a note's strong ETag for the viewer.
+func noteETag(n notes.DavNote) string { return `"` + strconv.FormatInt(n.Revision, 10) + `"` }
+
+// collection is a calendar collection: a todo project or a note collection.
+type collection struct {
+	id          string
+	displayName string
+	color       *string
+	order       int
+	ctag        int64
+	pruned      int64
+	// journal is true for note collections.
+	journal bool
+	// canEdit is whether the viewer may write into the collection.
+	canEdit bool
+	// bind is whether the viewer may add resources (false for "Shared
+	// notes").
+	bind bool
+	todo todos.DavCollection
+	note notes.DavCollection
+}
+
+func todoCollection(c todos.DavCollection) collection {
+	return collection{id: c.ID, displayName: c.DisplayName, color: c.Color, order: c.Order, ctag: c.CTag, pruned: c.Pruned,
+		canEdit: c.Level.CanEdit(), bind: c.Level.CanEdit(), todo: c}
+}
+
+func noteCollection(c notes.DavCollection, offset int) collection {
+	shared := c.ID == notes.DavSharedNotesID
+	return collection{id: c.ID, displayName: c.DisplayName, color: c.Color, order: offset + c.Order, ctag: c.CTag, pruned: c.Pruned,
+		journal: true, canEdit: shared || c.Level.CanEdit(), bind: !shared && c.Level.CanEdit(), note: c}
+}
+
+func (c collection) component() string {
+	if c.journal {
+		return "VJOURNAL"
+	}
+	return "VTODO"
+}
+
+// resource is a todo or note of a collection.
+type resource struct {
+	name    string
+	tag     string
+	updated time.Time
+	canEdit bool
+	cal     func() *ical.Component
+}
+
+func (q *request) todoResource(t todos.Todo, c collection) resource {
+	return resource{name: t.DavName, tag: etag(t), updated: t.UpdatedAt, canEdit: c.canEdit,
+		cal: func() *ical.Component { return todoCalendar(t) }}
+}
+
+func (q *request) noteResource(n notes.DavNote) resource {
+	return resource{name: n.Name, tag: noteETag(n), updated: n.UpdatedAt, canEdit: n.Level.CanEdit(),
+		cal: func() *ical.Component { return journalCalendar(n, q.h.Origin) }}
+}
+
+// collections returns the principal's collections: the projects, then the
+// note collections.
+func (q *request) collections() ([]collection, error) {
+	projects, err := q.h.Todos.DavCollections(q.ctx, q.p.UserID, q.p.Scope)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]collection, 0, len(projects))
+	for _, c := range projects {
+		out = append(out, todoCollection(c))
+	}
+	if q.h.Notes == nil {
+		return out, nil
+	}
+	list, err := q.h.Notes.DavCollections(q.ctx, q.noteScope())
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range list {
+		out = append(out, noteCollection(c, len(projects)))
+	}
+	return out, nil
+}
+
+func (q *request) noteScope() notes.Scope {
+	sc := q.p.Notes
+	sc.UserID = q.p.UserID
+	return sc
+}
+
+// collection returns the principal's collection id, or errNotFound.
+func (q *request) collection(id string) (collection, error) {
+	all, err := q.collections()
+	if err != nil {
+		return collection{}, err
+	}
+	for _, c := range all {
+		if c.id == id {
+			return c, nil
+		}
+	}
+	return collection{}, errNotFound
+}
+
+// resources returns the resources of a collection.
+func (q *request) resources(c collection) ([]resource, error) {
+	var out []resource
+	if c.journal {
+		list, err := q.h.Notes.DavNotes(q.ctx, q.p.UserID, c.note)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range list {
+			out = append(out, q.noteResource(n))
+		}
+		return out, nil
+	}
+	list, err := q.h.Todos.DavTodos(q.ctx, c.id)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range list {
+		out = append(out, q.todoResource(t, c))
+	}
+	return out, nil
+}
+
+// resource returns the resource of a collection with the name, or
+// errNotFound.
+func (q *request) resource(c collection, name string) (resource, error) {
+	if c.journal {
+		n, err := q.h.Notes.DavNote(q.ctx, q.p.UserID, c.note, name)
+		if errors.Is(err, notes.ErrNotFound) {
+			return resource{}, errNotFound
+		}
+		if err != nil {
+			return resource{}, err
+		}
+		return q.noteResource(n), nil
+	}
+	t, err := q.h.Todos.DavTodo(q.ctx, c.id, name)
+	if errors.Is(err, todos.ErrNotFound) {
+		return resource{}, errNotFound
+	}
+	if err != nil {
+		return resource{}, err
+	}
+	return q.todoResource(t, c), nil
+}
+
+// changes returns the resources of a collection changed after since, and
+// the names of those removed after it.
+func (q *request) changes(c collection, since int64) ([]resource, []string, error) {
+	var out []resource
+	if c.journal {
+		changed, removed, err := q.h.Notes.DavChanges(q.ctx, q.p.UserID, c.note, since)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, n := range changed {
+			out = append(out, q.noteResource(n))
+		}
+		return out, removed, nil
+	}
+	changed, removed, err := q.h.Todos.DavChanges(q.ctx, c.id, since)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, t := range changed {
+		out = append(out, q.todoResource(t, c))
+	}
+	return out, removed, nil
+}
 
 // request bundles what a method needs.
 type request struct {
@@ -189,12 +370,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // resolved is the resource a path names, after checking it exists in the
 // principal's scope.
 type resolved struct {
-	collection todos.DavCollection
-	todo       todos.Todo
+	collection collection
+	resource   resource
 }
 
 // resolve checks that the target exists for the principal. Paths of other
-// users, unknown paths, and projects outside the scope are errNotFound.
+// users, unknown paths, and collections outside the scope are errNotFound.
 func (q *request) resolve() (resolved, error) {
 	switch q.t.kind {
 	case kindRoot:
@@ -204,27 +385,19 @@ func (q *request) resolve() (resolved, error) {
 			return resolved{}, errNotFound
 		}
 		return resolved{}, nil
-	case kindCollection, kindTodo:
+	case kindCollection, kindResource:
 		if q.t.userID != q.p.UserID {
 			return resolved{}, errNotFound
 		}
-		c, err := q.h.Todos.DavCollection(q.ctx, q.p.UserID, q.p.Scope, q.t.project)
-		if errors.Is(err, todos.ErrNotFound) {
-			return resolved{}, errNotFound
-		}
+		c, err := q.collection(q.t.collection)
 		if err != nil {
 			return resolved{}, err
 		}
 		out := resolved{collection: c}
-		if q.t.kind == kindTodo {
-			t, err := q.h.Todos.DavTodo(q.ctx, c.ID, q.t.name)
-			if errors.Is(err, todos.ErrNotFound) {
-				return out, errNotFound
-			}
-			if err != nil {
+		if q.t.kind == kindResource {
+			if out.resource, err = q.resource(c, q.t.name); err != nil {
 				return out, err
 			}
-			out.todo = t
 		}
 		return out, nil
 	}
@@ -240,7 +413,7 @@ func (q *request) allow() string {
 		return "OPTIONS, PROPFIND, PROPPATCH, MKCALENDAR"
 	case kindCollection:
 		return "OPTIONS, PROPFIND, PROPPATCH, REPORT, DELETE, MKCALENDAR"
-	case kindTodo:
+	case kindResource:
 		return "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MOVE"
 	}
 	return "OPTIONS"
@@ -248,7 +421,7 @@ func (q *request) allow() string {
 
 func (q *request) options() error {
 	if _, err := q.resolve(); err != nil {
-		if !(errors.Is(err, errNotFound) && (q.t.kind == kindTodo || q.t.kind == kindCollection)) {
+		if !(errors.Is(err, errNotFound) && (q.t.kind == kindResource || q.t.kind == kindCollection)) {
 			return err
 		}
 	}
@@ -293,27 +466,29 @@ func (q *request) propfind() error {
 	case kindHome:
 		out = append(out, q.answer(homeHref(q.p.UserID), q.homeProps(), sel))
 		if depth == "1" {
-			list, err := q.h.Todos.DavCollections(q.ctx, q.p.UserID, q.p.Scope)
+			list, err := q.collections()
 			if err != nil {
 				return err
 			}
 			for _, c := range list {
-				out = append(out, q.answer(collectionHref(q.p.UserID, c.ID), q.collectionProps(c), sel))
+				out = append(out, q.answer(collectionHref(q.p.UserID, c.id), q.collectionProps(c), sel))
 			}
 		}
 	case kindCollection:
-		out = append(out, q.answer(collectionHref(q.p.UserID, res.collection.ID), q.collectionProps(res.collection), sel))
+		c := res.collection
+		out = append(out, q.answer(collectionHref(q.p.UserID, c.id), q.collectionProps(c), sel))
 		if depth == "1" {
-			list, err := q.h.Todos.DavTodos(q.ctx, res.collection.ID)
+			list, err := q.resources(c)
 			if err != nil {
 				return err
 			}
-			for _, t := range list {
-				out = append(out, q.answer(todoHref(q.p.UserID, t.ProjectID, t.DavName), q.todoProps(t, res.collection), sel))
+			for _, r := range list {
+				out = append(out, q.answer(resourceHref(q.p.UserID, c.id, r.name), q.resourceProps(r, c), sel))
 			}
 		}
-	case kindTodo:
-		out = append(out, q.answer(todoHref(q.p.UserID, res.todo.ProjectID, res.todo.DavName), q.todoProps(res.todo, res.collection), sel))
+	case kindResource:
+		c := res.collection
+		out = append(out, q.answer(resourceHref(q.p.UserID, c.id, res.resource.name), q.resourceProps(res.resource, c), sel))
 	}
 	writeMultistatus(q.w, out, "")
 	return nil
@@ -394,12 +569,29 @@ func readPrivileges() string {
 	return "<D:privilege><D:read/></D:privilege>"
 }
 
-func writePrivileges() string {
+func privilegeList(names ...string) string {
 	var b strings.Builder
-	for _, p := range []string{"read", "write", "write-content", "write-properties", "bind", "unbind"} {
+	for _, p := range names {
 		b.WriteString("<D:privilege><D:" + p + "/></D:privilege>")
 	}
 	return b.String()
+}
+
+func writePrivileges() string {
+	return privilegeList("read", "write", "write-content", "write-properties", "bind", "unbind")
+}
+
+// collectionPrivileges is the privilege set of a collection: read only,
+// writing its resources without adding or removing any ("Shared notes"), or
+// everything.
+func collectionPrivileges(c collection) string {
+	switch {
+	case c.bind:
+		return writePrivileges()
+	case c.canEdit:
+		return privilegeList("read", "write", "write-content", "write-properties")
+	}
+	return readPrivileges()
 }
 
 func (q *request) rootProps() []prop {
@@ -442,13 +634,13 @@ func reportSet(names ...string) string {
 }
 
 // syncToken is the sync-token of a collection at a revision.
-func syncToken(projectID string, rev int64) string {
-	return nsBoardly + "sync/" + url.PathEscape(projectID) + "/" + strconv.FormatInt(rev, 10)
+func syncToken(collectionID string, rev int64) string {
+	return nsBoardly + "sync/" + url.PathEscape(collectionID) + "/" + strconv.FormatInt(rev, 10)
 }
 
-// parseSyncToken returns the revision of a token issued for the project.
-func parseSyncToken(token, projectID string) (int64, bool) {
-	prefix := nsBoardly + "sync/" + url.PathEscape(projectID) + "/"
+// parseSyncToken returns the revision of a token issued for the collection.
+func parseSyncToken(token, collectionID string) (int64, bool) {
+	prefix := nsBoardly + "sync/" + url.PathEscape(collectionID) + "/"
 	if !strings.HasPrefix(token, prefix) {
 		return 0, false
 	}
@@ -456,58 +648,57 @@ func parseSyncToken(token, projectID string) (int64, bool) {
 	return rev, err == nil && rev >= 0
 }
 
-func (q *request) collectionProps(c todos.DavCollection) []prop {
-	privileges := readPrivileges()
-	if c.Level.CanEdit() {
-		privileges = writePrivileges()
-	}
-	ctag := strconv.FormatInt(c.CTag, 10)
+func (q *request) collectionProps(c collection) []prop {
+	ctag := strconv.FormatInt(c.ctag, 10)
 	props := append(q.commonProps(),
 		static(davName("resourcetype"), "<D:collection/><C:calendar/>"),
-		static(davName("displayname"), esc(c.DisplayName)),
+		static(davName("displayname"), esc(c.displayName)),
 		static(davName("owner"), hrefXML(principalHref(q.p.UserID))),
-		static(calName("supported-calendar-component-set"), `<C:comp name="VTODO"/>`),
+		static(calName("supported-calendar-component-set"), `<C:comp name="`+c.component()+`"/>`),
 		static(calName("supported-calendar-data"), `<C:calendar-data content-type="text/calendar" version="2.0"/>`),
 		static(calName("max-resource-size"), strconv.Itoa(MaxResourceSize)),
 		static(davName("supported-report-set"), reportSet("<C:calendar-query/>", "<C:calendar-multiget/>", "<D:sync-collection/>")),
-		static(davName("current-user-privilege-set"), privileges),
-		static(davName("sync-token"), esc(syncToken(c.ID, c.CTag))),
+		static(davName("current-user-privilege-set"), collectionPrivileges(c)),
+		static(davName("sync-token"), esc(syncToken(c.id, c.ctag))),
 		static(csName("getctag"), ctag),
 		static(davName("getetag"), `"`+ctag+`"`),
-		static(icalName("calendar-order"), strconv.Itoa(c.Order)),
+		static(icalName("calendar-order"), strconv.Itoa(c.order)),
 	)
-	if c.Color != nil {
-		if hex, ok := colorHex[*c.Color]; ok {
+	if c.color != nil {
+		if hex, ok := colorHex[*c.color]; ok {
 			props = append(props, static(icalName("calendar-color"), hex))
 		}
 	}
 	return props
 }
 
-func (q *request) todoProps(t todos.Todo, c todos.DavCollection) []prop {
-	data := renderTodo(t)
+func (q *request) resourceProps(r resource, c collection) []prop {
+	data := ical.Encode(r.cal())
 	privileges := readPrivileges()
-	if c.Level.CanEdit() {
-		privileges = writePrivileges()
+	if r.canEdit {
+		privileges = privilegeList("read", "write", "write-content", "write-properties")
+		if c.bind {
+			privileges = writePrivileges()
+		}
 	}
 	return []prop{
 		static(davName("resourcetype"), ""),
-		static(davName("getetag"), esc(etag(t))),
-		static(davName("getcontenttype"), "text/calendar; charset=utf-8; component=VTODO"),
+		static(davName("getetag"), esc(r.tag)),
+		static(davName("getcontenttype"), "text/calendar; charset=utf-8; component="+c.component()),
 		static(davName("getcontentlength"), strconv.Itoa(len(data))),
-		static(davName("getlastmodified"), t.UpdatedAt.UTC().Format(http.TimeFormat)),
+		static(davName("getlastmodified"), r.updated.UTC().Format(http.TimeFormat)),
 		static(davName("current-user-privilege-set"), privileges),
 		{name: calName("calendar-data"), noAll: true, value: func(req *node) string {
 			if req == nil {
 				return esc(string(data))
 			}
-			return esc(string(ical.Encode(pruneCalendar(req, todoCalendar(t)))))
+			return esc(string(ical.Encode(pruneCalendar(req, r.cal()))))
 		}},
 	}
 }
 
-// proppatch answers 207 with 403 for every property: collections and todos
-// can't be changed through properties.
+// proppatch answers 207 with 403 for every property: collections and
+// resources can't be changed through properties.
 func (q *request) proppatch() error {
 	if _, err := q.resolve(); err != nil {
 		return err
@@ -555,7 +746,7 @@ func etagListMatches(list, current string) bool {
 }
 
 func (q *request) get() error {
-	if q.t.kind != kindTodo {
+	if q.t.kind != kindResource {
 		if _, err := q.resolve(); err != nil {
 			return err
 		}
@@ -565,18 +756,18 @@ func (q *request) get() error {
 	if err != nil {
 		return err
 	}
-	tag := etag(res.todo)
+	tag := res.resource.tag
 	if v := q.r.Header.Get("If-None-Match"); v != "" && etagListMatches(v, tag) {
 		q.w.Header().Set("ETag", tag)
 		q.w.WriteHeader(http.StatusNotModified)
 		return nil
 	}
-	data := renderTodo(res.todo)
+	data := ical.Encode(res.resource.cal())
 	h := q.w.Header()
 	h.Set("Content-Type", "text/calendar; charset=utf-8")
 	h.Set("Content-Length", strconv.Itoa(len(data)))
 	h.Set("ETag", tag)
-	h.Set("Last-Modified", res.todo.UpdatedAt.UTC().Format(http.TimeFormat))
+	h.Set("Last-Modified", res.resource.updated.UTC().Format(http.TimeFormat))
 	q.w.WriteHeader(http.StatusOK)
 	if q.r.Method != http.MethodHead {
 		_, _ = q.w.Write(data)
@@ -584,14 +775,14 @@ func (q *request) get() error {
 	return nil
 }
 
-// collectionOf resolves the collection of a todo path for a write: a
+// collectionOf resolves the collection of a resource path for a write: a
 // missing collection is a conflict (RFC 4918 9.7.1).
-func (q *request) collectionOf() (todos.DavCollection, error) {
+func (q *request) collectionOf() (collection, error) {
 	if q.t.userID != q.p.UserID {
-		return todos.DavCollection{}, errNotFound
+		return collection{}, errNotFound
 	}
-	c, err := q.h.Todos.DavCollection(q.ctx, q.p.UserID, q.p.Scope, q.t.project)
-	if errors.Is(err, todos.ErrNotFound) {
+	c, err := q.collection(q.t.collection)
+	if errors.Is(err, errNotFound) {
 		return c, errConflict
 	}
 	return c, err
@@ -602,8 +793,26 @@ func (q *request) inScope(projectID string) bool {
 	return err == nil
 }
 
+// readBody reads a PUT body of type text/calendar.
+func (q *request) readBody() ([]byte, error) {
+	if ct := q.r.Header.Get("Content-Type"); ct != "" {
+		mt, _, err := mime.ParseMediaType(ct)
+		if err != nil || !strings.EqualFold(mt, "text/calendar") {
+			return nil, errSupportedData
+		}
+	}
+	body, err := io.ReadAll(io.LimitReader(q.r.Body, MaxResourceSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > MaxResourceSize {
+		return nil, errMaxResourceSize
+	}
+	return body, nil
+}
+
 func (q *request) put() error {
-	if q.t.kind != kindTodo {
+	if q.t.kind != kindResource {
 		if _, err := q.resolve(); err != nil {
 			return err
 		}
@@ -613,22 +822,16 @@ func (q *request) put() error {
 	if err != nil {
 		return err
 	}
-	href := todoHref(q.p.UserID, c.ID, q.t.name)
-	if !c.Level.CanEdit() {
+	if c.journal {
+		return q.putNote(c)
+	}
+	href := resourceHref(q.p.UserID, c.id, q.t.name)
+	if !c.canEdit {
 		return needPrivileges(href, "write-content")
 	}
-	if ct := q.r.Header.Get("Content-Type"); ct != "" {
-		mt, _, err := mime.ParseMediaType(ct)
-		if err != nil || !strings.EqualFold(mt, "text/calendar") {
-			return errSupportedData
-		}
-	}
-	body, err := io.ReadAll(io.LimitReader(q.r.Body, MaxResourceSize+1))
+	body, err := q.readBody()
 	if err != nil {
 		return err
-	}
-	if len(body) > MaxResourceSize {
-		return errMaxResourceSize
 	}
 	parsed, err := parseTodo(body, q.h.now())
 	if err != nil {
@@ -641,13 +844,13 @@ func (q *request) put() error {
 		}
 		return checkConditions(q.r, tag)
 	}
-	_, created, err := q.h.Todos.DavPut(q.ctx, q.p.UserID, c.ID, q.t.name, parsed.DavInput, q.inScope, check)
+	_, created, err := q.h.Todos.DavPut(q.ctx, q.p.UserID, c.id, q.t.name, parsed.DavInput, q.inScope, check)
 	var conflict *todos.UIDConflictError
 	switch {
 	case errors.As(err, &conflict):
 		other := ""
 		if conflict.ProjectID != "" {
-			other = todoHref(q.p.UserID, conflict.ProjectID, conflict.DavName)
+			other = resourceHref(q.p.UserID, conflict.ProjectID, conflict.DavName)
 		}
 		return noUIDConflict(other)
 	case errors.Is(err, todos.ErrInvalidParent):
@@ -661,20 +864,25 @@ func (q *request) put() error {
 	case err != nil:
 		return err
 	}
-	// Boardly always normalises what it stores, so the response carries no
-	// ETag and clients fetch the todo again.
+	q.written(created, href)
+	return nil
+}
+
+// written answers a successful PUT. Boardly always normalises what it
+// stores, so the response carries no ETag and clients fetch the resource
+// again.
+func (q *request) written(created bool, href string) {
 	if created {
 		q.w.Header().Set("Location", href)
 		q.w.WriteHeader(http.StatusCreated)
 	} else {
 		q.w.WriteHeader(http.StatusNoContent)
 	}
-	return nil
 }
 
 func (q *request) delete() error {
 	switch q.t.kind {
-	case kindTodo:
+	case kindResource:
 	case kindCollection, kindHome, kindPrincipal, kindRoot:
 		if _, err := q.resolve(); err != nil {
 			return err
@@ -687,11 +895,15 @@ func (q *request) delete() error {
 	if err != nil {
 		return err
 	}
-	href := todoHref(q.p.UserID, res.collection.ID, res.todo.DavName)
-	if !res.collection.Level.CanEdit() {
+	c := res.collection
+	if c.journal {
+		return q.deleteNote(c, res.resource)
+	}
+	href := resourceHref(q.p.UserID, c.id, res.resource.name)
+	if !c.canEdit {
 		return needPrivileges(href, "unbind")
 	}
-	err = q.h.Todos.DavDelete(q.ctx, q.p.UserID, res.collection.ID, q.t.name, func(current *todos.Todo) error {
+	err = q.h.Todos.DavDelete(q.ctx, q.p.UserID, c.id, q.t.name, func(current *todos.Todo) error {
 		return checkConditions(q.r, etag(*current))
 	})
 	switch {
@@ -707,7 +919,7 @@ func (q *request) delete() error {
 }
 
 func (q *request) move() error {
-	if q.t.kind != kindTodo {
+	if q.t.kind != kindResource {
 		if _, err := q.resolve(); err != nil {
 			return err
 		}
@@ -723,25 +935,32 @@ func (q *request) move() error {
 		return errBadRequest
 	}
 	to := parsePath(u.Path)
-	if to.kind != kindTodo || to.userID != q.p.UserID {
+	if to.kind != kindResource || to.userID != q.p.UserID {
 		return errForbidden
 	}
-	src := todoHref(q.p.UserID, res.collection.ID, res.todo.DavName)
-	if !res.collection.Level.CanEdit() {
-		return needPrivileges(src, "unbind")
-	}
-	target, err := q.h.Todos.DavCollection(q.ctx, q.p.UserID, q.p.Scope, to.project)
-	if errors.Is(err, todos.ErrNotFound) {
+	from := res.collection
+	src := resourceHref(q.p.UserID, from.id, res.resource.name)
+	target, err := q.collection(to.collection)
+	if errors.Is(err, errNotFound) {
 		return errConflict
 	}
 	if err != nil {
 		return err
 	}
-	if !target.Level.CanEdit() {
-		return needPrivileges(todoHref(q.p.UserID, target.ID, to.name), "bind")
+	if target.journal != from.journal {
+		return errForbidden
 	}
 	overwrite := !strings.EqualFold(strings.TrimSpace(q.r.Header.Get("Overwrite")), "F")
-	created, err := q.h.Todos.DavMove(q.ctx, q.p.UserID, res.collection.ID, q.t.name, target.ID, to.name, overwrite,
+	if from.journal {
+		return q.moveNote(from, target, to.name, overwrite)
+	}
+	if !from.canEdit {
+		return needPrivileges(src, "unbind")
+	}
+	if !target.canEdit {
+		return needPrivileges(resourceHref(q.p.UserID, target.id, to.name), "bind")
+	}
+	created, err := q.h.Todos.DavMove(q.ctx, q.p.UserID, from.id, q.t.name, target.id, to.name, overwrite,
 		func(current *todos.Todo) error { return checkConditions(q.r, etag(*current)) })
 	switch {
 	case errors.Is(err, todos.ErrDestinationExists):
@@ -757,31 +976,37 @@ func (q *request) move() error {
 	case err != nil:
 		return err
 	}
+	q.moved(created, resourceHref(q.p.UserID, target.id, to.name))
+	return nil
+}
+
+func (q *request) moved(created bool, href string) {
 	if created {
-		q.w.Header().Set("Location", todoHref(q.p.UserID, target.ID, to.name))
+		q.w.Header().Set("Location", href)
 		q.w.WriteHeader(http.StatusCreated)
 	} else {
 		q.w.WriteHeader(http.StatusNoContent)
 	}
-	return nil
 }
 
 // mkcalendar creates a project: at the top level, or as the last subproject
-// of the token's root project.
+// of the token's root project. With a component set of VJOURNAL without
+// VTODO, it creates a category instead.
 func (q *request) mkcalendar() error {
 	if q.t.kind != kindCollection || q.t.userID != q.p.UserID {
-		if q.t.kind == kindTodo {
+		if q.t.kind == kindResource {
 			return errCalendarLocationOK
 		}
 		return errForbidden
 	}
-	if _, err := q.h.Todos.DavCollection(q.ctx, q.p.UserID, q.p.Scope, q.t.project); err == nil {
+	if _, err := q.collection(q.t.collection); err == nil {
 		return errResourceMustBeNull
-	} else if !errors.Is(err, todos.ErrNotFound) {
+	} else if !errors.Is(err, errNotFound) {
 		return err
 	}
-	title := q.t.project
+	title := q.t.collection
 	var color *string
+	journal := false
 	body, err := parseXML(q.r.Body)
 	switch {
 	case errors.Is(err, errEmptyBody):
@@ -801,17 +1026,24 @@ func (q *request) mkcalendar() error {
 				}
 			}
 			if n := props.child(nsCalDAV, "supported-calendar-component-set"); n != nil {
-				vtodo := false
+				vtodo, vjournal := false, false
 				for _, comp := range n.children(nsCalDAV, "comp") {
-					if strings.EqualFold(comp.Attrs["name"], "VTODO") {
+					switch strings.ToUpper(comp.Attrs["name"]) {
+					case "VTODO":
 						vtodo = true
+					case "VJOURNAL":
+						vjournal = true
 					}
 				}
-				if !vtodo {
+				if !vtodo && !vjournal {
 					return errSupportedComponent
 				}
+				journal = !vtodo
 			}
 		}
+	}
+	if journal {
+		return q.mkcategory(title, color)
 	}
 	p, err := q.h.Todos.CreateProject(q.ctx, q.p.UserID, todos.NewProject{Title: title, Color: color, ParentID: q.p.Scope.RootProjectID})
 	if errors.Is(err, todos.ErrInvalidProject) {
@@ -820,10 +1052,14 @@ func (q *request) mkcalendar() error {
 	if err != nil {
 		return err
 	}
-	q.w.Header().Set("Location", collectionHref(q.p.UserID, p.ID))
+	q.calendarCreated(p.ID)
+	return nil
+}
+
+func (q *request) calendarCreated(id string) {
+	q.w.Header().Set("Location", collectionHref(q.p.UserID, id))
 	q.w.Header().Set("Cache-Control", "no-cache")
 	q.w.WriteHeader(http.StatusCreated)
-	return nil
 }
 
 func (h *Handler) now() time.Time {

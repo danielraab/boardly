@@ -63,9 +63,12 @@ export function ConnectedAppsTab() {
 			: t("settings.apps.allProjects");
 	};
 
-	// The notes a Karakeep or Memos token sees; Linkwarden tokens have none.
+	// The notes a Karakeep, Memos or CalDAV token sees; Linkwarden tokens
+	// have none, and CalDAV tokens may have none.
 	const notesPath = (token: AppToken) => {
-		if (token.noteScope === "none") return null;
+		if (token.noteScope === "none") {
+			return appHasProjects(token.app) ? t("settings.apps.noNotes") : null;
+		}
 		if (token.noteScope === "all") return t("settings.apps.allNotes");
 		if (token.rootCategoryId === null)
 			return t("settings.apps.deletedCategory");

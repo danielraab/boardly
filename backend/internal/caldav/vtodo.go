@@ -26,7 +26,7 @@ const ProdID = "-//Boardly//Todos//EN"
 // They aren't stored as received.
 var mapped = map[string]bool{
 	"UID": true, "SUMMARY": true, "DESCRIPTION": true, "PRIORITY": true, "DUE": true,
-	"STATUS": true, "COMPLETED": true, "X-BOARDLY-SECTION": true, "X-APPLE-SORT-ORDER": true,
+	"STATUS": true, "COMPLETED": true, "X-BOARDLY-SECTION": true, "X-STATUS": true, "X-APPLE-SORT-ORDER": true,
 	"DTSTAMP": true, "LAST-MODIFIED": true, "CREATED": true, "SEQUENCE": true,
 }
 
@@ -129,6 +129,11 @@ func parseTodo(body []byte, now time.Time) (parsedTodo, error) {
 			v := strings.TrimSpace(p.Text())
 			if v != "" {
 				in.SectionID = &v
+			}
+		case "X-STATUS":
+			v := strings.TrimSpace(p.Text())
+			if v != "" {
+				in.Status = &v
 			}
 		default:
 			if !mapped[p.Name] {
@@ -446,6 +451,9 @@ func todoCalendar(t todos.Todo) *ical.Component {
 	if t.SectionID != nil {
 		m.SetText("X-BOARDLY-SECTION", *t.SectionID)
 	}
+	if t.SectionTitle != nil {
+		m.SetText("X-STATUS", *t.SectionTitle)
+	}
 	m.Add(ical.Prop{Name: "X-APPLE-SORT-ORDER", Value: strconv.Itoa(t.Position)})
 	if storedMaster != nil {
 		for _, p := range storedMaster.Props {
@@ -457,7 +465,16 @@ func todoCalendar(t todos.Todo) *ical.Component {
 		m.Children = storedMaster.Children
 	}
 
-	// VTIMEZONEs for every TZID in the todo.
+	addTimezones(cal, stored, m, rest, zones)
+	cal.Children = append(cal.Children, m)
+	cal.Children = append(cal.Children, rest...)
+	return cal
+}
+
+// addTimezones adds to cal a VTIMEZONE for every TZID in zones, in the
+// master component m and in the other components rest: the stored one, or
+// one generated from Go's zone database.
+func addTimezones(cal, stored, m *ical.Component, rest []*ical.Component, zones map[string]int) {
 	collectZones(m, zones)
 	for _, c := range rest {
 		collectZones(c, zones)
@@ -470,9 +487,6 @@ func todoCalendar(t todos.Todo) *ical.Component {
 			cal.Children = append(cal.Children, generateTimezone(tzid, year))
 		}
 	}
-	cal.Children = append(cal.Children, m)
-	cal.Children = append(cal.Children, rest...)
-	return cal
 }
 
 // dueProp writes a due date: a date, a floating time, a time in UTC or a

@@ -9,6 +9,7 @@ import (
 
 	"boardly/internal/apptokens"
 	"boardly/internal/caldav"
+	"boardly/internal/notes"
 	"boardly/internal/todos"
 )
 
@@ -22,7 +23,7 @@ const davChallenge = `Basic realm="Boardly", charset="UTF-8"`
 // the web app's cross-site check doesn't apply. Every rejection is the same
 // 401.
 func (a *api) caldavAPI() http.Handler {
-	h := &caldav.Handler{Todos: a.todos, Now: func() time.Time { return a.todos.Now() }}
+	h := &caldav.Handler{Todos: a.todos, Notes: a.notes, Origin: a.origin, Now: func() time.Time { return a.todos.Now() }}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		secret := ""
 		if user, pass, ok := r.BasicAuth(); ok {
@@ -51,6 +52,15 @@ func (a *api) caldavAPI() http.Handler {
 		p := caldav.Principal{
 			UserID: user.ID, Email: user.Email, Name: user.Name, Slug: user.Slug,
 			Scope: todos.DavScope{RootProjectID: token.RootProjectID, IncludeShared: token.IncludeShared},
+			Notes: notes.Scope{UserID: user.ID, Mode: notes.ScopeNone, IncludeShared: token.IncludeShared},
+		}
+		switch token.NoteScope {
+		case apptokens.NoteScopeAll:
+			p.Notes.Mode = notes.ScopeAll
+		case apptokens.NoteScopeCategory:
+			if token.RootCategoryID != nil {
+				p.Notes.Mode, p.Notes.CategoryID = notes.ScopeCategory, *token.RootCategoryID
+			}
 		}
 		h.ServeHTTP(w, r.WithContext(caldav.WithPrincipal(r.Context(), p)))
 	})

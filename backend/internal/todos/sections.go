@@ -158,8 +158,16 @@ func (s *Store) UpdateSection(ctx context.Context, viewerID, id string, p Sectio
 		return Section{}, err
 	}
 	if p.Title != nil {
+		oldTitle := sec.Title
 		if sec.Title, err = normalizeTitle(*p.Title, MaxSectionTitle, false, ErrInvalidSection); err != nil {
 			return Section{}, err
+		}
+		// CalDAV clients get the title as X-STATUS of each todo in the
+		// section: the update trigger gives them new revisions.
+		if sec.Title != oldTitle {
+			if _, err := tx.ExecContext(ctx, `UPDATE todos SET dav_revision = dav_revision WHERE section_id = ?`, id); err != nil {
+				return Section{}, err
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx,

@@ -191,12 +191,14 @@
 				"rootCategoryInvalid": "Choose one of your categories.",
 				"includeShared": "Include notes shared with me",
 				"includeSharedHint": "The app can change them as far as the shares allow. They stay in their owner's categories.",
-				"caldavHint": "For task apps like Tasks.org, Thunderbird or Apple Reminders. They see only todos.",
+				"caldavHint": "For task and note apps like Tasks.org, jtx Board, Thunderbird or Apple Reminders. They see todos, and notes if you choose some below.",
 				"rootProject": "Projects",
 				"rootProjectHint": "The app sees this project and the projects inside it, each as its own list. New lists from the app are created here.",
 				"rootProjectInvalid": "Choose one of your projects.",
-				"includeSharedProjects": "Include projects shared with me",
-				"includeSharedProjectsHint": "The app can change them as far as the shares allow. Their names show the owner."
+				"noteScope": "Notes",
+				"noteScopeHint": "Each category becomes its own list of journal entries. Notes without a category are in the list “Notes”. Archived notes and attachments aren’t synced.",
+				"includeSharedProjects": "Include projects and notes shared with me",
+				"includeSharedProjectsHint": "The app can change them as far as the shares allow. Their names show the owner. Shared notes count only with a note scope."
 			},
 			"secret": {
 				"title": "App connected",
@@ -212,6 +214,7 @@
 				"password": "Password"
 			},
 			"allNotes": "All notes",
+			"noNotes": "No notes",
 			"deletedCategory": "Deleted category",
 			"edit": "Edit {{name}}",
 			"editForm": {
@@ -224,7 +227,7 @@
 			"sharedIncluded": "Shared notes included",
 			"allProjects": "All projects",
 			"deletedProject": "Deleted project",
-			"sharedProjectsIncluded": "Shared projects included"
+			"sharedProjectsIncluded": "Shared items included"
 		},
 		"import": {
 			"title": "Import",

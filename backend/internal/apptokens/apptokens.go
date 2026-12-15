@@ -28,7 +28,8 @@ const (
 	AppKarakeep   App = "karakeep"
 	AppLinkwarden App = "linkwarden"
 	AppMemos      App = "memos"
-	// AppCalDAV tokens reach todo projects over CalDAV, and nothing else.
+	// AppCalDAV tokens reach todo projects and, with a note scope, notes over
+	// CalDAV, and nothing else.
 	AppCalDAV App = "caldav"
 )
 
@@ -98,6 +99,9 @@ var (
 	// ErrInvalidRootProject is returned for a root project that isn't one of
 	// the user's own projects, or one given for an app other than CalDAV.
 	ErrInvalidRootProject = errors.New("root project is not a project of the user")
+	// ErrInvalidNoteScope is returned for a note scope that isn't none, all or
+	// category, or one given for an app other than CalDAV.
+	ErrInvalidNoteScope = errors.New("invalid note scope")
 	// ErrInvalidToken is returned by Authenticate for every rejected secret.
 	ErrInvalidToken = errors.New("invalid app token")
 )
@@ -139,6 +143,9 @@ type NewToken struct {
 	// RootProjectID is the root project of a CalDAV token; nil gives it all
 	// projects.
 	RootProjectID *string
+	// NoteScope is the note scope of a CalDAV token, NoteScopeNone when
+	// empty; other apps take theirs from RootCategoryID.
+	NoteScope     NoteScope
 	IncludeShared bool
 	ExpiresAt     *time.Time
 }
@@ -152,6 +159,9 @@ type Patch struct {
 	// RootProjectID changes a CalDAV token's root project; a nil *string
 	// gives it all projects.
 	RootProjectID **string
+	// NoteScope changes a CalDAV token's note scope, with RootCategoryID for
+	// NoteScopeCategory.
+	NoteScope     *NoteScope
 	IncludeShared *bool
 }
 
@@ -189,7 +199,7 @@ func (s *Store) Create(ctx context.Context, userID string, n NewToken) (Token, s
 	if n.App.hasRoot() {
 		rootID = &n.RootID
 	}
-	scope, err := noteScope(ctx, s.DB, userID, n.App, n.RootCategoryID)
+	scope, err := tokenNoteScope(ctx, s.DB, userID, n.App, n.NoteScope, n.RootCategoryID)
 	if err != nil {
 		return Token{}, "", err
 	}
@@ -261,6 +271,35 @@ func checkRootProject(ctx context.Context, q db.Querier, userID string, app App,
 	return nil
 }
 
+// tokenNoteScope returns the note scope of a token for app: for CalDAV the
+// explicit scope (none when empty) with categoryID for the scope category,
+// for other apps the one categoryID gives. Errors are ErrInvalidNoteScope and
+// ErrInvalidRootCategory.
+func tokenNoteScope(ctx context.Context, q db.Querier, userID string, app App, scope NoteScope, categoryID *string) (NoteScope, error) {
+	if app != AppCalDAV {
+		if scope != "" {
+			return "", ErrInvalidNoteScope
+		}
+		return noteScope(ctx, q, userID, app, categoryID)
+	}
+	switch scope {
+	case "", NoteScopeNone, NoteScopeAll:
+		if categoryID != nil {
+			return "", ErrInvalidRootCategory
+		}
+		if scope == "" {
+			return NoteScopeNone, nil
+		}
+		return scope, nil
+	case NoteScopeCategory:
+		if categoryID == nil {
+			return "", ErrInvalidRootCategory
+		}
+		return noteScope(ctx, q, userID, AppMemos, categoryID)
+	}
+	return "", ErrInvalidNoteScope
+}
+
 // noteScope returns the note scope of a token for app with the root category
 // categoryID, or ErrInvalidRootCategory.
 func noteScope(ctx context.Context, q db.Querier, userID string, app App, categoryID *string) (NoteScope, error) {
@@ -311,13 +350,32 @@ func (s *Store) Update(ctx context.Context, userID, id string, p Patch) (Token, 
 			return Token{}, err
 		}
 	}
-	if p.RootCategoryID != nil {
-		scope, err := noteScope(ctx, tx, userID, t.App, *p.RootCategoryID)
+	if p.NoteScope != nil || p.RootCategoryID != nil {
+		var category *string
+		if p.RootCategoryID != nil {
+			category = *p.RootCategoryID
+		}
+		var scope NoteScope
+		var err error
+		switch {
+		case p.NoteScope != nil:
+			scope, err = tokenNoteScope(ctx, tx, userID, t.App, *p.NoteScope, category)
+		case t.App == AppCalDAV && category == nil:
+			// Without a scope, null keeps a CalDAV token's scope all or none.
+			scope = t.NoteScope
+			if scope == NoteScopeCategory {
+				scope = NoteScopeAll
+			}
+		case t.App == AppCalDAV:
+			scope, err = tokenNoteScope(ctx, tx, userID, t.App, NoteScopeCategory, category)
+		default:
+			scope, err = noteScope(ctx, tx, userID, t.App, category)
+		}
 		if err != nil {
 			return Token{}, err
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE app_tokens SET note_scope = ?, root_category_id = ? WHERE id = ?`, scope, *p.RootCategoryID, id,
+			`UPDATE app_tokens SET note_scope = ?, root_category_id = ? WHERE id = ?`, scope, category, id,
 		); err != nil {
 			return Token{}, err
 		}

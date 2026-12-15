@@ -614,3 +614,54 @@ func TestCalDAVReports(t *testing.T) {
 		t.Errorf("initial sync: %s", body)
 	}
 }
+
+// TestCalDAVSectionsAsStatus checks a jtx Board kanban move and a sync after
+// a section was renamed on the web.
+func TestCalDAVSectionsAsStatus(t *testing.T) {
+	s := newServer(t)
+	ann := s.signIn(t, "ann@example.org")
+	home := s.todoProject(t, ann, "Home", "")
+	c := s.caldavToken(t, ann, nil)
+	col := c.collection(home.ID)
+	newSection := func(title string) todos.Section {
+		t.Helper()
+		return decodeJSONBody[todos.Section](t, s.req("POST", "/api/todo-sections", `{"projectId":"`+home.ID+`","title":"`+title+`"}`, withCookie(ann)))
+	}
+	garden, later := newSection("Garden"), newSection("Later")
+	mow := s.webTodo(t, ann, map[string]any{"projectId": home.ID, "title": "Mow lawn", "sectionId": garden.ID})
+	fuel := s.webTodo(t, ann, map[string]any{"projectId": home.ID, "title": "Buy fuel", "parentId": mow.ID})
+	mowPath := col + mow.ID + ".ics"
+
+	data, tag := c.get(t, mowPath)
+	if !strings.Contains(data, "X-STATUS:Garden\r\n") {
+		t.Fatalf("GET lacks X-STATUS:\n%s", data)
+	}
+	if sub, _ := c.get(t, col+fuel.ID+".ics"); !strings.Contains(sub, "X-STATUS:Garden\r\n") {
+		t.Errorf("subtask lacks its parent's X-STATUS:\n%s", sub)
+	}
+
+	// jtx Board sends the card back with the new X-STATUS and the old
+	// X-BOARDLY-SECTION, which DAVx⁵ kept.
+	moved := strings.Replace(data, "X-STATUS:Garden", "X-STATUS:Later", 1)
+	wantStatus(t, "kanban move", c.put(mowPath, moved, header("If-Match", tag)), http.StatusNoContent)
+	got := decodeJSONBody[todos.Todo](t, s.req("GET", "/api/todos/"+mow.ID, "", withCookie(ann)))
+	if got.SectionID == nil || *got.SectionID != later.ID {
+		t.Errorf("after the kanban move: section %v, want Later", got.SectionID)
+	}
+	if sub := decodeJSONBody[todos.Todo](t, s.req("GET", "/api/todos/"+fuel.ID, "", withCookie(ann))); sub.SectionID == nil || *sub.SectionID != later.ID {
+		t.Errorf("subtask after the kanban move: section %v, want Later", sub.SectionID)
+	}
+
+	// Renamed on the web: the next sync reports both todos with the new title.
+	since := syncTokenOf(t, c, col)
+	if rec := s.req("PATCH", "/api/todo-sections/"+later.ID, `{"title":"Yard"}`, withCookie(ann)); rec.Code != http.StatusOK {
+		t.Fatalf("rename: %d %s", rec.Code, rec.Body)
+	}
+	body := syncReport(t, c, col, since)
+	if !strings.Contains(body, mow.ID+".ics") || !strings.Contains(body, fuel.ID+".ics") {
+		t.Errorf("sync after the rename lacks the todos: %s", body)
+	}
+	if data, _ = c.get(t, mowPath); !strings.Contains(data, "X-STATUS:Yard\r\n") {
+		t.Errorf("after the rename:\n%s", data)
+	}
+}

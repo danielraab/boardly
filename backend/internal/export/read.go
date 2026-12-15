@@ -279,15 +279,24 @@ func (r reader) notes(doc *Document) error {
 
 	doc.Notes = []Note{}
 	return r.each(
-		`SELECT id, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, created_at, updated_at
+		`SELECT id, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, created_at, updated_at,
+			uid, dav_name, ical_extra, journal_date, journal_time, journal_tz
 		 FROM notes WHERE user_id = ? ORDER BY created_at, id`,
 		func(rows *sql.Rows) error {
 			var n Note
-			var symbol, imageID *string
+			var symbol, imageID, date, clock, zone *string
 			var content string
+			var cal TodoCalendar
 			if err := rows.Scan(&n.ID, &n.CategoryID, &n.Title, &symbol, &imageID, &n.Color, &content,
-				&n.Pinned, &n.Archived, &n.CreatedAt, &n.UpdatedAt); err != nil {
+				&n.Pinned, &n.Archived, &n.CreatedAt, &n.UpdatedAt,
+				&cal.UID, &cal.ResourceName, &cal.Data, &date, &clock, &zone); err != nil {
 				return err
+			}
+			if cal.Data != nil || cal.UID != n.ID || cal.ResourceName != n.ID+".ics" {
+				n.Calendar = &cal
+			}
+			if date != nil {
+				n.JournalStart = &notes.JournalStart{Date: *date, Time: clock, TimeZone: zone}
 			}
 			n.Icon = notes.IconOf(symbol, imageID)
 			n.Content = json.RawMessage(content)

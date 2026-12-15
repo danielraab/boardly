@@ -43,7 +43,7 @@ export type AppToken = {
 	rootProjectId: string | null;
 	/**
 	 * Karakeep and Memos: the app also reaches the notes shared with the user;
-	 * CalDAV: the projects shared with the user.
+	 * CalDAV: the projects and notes shared with the user.
 	 */
 	includeShared: boolean;
 	createdAt: string;
@@ -65,6 +65,8 @@ export type NewAppToken = {
 	rootCategoryId?: string | null;
 	/** CalDAV only: a root project, or null for all projects. */
 	rootProjectId?: string | null;
+	/** CalDAV only: which notes the app sees; "category" needs rootCategoryId. */
+	noteScope?: NoteScope;
 	/** Karakeep, Memos and CalDAV only: also reach what is shared with the user. */
 	includeShared?: boolean;
 	/** RFC 3339, or null for no expiry. */
@@ -91,6 +93,8 @@ export type AppTokenPatch = {
 	rootCategoryId?: string | null;
 	/** CalDAV: null is all projects. */
 	rootProjectId?: string | null;
+	/** CalDAV: "category" needs rootCategoryId. */
+	noteScope?: NoteScope;
 	includeShared?: boolean;
 };
 

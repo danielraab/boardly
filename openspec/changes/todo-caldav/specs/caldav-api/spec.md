@@ -125,6 +125,7 @@ The master VTODO SHALL be mapped to the todo as follows, on `PUT` and on `GET`:
 - `STATUS` and `COMPLETED` are the done state (see "Status over CalDAV").
 - `RELATED-TO` with `RELTYPE=PARENT`, or without `RELTYPE`, is the parent (see "Subtasks over CalDAV").
 - `X-BOARDLY-SECTION` is the ID of the todo's section. On `PUT`, an unknown ID, or one of a section of another project, means no section, and a subtask always takes its parent's section.
+- `X-STATUS` is the title of the todo's section, and is missing for a todo without a section (see "Sections as extended status").
 - `X-APPLE-SORT-ORDER` is written as the todo's position among its siblings. Incoming values are ignored: a todo created through CalDAV goes to the end of its siblings, and an existing todo keeps its position unless its parent or section changes.
 - `DTSTAMP` and `LAST-MODIFIED` are the time of last change, `CREATED` the creation time, and `SEQUENCE` the todo's version minus 1. Incoming values of these are ignored.
 
@@ -138,7 +139,34 @@ The master VTODO SHALL be mapped to the todo as follows, on `PUT` and on `GET`:
 
 #### Scenario: Section on the board
 - **WHEN** Ann moves "Mow lawn" to the column "Garden" on the board, and a client fetches it
-- **THEN** its VTODO has `X-BOARDLY-SECTION` with the ID of "Garden"
+- **THEN** its VTODO has `X-BOARDLY-SECTION` with the ID of "Garden" and `X-STATUS:Garden`
+
+### Requirement: Sections as extended status
+On `PUT`, a non-empty `X-STATUS` (after trimming) SHALL decide the section of a top-level todo when the todo has no section yet or its section has another title. It names the section of the todo's project with exactly that title, the first by position when several have it. When the project has no section with that title, Boardly SHALL create one with that title at the end of the project's sections; a title longer than 200 characters is ignored. In every other case `X-BOARDLY-SECTION` decides, as described in "Mapped properties": a missing or empty `X-STATUS` never removes the todo from its section on its own. A subtask always takes its parent's section, whatever its `X-STATUS` says. Renaming a section SHALL give each of its todos a new revision, because their `X-STATUS` changes.
+
+#### Scenario: Card moved in jtx Board
+- **WHEN** "Mow lawn" is in the section "Garden", and jtx Board sends it with the old `X-BOARDLY-SECTION` of "Garden" and `X-STATUS:Later`, and "Home" has a section "Later"
+- **THEN** "Mow lawn" is in the section "Later"
+
+#### Scenario: New column in jtx Board
+- **WHEN** a client sends "Mow lawn" with `X-STATUS:Next week`, and "Home" has no section with that title
+- **THEN** "Home" gets the section "Next week" at the end of its sections, and "Mow lawn" is in it
+
+#### Scenario: Section ID changed by another client
+- **WHEN** "Mow lawn" is in "Garden", and a client sends it with `X-STATUS:Garden` and the `X-BOARDLY-SECTION` of "Later"
+- **THEN** "Mow lawn" is in the section "Later"
+
+#### Scenario: Extended status dropped
+- **WHEN** "Mow lawn" is in "Garden", and jtx Board sends it without `X-STATUS` and with the `X-BOARDLY-SECTION` of "Garden"
+- **THEN** "Mow lawn" stays in "Garden"
+
+#### Scenario: Subtask with another status
+- **WHEN** a client sends the subtask "Buy fuel" of "Mow lawn" in "Garden" with `X-STATUS:Later`
+- **THEN** "Buy fuel" stays in "Garden", and no section "Later" is created
+
+#### Scenario: Section renamed
+- **WHEN** Ann renames "Garden" to "Yard" on the web, and a client syncs
+- **THEN** the sync reports "Mow lawn" and its subtasks as changed, and their VTODOs have `X-STATUS:Yard`
 
 ### Requirement: Priority over CalDAV
 Boardly SHALL write `PRIORITY` as 1 for `urgent`, 3 for `high`, 5 for `normal` and 9 for `low`, and read 1 and 2 as `urgent`, 3 and 4 as `high`, 0, 5 and a missing `PRIORITY` as `normal`, and 6 to 9 as `low`. When a client sends a value, Boardly SHALL keep it and write it back for as long as the todo's priority stays the level it was read as. A priority changed in Boardly is written as the level's value above.

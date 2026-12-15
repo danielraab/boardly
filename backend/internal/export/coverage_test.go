@@ -30,7 +30,7 @@ var notExportedTables = []string{
 // syncStateTables hold the CalDAV sync state (removed resources and the
 // revision counter). They have no foreign key to users, so the check below
 // doesn't find them, and they are left out of the export on purpose.
-var syncStateTables = []string{"todo_dav_tombstones", "dav_revisions"}
+var syncStateTables = []string{"todo_dav_tombstones", "dav_revisions", "note_dav_tombstones", "note_dav_pruned"}
 
 func TestSyncStateTablesExist(t *testing.T) {
 	database := dbtest.Open(t)

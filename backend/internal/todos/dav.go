@@ -275,6 +275,10 @@ type DavInput struct {
 	// SectionID is the client's X-BOARDLY-SECTION; an unknown one is no
 	// section.
 	SectionID *string
+	// Status is the client's X-STATUS, trimmed, or nil when it is missing or
+	// empty: the title of the section, which decides when it differs from
+	// the current section's title (see davPlace).
+	Status *string
 	// Extra is the calendar data stored as received.
 	Extra *string
 }
@@ -340,7 +344,7 @@ func (s *Store) DavPut(ctx context.Context, viewerID, projectID, name string, in
 		t, moved = &other, true
 	}
 
-	parentID, sectionID, err := davPlace(ctx, tx, projectID, t, moved, in)
+	parentID, sectionID, err := davPlace(ctx, tx, projectID, t, moved, in, s.now())
 	if err != nil {
 		return Todo{}, false, err
 	}
@@ -450,11 +454,17 @@ func todoByUID(ctx context.Context, q db.Querier, ownerID, uid string) (Todo, er
 
 // davPlace resolves the parent and section of a todo written to projectID:
 // the parent is the todo with in.ParentUID in the project, and gives its
-// section; without one, in.SectionID if it is a section of the project. t is
-// the todo being changed, nil for a new one, and moved whether it comes from
-// another project.
-func davPlace(ctx context.Context, tx *sql.Tx, projectID string, t *Todo, moved bool, in DavInput) (*string, *string, error) {
+// section. Without one, in.Status chooses the section by title when it
+// differs from the current section's title, and otherwise in.SectionID if it
+// is a section of the project. t is the todo being changed, nil for a new
+// one, and moved whether it comes from another project.
+func davPlace(ctx context.Context, tx *sql.Tx, projectID string, t *Todo, moved bool, in DavInput, now string) (*string, *string, error) {
 	if in.ParentUID == nil {
+		if in.Status != nil && (t == nil || moved || t.SectionTitle == nil || *t.SectionTitle != *in.Status) {
+			if id, ok, err := sectionByTitle(ctx, tx, projectID, *in.Status, now); err != nil || ok {
+				return nil, &id, err
+			}
+		}
 		if in.SectionID != nil && checkSection(ctx, tx, *in.SectionID, projectID) == nil {
 			return nil, in.SectionID, nil
 		}
@@ -709,4 +719,36 @@ func (s *Store) RunTombstoneCleanup(ctx context.Context, interval time.Duration)
 		case <-ticker.C:
 		}
 	}
+}
+
+// sectionByTitle returns the first section of the project, by position, with
+// exactly the title, and creates it at the end of the project's sections when
+// there is none. ok is false for a title no section may have.
+func sectionByTitle(ctx context.Context, tx *sql.Tx, projectID, title, now string) (string, bool, error) {
+	title, err := normalizeTitle(title, MaxSectionTitle, false, ErrInvalidSection)
+	if err != nil {
+		return "", false, nil
+	}
+	var id string
+	err = tx.QueryRowContext(ctx,
+		`SELECT id FROM todo_sections WHERE project_id = ? AND title = ? ORDER BY position, id LIMIT 1`, projectID, title,
+	).Scan(&id)
+	if err == nil {
+		return id, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", false, err
+	}
+	siblings, err := sectionSiblings(ctx, tx, projectID)
+	if err != nil {
+		return "", false, err
+	}
+	id = uuid.NewString()
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO todo_sections (id, project_id, title, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		id, projectID, title, len(siblings), now, now,
+	); err != nil {
+		return "", false, err
+	}
+	return id, true, nil
 }

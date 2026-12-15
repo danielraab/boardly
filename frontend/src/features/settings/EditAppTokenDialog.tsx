@@ -21,13 +21,15 @@ import {
 	appTokensQueryKey,
 	updateAppToken,
 } from "./appTokens/api";
+import { type CalDavNotes, NoteScopeField } from "./appTokens/NoteScopeField";
 import { RootProjectField } from "./appTokens/RootProjectField";
 import { IncludeSharedField, RootCategoryField } from "./CreateAppTokenDialog";
 
 /**
  * "Edit": changes the root folder and, for Karakeep and Memos, the root
  * category and whether shared notes are included, or for CalDAV the root
- * project and whether shared projects are included, of an active token. The
+ * project, the note scope and whether shared items are included, of an
+ * active token. The
  * app keeps its API key.
  */
 export function EditAppTokenDialog({ token }: { token: AppToken }) {
@@ -65,6 +67,10 @@ function EditForm({
 	const [rootId, setRootId] = useState(token.rootId ?? "");
 	const [rootCategoryId, setRootCategoryId] = useState(token.rootCategoryId);
 	const [rootProjectId, setRootProjectId] = useState(token.rootProjectId);
+	const [calDavNotes, setCalDavNotes] = useState<CalDavNotes>({
+		scope: token.noteScope,
+		rootCategoryId: token.rootCategoryId,
+	});
 	const [includeShared, setIncludeShared] = useState(token.includeShared);
 	const sharing = appHasNotes(token.app) || appHasProjects(token.app);
 
@@ -76,6 +82,16 @@ function EditForm({
 	}
 	if (appHasProjects(token.app) && rootProjectId !== token.rootProjectId) {
 		patch.rootProjectId = rootProjectId;
+	}
+	if (
+		appHasProjects(token.app) &&
+		(calDavNotes.scope !== token.noteScope ||
+			calDavNotes.rootCategoryId !== token.rootCategoryId)
+	) {
+		patch.noteScope = calDavNotes.scope;
+		if (calDavNotes.scope === "category") {
+			patch.rootCategoryId = calDavNotes.rootCategoryId;
+		}
 	}
 	if (sharing && includeShared !== token.includeShared) {
 		patch.includeShared = includeShared;
@@ -148,6 +164,13 @@ function EditForm({
 						id="app-token-edit-root-project"
 						value={rootProjectId}
 						onChange={setRootProjectId}
+					/>
+				)}
+				{appHasProjects(token.app) && (
+					<NoteScopeField
+						id="app-token-edit-note-scope"
+						value={calDavNotes}
+						onChange={setCalDavNotes}
 					/>
 				)}
 				{sharing && (

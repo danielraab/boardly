@@ -321,8 +321,8 @@ func TestDeleteAccount(t *testing.T) {
 	}
 	f.exec(`INSERT INTO todo_projects (id, user_id, parent_id, title, position, created_at, updated_at) VALUES ('tp-garden', ?, ?, 'Garden', 0, ?, ?)`, ann, "tp-"+ann, now, now)
 	f.exec(`INSERT INTO todo_sections (id, project_id, title, position, created_at, updated_at) VALUES ('ts1', 'tp-garden', 'Spring', 0, ?, ?)`, now, now)
-	f.exec(`INSERT INTO todos (id, project_id, section_id, parent_id, title, position, created_at, updated_at) VALUES ('td1', 'tp-garden', 'ts1', NULL, 'Mow lawn', 0, ?, ?)`, now, now)
-	f.exec(`INSERT INTO todos (id, project_id, section_id, parent_id, title, position, created_at, updated_at) VALUES ('td2', 'tp-garden', 'ts1', 'td1', 'Buy fuel', 0, ?, ?)`, now, now)
+	f.exec(`INSERT INTO todos (id, project_id, section_id, parent_id, title, position, created_at, updated_at, uid, dav_name) VALUES ('td1', 'tp-garden', 'ts1', NULL, 'Mow lawn', 0, ?, ?, 'td1', 'td1.ics')`, now, now)
+	f.exec(`INSERT INTO todos (id, project_id, section_id, parent_id, title, position, created_at, updated_at, uid, dav_name) VALUES ('td2', 'tp-garden', 'ts1', 'td1', 'Buy fuel', 0, ?, ?, 'td2', 'td2.ics')`, now, now)
 	f.exec(`INSERT INTO todo_project_prefs (user_id, project_id, show_completed) VALUES (?, 'tp-garden', 1)`, ann)
 	f.exec(`INSERT INTO todo_project_prefs (user_id, project_id, show_completed) VALUES (?, ?, 1)`, bob, "tp-"+bob)
 	// An uploaded image used as a media source icon, and a shared favicon.

@@ -392,3 +392,110 @@ func TestCodec(t *testing.T) {
 		t.Error("mismatched END accepted")
 	}
 }
+
+// TestSectionsAsStatus checks "Sections as extended status": X-STATUS
+// chooses or creates the section when it differs from the current
+// section's title, and is written as the section's title.
+func TestSectionsAsStatus(t *testing.T) {
+	f := newStoreFixture(t)
+	section := func(title string) todos.Section {
+		t.Helper()
+		s, err := f.s.CreateSection(f.ctx, f.ann, todos.NewSection{ProjectID: f.home, Title: title})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	garden, later := section("Garden"), section("Later")
+	sectionsNamed := func(title string) []todos.Section {
+		t.Helper()
+		secs, _, err := f.s.ProjectTodos(f.ctx, f.ann, f.home, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []todos.Section
+		for _, s := range secs {
+			if s.Title == title {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	mow := func(lines ...string) []byte {
+		return []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nBEGIN:VTODO\r\nUID:mow\r\nSUMMARY:Mow lawn\r\n" +
+			strings.Join(lines, "\r\n") + "\r\nEND:VTODO\r\nEND:VCALENDAR\r\n")
+	}
+	sectionOf := func(td todos.Todo) string {
+		if td.SectionID == nil {
+			return ""
+		}
+		return *td.SectionID
+	}
+
+	// New todo with X-STATUS of an existing section.
+	got := f.put(t, "mow.ics", mow("X-STATUS:Garden"))
+	if sectionOf(got) != garden.ID {
+		t.Fatalf("new todo in %q, want Garden", sectionOf(got))
+	}
+	if out := unfold(string(renderTodo(got))); !strings.Contains(out, "X-STATUS:Garden\r\n") || !strings.Contains(out, "X-BOARDLY-SECTION:"+garden.ID) {
+		t.Errorf("written without X-STATUS:\n%s", out)
+	}
+
+	// Card moved in jtx Board: old X-BOARDLY-SECTION, new X-STATUS.
+	if got = f.put(t, "mow.ics", mow("X-BOARDLY-SECTION:"+garden.ID, "X-STATUS:Later")); sectionOf(got) != later.ID {
+		t.Errorf("moved card in %q, want Later", sectionOf(got))
+	}
+
+	// Section ID changed by another client, X-STATUS still the old title:
+	// the ID decides.
+	if got = f.put(t, "mow.ics", mow("X-STATUS:Later", "X-BOARDLY-SECTION:"+garden.ID)); sectionOf(got) != garden.ID {
+		t.Errorf("changed ID with the current title: in %q, want Garden", sectionOf(got))
+	}
+
+	// Extended status dropped: stays in its section.
+	if got = f.put(t, "mow.ics", mow("X-BOARDLY-SECTION:"+garden.ID)); sectionOf(got) != garden.ID {
+		t.Errorf("dropped status: in %q, want Garden", sectionOf(got))
+	}
+
+	// New column in jtx Board.
+	got = f.put(t, "mow.ics", mow("X-BOARDLY-SECTION:"+garden.ID, "X-STATUS:Next week"))
+	next := sectionsNamed("Next week")
+	if len(next) != 1 || sectionOf(got) != next[0].ID || next[0].Position != 2 {
+		t.Errorf("new column: sections %+v, todo in %q", next, sectionOf(got))
+	}
+
+	// Subtask with another status: parent's section, no new section.
+	sub := f.put(t, "fuel.ics", []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VTODO\r\nUID:fuel\r\nSUMMARY:Buy fuel\r\nRELATED-TO;RELTYPE=PARENT:mow\r\nX-STATUS:Elsewhere\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"))
+	if sectionOf(sub) != next[0].ID || len(sectionsNamed("Elsewhere")) != 0 {
+		t.Errorf("subtask in %q, sections named Elsewhere %d", sectionOf(sub), len(sectionsNamed("Elsewhere")))
+	}
+
+	// Duplicate titles: the first by position.
+	section("Garden")
+	if got = f.put(t, "mow.ics", mow("X-STATUS:Garden")); sectionOf(got) != garden.ID {
+		t.Errorf("duplicate title: in %q, want the first Garden", sectionOf(got))
+	}
+
+	// A title no section may have is ignored.
+	long := strings.Repeat("x", todos.MaxSectionTitle+1)
+	if got = f.put(t, "mow.ics", mow("X-BOARDLY-SECTION:"+later.ID, "X-STATUS:"+long)); sectionOf(got) != later.ID || len(sectionsNamed(long)) != 0 {
+		t.Errorf("too long status: in %q", sectionOf(got))
+	}
+
+	// Renaming a section gives its todos new revisions and the new title.
+	before, err := f.s.Todo(f.ctx, f.ann, got.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yard := "Yard"
+	if _, err := f.s.UpdateSection(f.ctx, f.ann, later.ID, todos.SectionPatch{Title: &yard}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.s.Todo(f.ctx, f.ann, got.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.DavRevision <= before.DavRevision || after.SectionTitle == nil || *after.SectionTitle != "Yard" {
+		t.Errorf("after rename: revision %d (was %d), title %v", after.DavRevision, before.DavRevision, after.SectionTitle)
+	}
+}

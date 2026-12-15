@@ -20,7 +20,7 @@ import (
 var textProps = map[string]bool{
 	"SUMMARY": true, "DESCRIPTION": true, "LOCATION": true, "COMMENT": true, "CATEGORIES": true,
 	"CONTACT": true, "RESOURCES": true, "STATUS": true, "UID": true, "RELATED-TO": true, "CLASS": true,
-	"TZID": true, "TZNAME": true, "X-BOARDLY-SECTION": true,
+	"TZID": true, "TZNAME": true, "X-BOARDLY-SECTION": true, "X-STATUS": true,
 }
 
 // checkFilter returns errSupportedCollation or errValidFilter for a filter

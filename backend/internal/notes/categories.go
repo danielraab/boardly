@@ -230,6 +230,13 @@ func (s *Store) DeleteCategory(ctx context.Context, userID, id string) error {
 	); err != nil {
 		return err
 	}
+	// Notes whose resource name the target already has get "<id>.ics".
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE notes SET dav_name = id || '.ics' WHERE category_id = ?
+		 AND dav_name IN (SELECT o.dav_name FROM notes o WHERE o.user_id = ? AND o.category_id IS ?)`, id, userID, c.ParentID,
+	); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE notes SET category_id = ? WHERE category_id = ?`, c.ParentID, id,
 	); err != nil {

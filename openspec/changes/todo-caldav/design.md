@@ -86,8 +86,17 @@ The project ID in the path is the project's real ID, also for shared projects. T
 | done, completedAt | `STATUS`, `COMPLETED` | See the spec for `IN-PROCESS` and `CANCELLED` |
 | parent | `RELATED-TO;RELTYPE=PARENT` | `RELTYPE` defaults to `PARENT` (RFC 5545 3.2.15). Other `RELATED-TO` are stored |
 | section | `X-BOARDLY-SECTION` | the section's ID. An unknown or foreign ID means no section |
+| section (title) | `X-STATUS` | jtx Board's extended status. Written as the section's title. On `PUT` it decides when it differs from the current section's title, see "Sections in jtx Board" |
 | position | `X-APPLE-SORT-ORDER` | written only. See "Order" below |
 | created, updated, version | `CREATED`, `LAST-MODIFIED`, `DTSTAMP`, `SEQUENCE` | generated, and incoming values ignored |
+
+### Sections in jtx Board
+
+jtx Board can build its kanban columns from an extended status, which it writes as `X-STATUS` next to the standard `STATUS`. Each extended status maps to one standard status, and dragging a card into a column sets both. Boardly writes the todo's section title as `X-STATUS`, so a jtx kanban based on extended statuses shows Boardly's sections.
+
+DAVx⁵ keeps properties it doesn't know, so a todo moved in jtx comes back with the old `X-BOARDLY-SECTION` and the new `X-STATUS`. Boardly knows the current section, so it can tell which of the two the client changed: a non-empty `X-STATUS` that differs from the current section's title (or any `X-STATUS` on a todo without a section) decides, otherwise `X-BOARDLY-SECTION` does, as before. A title that matches no section of the project creates the section at the end, so a new column in jtx becomes a section. Titles are matched after trimming, exactly; with several sections of the same title, the first by position wins. A missing `X-STATUS` never removes a section: jtx drops it when a card goes into a column of a standard status, and that shouldn't take the todo out of its section.
+
+Subtasks keep their parent's section, so an `X-STATUS` on a subtask is ignored. Renaming a section changes the `X-STATUS` of all its todos, so they get new revisions and clients fetch them again. The extended statuses saved in jtx keep the old name until the user renames them there too. That is accepted.
 
 ### VTIMEZONE
 

@@ -43,6 +43,8 @@ type Todo struct {
 	ICalPriority *int    `json:"-"`
 	DavRevision  int64   `json:"-"`
 	ParentUID    *string `json:"-"`
+	// SectionTitle is the title of the todo's section, for CalDAV.
+	SectionTitle *string `json:"-"`
 	// CreatedBy is who created the todo, when that is someone other than its
 	// project's owner whose account still exists.
 	CreatedBy *Person   `json:"createdBy,omitempty"`
@@ -84,7 +86,8 @@ type TodoPatch struct {
 const todoColumns = `t.id, t.project_id, t.section_id, t.parent_id, t.position, t.title, t.description, t.priority,
 	t.due_date, t.due_time, t.due_tz, t.done, t.completed_at, t.version, t.created_at, t.updated_at,
 	p.user_id, cb.id, cb.slug, cb.name, t.uid, t.recurring, t.dav_name, t.ical_extra, t.ical_priority, t.dav_revision,
-	(SELECT pt.uid FROM todos pt WHERE pt.id = t.parent_id)`
+	(SELECT pt.uid FROM todos pt WHERE pt.id = t.parent_id),
+	(SELECT ts.title FROM todo_sections ts WHERE ts.id = t.section_id)`
 
 // todoJoins join the project and the creator of todos t.
 const todoJoins = `JOIN todo_projects p ON p.id = t.project_id LEFT JOIN users cb ON cb.id = t.created_by`
@@ -99,7 +102,7 @@ func scanTodo(row interface{ Scan(...any) error }) (Todo, error) {
 	if err := row.Scan(&t.ID, &t.ProjectID, &t.SectionID, &t.ParentID, &t.Position, &t.Title, &description,
 		&t.Priority, &dueDate, &dueTime, &dueTZ, &t.Done, &completed, &t.Version, &created, &updated,
 		&ownerID, &creatorID, &creatorSlug, &creatorName, &t.UID, &t.Recurring, &t.DavName, &t.ICalExtra,
-		&t.ICalPriority, &t.DavRevision, &t.ParentUID); err != nil {
+		&t.ICalPriority, &t.DavRevision, &t.ParentUID, &t.SectionTitle); err != nil {
 		return Todo{}, err
 	}
 	if creatorID != nil && *creatorID != ownerID {
