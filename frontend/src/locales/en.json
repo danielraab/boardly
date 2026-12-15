@@ -8,6 +8,7 @@
 		"dashboards": "Dashboards",
 		"favourites": "Favourites",
 		"notes": "Notes",
+		"todos": "Todos",
 		"media": "Media",
 		"attachments": "Attachments",
 		"settings": "Settings",
@@ -136,7 +137,7 @@
 			"data": "Import / Export"
 		},
 		"apps": {
-			"intro": "Connect apps such as the Karakeep or Linkwarden browser extension or mobile app, or a Memos app like MoeMemos, to your favourites and notes. Each connection gets its own API key and only sees the folder you choose for it, and for Karakeep and Memos the notes of the category you choose. To sync your browser bookmarks with Floccus, connect a Linkwarden app.",
+			"intro": "Connect apps such as the Karakeep or Linkwarden browser extension or mobile app, a Memos app like MoeMemos, or a task app over CalDAV, to your favourites, notes and todos. Each connection gets its own API key and only sees the folder you choose for it, for Karakeep and Memos the notes of the category you choose, and for CalDAV the projects you choose. To sync your browser bookmarks with Floccus, connect a Linkwarden app.",
 			"connect": "Connect app",
 			"emptyTitle": "No connected apps yet",
 			"emptyText": "Connect a Karakeep or Linkwarden app to save links straight into a folder of your favourites, or a Memos app to write your notes on the go. The app only sees the folder or category you choose.",
@@ -164,7 +165,7 @@
 			"cancel": "Cancel",
 			"form": {
 				"title": "Connect app",
-				"text": "The app gets an API key that only works for the folder you choose. You can change the folder and the category later, but not the name, the app or the expiry.",
+				"text": "The app gets an API key that only works for what you choose for it. You can change the folder, the category or the projects later, but not the name, the app or the expiry.",
 				"name": "Name",
 				"namePlaceholder": "e.g. Phone",
 				"app": "App",
@@ -189,7 +190,15 @@
 				"rootCategoryHintMemos": "New memos from the app are saved as notes in this category. The app sees the notes of this category and its subcategories.",
 				"rootCategoryInvalid": "Choose one of your categories.",
 				"includeShared": "Include notes shared with me",
-				"includeSharedHint": "The app can change them as far as the shares allow. They stay in their owner's categories."
+				"includeSharedHint": "The app can change them as far as the shares allow. They stay in their owner's categories.",
+				"caldavHint": "For task and note apps like Tasks.org, jtx Board, Thunderbird or Apple Reminders. They see todos, and notes if you choose some below.",
+				"rootProject": "Projects",
+				"rootProjectHint": "The app sees this project and the projects inside it, each as its own list. New lists from the app are created here.",
+				"rootProjectInvalid": "Choose one of your projects.",
+				"noteScope": "Notes",
+				"noteScopeHint": "Each category becomes its own list of journal entries. Notes without a category are in the list “Notes”. Archived notes and attachments aren’t synced.",
+				"includeSharedProjects": "Include projects and notes shared with me",
+				"includeSharedProjectsHint": "The app can change them as far as the shares allow. Their names show the owner. Shared notes count only with a note scope."
 			},
 			"secret": {
 				"title": "App connected",
@@ -199,19 +208,26 @@
 				"copy": "Copy {{label}}",
 				"copied": "Copied",
 				"once": "Copy the API key now. It won't be shown again.",
-				"done": "Done"
+				"done": "Done",
+				"username": "Username",
+				"usernameHint": "Any username works. The password is what counts.",
+				"password": "Password"
 			},
 			"allNotes": "All notes",
+			"noNotes": "No notes",
 			"deletedCategory": "Deleted category",
 			"edit": "Edit {{name}}",
 			"editForm": {
 				"title": "Edit connected app",
-				"text": "The app keeps its API key and sees the new folder and category with its next request.",
+				"text": "The app keeps its API key and sees the new folder, category or projects with its next request.",
 				"save": "Save",
 				"saving": "Saving…",
 				"inactive": "This app is no longer active."
 			},
-			"sharedIncluded": "Shared notes included"
+			"sharedIncluded": "Shared notes included",
+			"allProjects": "All projects",
+			"deletedProject": "Deleted project",
+			"sharedProjectsIncluded": "Shared items included"
 		},
 		"import": {
 			"title": "Import",
@@ -272,6 +288,7 @@
 				"favourites": "Favourites",
 				"dashboards": "Dashboards",
 				"notes": "Notes",
+				"todos": "Todos",
 				"media": "Media sources",
 				"feeds": "Feeds"
 			},
@@ -289,6 +306,12 @@
 				"dashboards_other": "{{count}} dashboards",
 				"notes_one": "{{count}} note",
 				"notes_other": "{{count}} notes",
+				"todoProjects_one": "{{count}} todo project",
+				"todoProjects_other": "{{count}} todo projects",
+				"todoSections_one": "{{count}} section",
+				"todoSections_other": "{{count}} sections",
+				"todos_one": "{{count}} todo",
+				"todos_other": "{{count}} todos",
 				"categories_one": "{{count}} category",
 				"categories_other": "{{count}} categories",
 				"sources_one": "{{count}} media source",
@@ -772,6 +795,7 @@
 			"groups": {
 				"favourites": "Favourites",
 				"notes": "Notes",
+				"todos": "Todos",
 				"media": "Media",
 				"feeds": "Feeds"
 			}
@@ -977,6 +1001,34 @@
 				"publicLabel": "Show to other viewers",
 				"publicHint": "Others with access to this dashboard see the titles of the listed notes, but not their content. Otherwise only you see the widget.",
 				"missing": "None of the selected notes exist anymore"
+			},
+			"todoList": {
+				"name": "Todo list",
+				"description": "Shows the open todos of a project, to tick them off.",
+				"addTitle": "Add todo list",
+				"editTitle": "Edit todo list",
+				"projectLabel": "Project",
+				"sharedProjects": "Shared with me",
+				"loadingProjects": "Loading projects…",
+				"noProjects": "You have no projects yet.",
+				"subprojectsLabel": "Include subprojects",
+				"titleLabel": "Title",
+				"titleHint": "Optional. Shown above the todos.",
+				"sortLabel": "Sort",
+				"sort": {
+					"manual": "Manual",
+					"due": "Due date",
+					"priority": "Priority",
+					"created": "Added"
+				},
+				"countLabel": "Number of todos",
+				"countHint": "1 to {{max}}, subtasks included.",
+				"publicLabel": "Show to other viewers",
+				"publicHint": "Others with access to this dashboard then see the titles and due dates of the listed todos, but can't tick them off. Otherwise only you see the widget.",
+				"empty": "No open todos",
+				"missing": "This project no longer exists",
+				"changeFailed": "The change couldn't be saved. Try again.",
+				"changedElsewhere": "This todo was changed elsewhere. The list now shows its current state."
 			},
 			"media": {
 				"name": "Media",
@@ -1594,7 +1646,9 @@
 			"noteHint": "People you share the note with see its category's title, but not your other notes or categories. Only you can delete or share it.",
 			"noteLevelHint": "For the next invitation or group. People who can edit change the title, icon, colour and content and add attachments.",
 			"categoryHint": "Its subcategories and every note in them are shared, also what is added later. Categories above it stay hidden. Only you can change, delete or share the category itself.",
-			"categoryLevelHint": "For the next invitation or group. People who can edit add, change and delete notes in it and move them between its subcategories."
+			"categoryLevelHint": "For the next invitation or group. People who can edit add, change and delete notes in it and move them between its subcategories.",
+			"projectHint": "Its subprojects and every todo in them are shared, also what is added later. Projects above it stay hidden. Only you can rename, move, delete or share the project itself.",
+			"projectLevelHint": "For the next invitation or group. People who can edit add, change, tick off and delete todos in it, manage its sections and add subprojects."
 		},
 		"page": {
 			"title": "Shared with me",
@@ -1604,7 +1658,8 @@
 			"dashboards": "Dashboards",
 			"folders": "Favourite folders",
 			"notes": "Notes",
-			"categories": "Categories"
+			"categories": "Categories",
+			"projects": "Projects"
 		},
 		"errors": {
 			"invalid_email": "This email address isn't valid.",
@@ -1633,7 +1688,9 @@
 			"note": "{{name}} invited you to view the note \"{{title}}\".",
 			"noteEdit": "{{name}} invited you to edit the note \"{{title}}\".",
 			"category": "{{name}} invited you to view the notes in the category \"{{title}}\".",
-			"categoryEdit": "{{name}} invited you to edit the notes in the category \"{{title}}\"."
+			"categoryEdit": "{{name}} invited you to edit the notes in the category \"{{title}}\".",
+			"project": "{{name}} invited you to view the todos in the project \"{{title}}\".",
+			"projectEdit": "{{name}} invited you to edit the todos in the project \"{{title}}\"."
 		}
 	},
 	"groups": {
@@ -1685,5 +1742,175 @@
 			"lastAdmin": "This group needs another group admin first.",
 			"invalidName": "Group names need 1 to 100 characters."
 		}
+	},
+	"todos": {
+		"title": "Todos",
+		"cancel": "Cancel",
+		"save": "Save",
+		"delete": "Delete",
+		"undo": "Undo",
+		"completed": "Completed “{{title}}”",
+		"showCompleted": "Show completed",
+		"noSection": "Without section",
+		"todoCount_one": "{{count}} todo",
+		"todoCount_other": "{{count}} todos",
+		"subtaskCount_one": "{{count}} subtask",
+		"subtaskCount_other": "{{count}} subtasks",
+		"subprojectCount_one": "{{count}} subproject",
+		"subprojectCount_other": "{{count}} subprojects",
+		"projects": {
+			"heading": "Projects",
+			"new": "New project",
+			"open": "Projects",
+			"close": "Close projects",
+			"rename": "Rename",
+			"colour": "Colour",
+			"addSub": "Add subproject",
+			"delete": "Delete",
+			"actions": "Actions for {{title}}",
+			"move": "Move {{title}}",
+			"collapse": "Collapse {{title}}",
+			"expand": "Expand {{title}}",
+			"open_count": "open",
+			"share": "Share project",
+			"sharedHeading": "Shared with me",
+			"sharedMarker": "Shared"
+		},
+		"projectDialog": {
+			"newTitle": "New project",
+			"newSubTitle": "New project in {{parent}}",
+			"editTitle": "Edit project",
+			"name": "Name",
+			"create": "Create project",
+			"titleRequired": "Enter a name.",
+			"titleTooLong": "Names can have up to 200 characters."
+		},
+		"deleteProject": {
+			"title": "Delete “{{title}}”?",
+			"text": "This also deletes {{subprojects}} and {{todos}}. This can't be undone.",
+			"empty": "The project is empty. This can't be undone.",
+			"inUse": "This project, or a project in it, is shared on its own. Only its owner can delete it."
+		},
+		"deleteTodo": {
+			"title": "Delete “{{title}}”?",
+			"text": "This also deletes {{subtasks}}. This can't be undone."
+		},
+		"empty": {
+			"none": "No projects yet.",
+			"firstTitle": "Start with a project",
+			"firstText": "Projects hold your todos: one for home, one for work, one for the trip next month. Sections and subtasks come later, when a list needs them.",
+			"pickTitle": "Pick a project",
+			"pickText": "Choose a project on the left to see its todos, or start a new one.",
+			"noTodos": "No todos yet"
+		},
+		"sections": {
+			"add": "Add section",
+			"addTitle": "Add section",
+			"renameTitle": "Rename section",
+			"name": "Name",
+			"create": "Add section",
+			"rename": "Rename",
+			"actions": "Actions for section {{title}}",
+			"collapse": "Collapse section {{title}}",
+			"expand": "Expand section {{title}}",
+			"deleteTitle": "Delete section “{{title}}”?",
+			"deleteText": "This also deletes {{todos}} in it. This can't be undone.",
+			"deleteEmpty": "The section is empty. This can't be undone."
+		},
+		"quickAdd": {
+			"open": "Add todo",
+			"placeholder": "Todo name",
+			"add": "Add"
+		},
+		"row": {
+			"checkbox": "{{title}}, priority {{priority}}",
+			"open": "Open",
+			"addSubtask": "Add subtask",
+			"moveTo": "Move to project…",
+			"actions": "Actions for {{title}}",
+			"move": "Move {{title}}",
+			"collapse": "Collapse subtasks of {{title}}",
+			"expand": "Expand subtasks of {{title}}",
+			"hasDescription": "Has a description",
+			"subtasks_one": "{{done}} of {{count}} subtask done",
+			"subtasks_other": "{{done}} of {{count}} subtasks done"
+		},
+		"priority": {
+			"label": "Priority",
+			"urgent": "Urgent",
+			"high": "High",
+			"normal": "Normal",
+			"low": "Low"
+		},
+		"due": {
+			"label": "Due date",
+			"button": "Due date",
+			"today": "Today",
+			"tomorrow": "Tomorrow",
+			"yesterday": "Yesterday",
+			"nextWeek": "Next week",
+			"date": "Date",
+			"time": "Time (optional)",
+			"apply": "Set date",
+			"none": "No due date",
+			"overdue": "overdue"
+		},
+		"move": {
+			"title": "Move “{{title}}”",
+			"project": "Project",
+			"section": "Section",
+			"noSection": "No section",
+			"submit": "Move"
+		},
+		"dialog": {
+			"title": "Title",
+			"description": "Description",
+			"descriptionPlaceholder": "Description",
+			"subtasks": "Subtasks",
+			"properties": "Details",
+			"path": "Where the todo is",
+			"actions": "Todo actions",
+			"addedBy": "Added by {{name}}"
+		},
+		"dnd": {
+			"instructions": "Press Space or Enter to pick up. Use the arrow keys to move up and down and left and right to change the level. Press Space or Enter to drop, Escape to cancel.",
+			"pickedUp": "Picked up {{name}}.",
+			"after": "After {{name}}, level {{level}}.",
+			"first": "At the top, level {{level}}.",
+			"sectionStart": "At the start of {{section}}.",
+			"projectBlocked": "Projects can only be nested 3 levels deep.",
+			"todoBlocked": "Todos can only be nested 5 levels deep.",
+			"dropped": "Dropped {{name}}.",
+			"cancelled": "Moving {{name}} was cancelled."
+		},
+		"errors": {
+			"loadProjects": "Projects couldn't be loaded. Reload the page to try again.",
+			"loadTodos": "The todos couldn't be loaded. Reload the page to try again.",
+			"saveFailed": "The change couldn't be saved.",
+			"conflict": "This todo was changed elsewhere. The current version is shown.",
+			"addFailed": "The todo couldn't be added. Try again.",
+			"deleteFailed": "The todo couldn't be deleted.",
+			"moveFailed": "The project couldn't be moved."
+		},
+		"board": {
+			"view": "View",
+			"list": "List",
+			"board": "Board",
+			"noSection": "No section",
+			"openCount_one": "{{count}} open",
+			"openCount_other": "{{count}} open",
+			"moveColumn": "Move section {{title}}",
+			"sectionName": "Section name",
+			"addSectionFailed": "The section couldn't be added. Try again.",
+			"instructions": "Press Space or Enter to pick up. Use the up and down arrow keys to move within the column and left and right to move to another column. Press Space or Enter to drop, Escape to cancel.",
+			"movedCard": "Moved {{name}} to {{column}}, position {{position}} of {{count}}.",
+			"movedColumn": "Moved {{name}} to position {{position}} of {{count}}.",
+			"moveFailed": "The todo couldn't be moved.",
+			"columnMoveFailed": "The section couldn't be moved."
+		},
+		"readOnly": "You can only view this project",
+		"sharedBy": "Shared by {{name}}",
+		"repeats": "Repeats",
+		"repeatsTooltip": "Repeats in another app. Tick it off there."
 	}
 }

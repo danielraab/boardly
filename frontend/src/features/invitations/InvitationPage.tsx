@@ -6,6 +6,7 @@ import { focusPage } from "#/components/pageWidths";
 import { groupsQueryKey } from "#/features/groups/api";
 import { noteCategoriesQueryKey, notesQueryKey } from "#/features/notes/api";
 import { sharedWithMeQueryKey } from "#/features/sharing/api";
+import { todoProjectsQueryKey } from "#/features/todos/api";
 import { ApiError } from "#/lib/api";
 import { usePageTitle } from "#/lib/usePageTitle";
 import {
@@ -36,6 +37,7 @@ export function InvitationPage({ token }: { token: string }) {
 			void queryClient.invalidateQueries({
 				queryKey: noteCategoriesQueryKey,
 			});
+			void queryClient.invalidateQueries({ queryKey: todoProjectsQueryKey });
 			if (result.type === "dashboard" && result.ownerSlug && result.slug) {
 				void navigate({
 					to: "/$userSlug/$dashboardSlug",
@@ -50,6 +52,11 @@ export function InvitationPage({ token }: { token: string }) {
 				void navigate({
 					to: "/notes",
 					search: { category: result.categoryId },
+				});
+			} else if (result.type === "project" && result.projectId) {
+				void navigate({
+					to: "/todos/$projectId",
+					params: { projectId: result.projectId },
 				});
 			} else if (result.type === "folder" && result.folderId) {
 				void navigate({

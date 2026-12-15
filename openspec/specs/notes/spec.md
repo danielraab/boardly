@@ -2,7 +2,9 @@
 
 ## Purpose
 Lets a signed-in user keep notes with rich content and checkable todos: the note entity, its API, the card grid on `/notes` and the editor page with autosave.
+
 ## Requirements
+
 ### Requirement: Note entity
 A note SHALL belong to one user and have an optional title (at most 200 characters after trimming; empty means none), an optional icon, an optional colour, at most one category of the same user (see the `note-categories` capability), a content document (see the `note-document` capability), a pinned flag, an archived flag, a version, a creation time and a time of last change. The icon is either a symbol from the same symbol set as the link widget or an image the user uploaded (see the `images` capability). The colour is one of the note colours `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink` and `grey` (see "Note colour palette" in the `theming` capability). The pinned and archived flags are independent of each other and both off for a new note unless set when it is created. The version starts at 1 and goes up by one with every change. Every change to the title, icon, colour, category, content, pinned flag or archived flag SHALL set the time of last change; a category becoming unset because it was deleted SHALL NOT.
 
@@ -378,3 +380,21 @@ The editor page and the note editor modal of dashboards SHALL show the save stat
 #### Scenario: Typing with the keyboard open
 - **WHEN** Ann types at the end of a long note in Chrome on Android, with the on-screen keyboard open
 - **THEN** the toolbar row with the save status stays visible above the text being typed
+
+### Requirement: Calendar data of notes
+Every note SHALL have a UID and a resource name for CalDAV (see "Note UIDs and resource names" in the `caldav-notes` capability), and can hold calendar data stored as received from a client (see "Note properties kept as received" there). Changes in Boardly SHALL keep the UID, the resource name and the stored calendar data. The notes API doesn't return or accept them.
+
+#### Scenario: Edited on the web
+- **WHEN** jtx Board created "Standup" with the UID `abc` and `CATEGORIES:meeting`, and Ann edits its content on the web
+- **THEN** "Standup" keeps the UID `abc`, and its VJOURNAL still has `CATEGORIES:meeting`
+
+### Requirement: Journal start of notes
+A note SHALL have an optional journal start: a date with an optional time and time zone, in the shape of a todo's due date. It is set only through CalDAV (see "Journal start over CalDAV" in the `caldav-notes` capability). The web app doesn't show it, and the notes API doesn't return or accept it. Changes in Boardly SHALL keep it.
+
+#### Scenario: Journal kept
+- **WHEN** a note has the journal start 2026-12-15 and Ann pins it and edits its title on the web
+- **THEN** its journal start is still 2026-12-15
+
+#### Scenario: Note from the web
+- **WHEN** Ann creates a note on the web
+- **THEN** it has no journal start

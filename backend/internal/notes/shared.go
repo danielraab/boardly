@@ -404,13 +404,14 @@ const viewJoins = `JOIN users o ON o.id = notes.user_id
 	LEFT JOIN note_categories c ON c.id = notes.category_id
 	LEFT JOIN users cb ON cb.id = notes.created_by`
 
-func scanViewed(row interface{ Scan(...any) error }, viewerID string) (Viewed, bool, error) {
+// scanViewed reads a viewed note, followed by the extra columns into extra.
+func scanViewed(row interface{ Scan(...any) error }, viewerID string, extra ...any) (Viewed, bool, error) {
 	var v Viewed
 	var deleting, hasShares bool
 	var edit, categoryEdit, pinned, archived sql.NullBool
 	var categoryTitle, creatorID, creatorSlug, creatorName *string
-	n, err := scanNote(row, &v.Owner.ID, &v.Owner.Slug, &v.Owner.Name, &deleting, &hasShares, &edit, &categoryEdit,
-		&pinned, &archived, &categoryTitle, &creatorID, &creatorSlug, &creatorName)
+	n, err := scanNote(row, append([]any{&v.Owner.ID, &v.Owner.Slug, &v.Owner.Name, &deleting, &hasShares, &edit, &categoryEdit,
+		&pinned, &archived, &categoryTitle, &creatorID, &creatorSlug, &creatorName}, extra...)...)
 	if err != nil {
 		return Viewed{}, false, err
 	}
@@ -540,11 +541,15 @@ func sortViewed(list []Viewed) {
 // with them; nil flags stay as they are. It doesn't change the note. The
 // caller checks the viewer's access first.
 func (s *Store) SetFlags(ctx context.Context, viewerID, id string, pinned, archived *bool) error {
+	return setFlags(ctx, s.DB, viewerID, id, pinned, archived)
+}
+
+func setFlags(ctx context.Context, q db.Querier, viewerID, id string, pinned, archived *bool) error {
 	if pinned == nil && archived == nil {
 		return nil
 	}
 	p, a := flagArg(pinned), flagArg(archived)
-	_, err := s.DB.ExecContext(ctx,
+	_, err := q.ExecContext(ctx,
 		`INSERT INTO note_flags (note_id, user_id, pinned, archived) VALUES (?, ?, COALESCE(?, 0), COALESCE(?, 0))
 		 ON CONFLICT (note_id, user_id) DO UPDATE SET pinned = COALESCE(?, pinned), archived = COALESCE(?, archived)`,
 		id, viewerID, p, a, p, a)

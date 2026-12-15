@@ -1,6 +1,6 @@
 // Package shares stores who a resource is shared with and answers what is
-// shared with a user. Dashboards, favourite folders, notes and note
-// categories can be shared. The
+// shared with a user. Dashboards, favourite folders, notes, note categories
+// and todo projects can be shared. The
 // stores of the shared resources stay scoped to their owner.
 package shares
 
@@ -34,12 +34,13 @@ const (
 	KindFolder    Kind = "folder"
 	KindNote      Kind = "note"
 	KindCategory  Kind = "category"
+	KindProject   Kind = "project"
 )
 
 // ParseKind returns the kind with that name, or false for any other.
 func ParseKind(name string) (Kind, bool) {
 	switch k := Kind(name); k {
-	case KindDashboard, KindFolder, KindNote, KindCategory:
+	case KindDashboard, KindFolder, KindNote, KindCategory, KindProject:
 		return k, true
 	}
 	return "", false
@@ -55,6 +56,8 @@ func (k Kind) Column() string {
 		return "note_id"
 	case KindCategory:
 		return "note_category_id"
+	case KindProject:
+		return "todo_project_id"
 	}
 	return "dashboard_id"
 }
@@ -134,6 +137,17 @@ type SharedCategory struct {
 	Level     string `json:"level"`
 }
 
+// SharedProject is a todo project shared with a user.
+type SharedProject struct {
+	ID        string  `json:"id"`
+	Title     string  `json:"title"`
+	Color     *string `json:"color"`
+	OwnerSlug string  `json:"ownerSlug"`
+	// OwnerName is the owner's name, or their slug when they have none.
+	OwnerName string `json:"ownerName"`
+	Level     string `json:"level"`
+}
+
 // SharedDashboard is a dashboard shared with a user.
 type SharedDashboard struct {
 	OwnerSlug string `json:"ownerSlug"`
@@ -177,6 +191,8 @@ func RequireOwner(ctx context.Context, q db.Querier, kind Kind, ownerID, id stri
 		table = "notes"
 	case KindCategory:
 		table = "note_categories"
+	case KindProject:
+		table = "todo_projects"
 	}
 	var one int
 	err := q.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE id = ? AND user_id = ?`, id, ownerID).Scan(&one)
@@ -425,6 +441,51 @@ func (s *Store) SharedCategories(ctx context.Context, userID string) ([]SharedCa
 		}
 		c.Icon = notes.IconOf(symbol, imageID)
 		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// SharedProjects returns the todo projects shared with the user, directly
+// or through a group, each once with the user's highest level on it, sorted
+// by title, ignoring case, then by owner slug. A project below another
+// shared project is only listed when the user's level on it is higher than
+// on the projects above it. It leaves out the user's own projects and those
+// of accounts scheduled for deletion.
+func (s *Store) SharedProjects(ctx context.Context, userID string) ([]SharedProject, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`WITH RECURSIVE mine (id, edit) AS (
+			SELECT s.todo_project_id, MAX(s.level = 'edit') FROM shares s
+			WHERE s.todo_project_id IS NOT NULL
+			  AND (s.user_id = ? OR s.group_id IN (SELECT group_id FROM user_group_members WHERE user_id = ?))
+			GROUP BY s.todo_project_id
+		 ),
+		 up (start, id) AS (
+			SELECT p.id, p.parent_id FROM todo_projects p JOIN mine ON mine.id = p.id WHERE p.parent_id IS NOT NULL
+			UNION ALL
+			SELECT up.start, p.parent_id FROM todo_projects p JOIN up ON p.id = up.id WHERE p.parent_id IS NOT NULL
+		 ),
+		 above (id, edit) AS (
+			SELECT up.start, MAX(mine.edit) FROM up JOIN mine ON mine.id = up.id GROUP BY up.start
+		 )
+		 SELECT p.id, p.title, p.color, o.slug, COALESCE(o.name, o.slug),
+		   CASE WHEN mine.edit = 1 THEN 'edit' ELSE 'read' END
+		 FROM mine
+		 JOIN todo_projects p ON p.id = mine.id
+		 JOIN users o ON o.id = p.user_id
+		 LEFT JOIN above ON above.id = mine.id
+		 WHERE p.user_id <> ? AND o.delete_after IS NULL AND (above.id IS NULL OR (mine.edit = 1 AND above.edit = 0))
+		 ORDER BY p.title COLLATE NOCASE, o.slug`, userID, userID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SharedProject{}
+	for rows.Next() {
+		var p SharedProject
+		if err := rows.Scan(&p.ID, &p.Title, &p.Color, &p.OwnerSlug, &p.OwnerName, &p.Level); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
 	}
 	return out, rows.Err()
 }

@@ -52,6 +52,9 @@ func (s *Service) Document(ctx context.Context, userID string) (*Document, error
 		{"dashboards", r.dashboards},
 		{"note categories", r.categories},
 		{"notes", r.notes},
+		{"todo projects", r.todoProjects},
+		{"todo sections", r.todoSections},
+		{"todos", r.todos},
 		{"media sources", r.mediaSources},
 		{"feeds", r.feeds},
 		{"feed items", r.feedItems},
@@ -276,15 +279,24 @@ func (r reader) notes(doc *Document) error {
 
 	doc.Notes = []Note{}
 	return r.each(
-		`SELECT id, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, created_at, updated_at
+		`SELECT id, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, created_at, updated_at,
+			uid, dav_name, ical_extra, journal_date, journal_time, journal_tz
 		 FROM notes WHERE user_id = ? ORDER BY created_at, id`,
 		func(rows *sql.Rows) error {
 			var n Note
-			var symbol, imageID *string
+			var symbol, imageID, date, clock, zone *string
 			var content string
+			var cal TodoCalendar
 			if err := rows.Scan(&n.ID, &n.CategoryID, &n.Title, &symbol, &imageID, &n.Color, &content,
-				&n.Pinned, &n.Archived, &n.CreatedAt, &n.UpdatedAt); err != nil {
+				&n.Pinned, &n.Archived, &n.CreatedAt, &n.UpdatedAt,
+				&cal.UID, &cal.ResourceName, &cal.Data, &date, &clock, &zone); err != nil {
 				return err
+			}
+			if cal.Data != nil || cal.UID != n.ID || cal.ResourceName != n.ID+".ics" {
+				n.Calendar = &cal
+			}
+			if date != nil {
+				n.JournalStart = &notes.JournalStart{Date: *date, Time: clock, TimeZone: zone}
 			}
 			n.Icon = notes.IconOf(symbol, imageID)
 			n.Content = json.RawMessage(content)
@@ -293,6 +305,70 @@ func (r reader) notes(doc *Document) error {
 				n.AttachmentIDs = []string{}
 			}
 			doc.Notes = append(doc.Notes, n)
+			return nil
+		})
+}
+
+func (r reader) todoProjects(doc *Document) error {
+	doc.TodoProjects = []TodoProject{}
+	return r.each(
+		`SELECT id, parent_id, title, color, position, created_at, updated_at
+		 FROM todo_projects WHERE user_id = ? ORDER BY parent_id IS NOT NULL, parent_id, position, id`,
+		func(rows *sql.Rows) error {
+			var p TodoProject
+			if err := rows.Scan(&p.ID, &p.ParentID, &p.Title, &p.Color, &p.Position, &p.CreatedAt, &p.UpdatedAt); err != nil {
+				return err
+			}
+			doc.TodoProjects = append(doc.TodoProjects, p)
+			return nil
+		})
+}
+
+func (r reader) todoSections(doc *Document) error {
+	doc.TodoSections = []TodoSection{}
+	return r.each(
+		`SELECT s.id, s.project_id, s.title, s.position, s.created_at, s.updated_at
+		 FROM todo_sections s JOIN todo_projects p ON p.id = s.project_id
+		 WHERE p.user_id = ? ORDER BY s.project_id, s.position, s.id`,
+		func(rows *sql.Rows) error {
+			var sec TodoSection
+			if err := rows.Scan(&sec.ID, &sec.ProjectID, &sec.Title, &sec.Position, &sec.CreatedAt, &sec.UpdatedAt); err != nil {
+				return err
+			}
+			doc.TodoSections = append(doc.TodoSections, sec)
+			return nil
+		})
+}
+
+func (r reader) todos(doc *Document) error {
+	doc.Todos = []Todo{}
+	return r.each(
+		`SELECT t.id, t.project_id, t.section_id, t.parent_id, t.position, t.title, t.description, t.priority,
+			t.due_date, t.due_time, t.due_tz, t.done, t.completed_at, t.created_at, t.updated_at,
+			t.uid, t.dav_name, t.ical_extra
+		 FROM todos t JOIN todo_projects p ON p.id = t.project_id
+		 WHERE p.user_id = ?
+		 ORDER BY t.project_id, t.section_id IS NOT NULL, t.section_id, t.parent_id IS NOT NULL, t.parent_id, t.position, t.id`,
+		func(rows *sql.Rows) error {
+			var t Todo
+			var description, dueDate, dueTime, dueTZ *string
+			var cal TodoCalendar
+			if err := rows.Scan(&t.ID, &t.ProjectID, &t.SectionID, &t.ParentID, &t.Position, &t.Title, &description,
+				&t.Priority, &dueDate, &dueTime, &dueTZ, &t.Done, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
+				&cal.UID, &cal.ResourceName, &cal.Data); err != nil {
+				return err
+			}
+			if cal.Data != nil || cal.UID != t.ID || cal.ResourceName != t.ID+".ics" {
+				t.Calendar = &cal
+			}
+			t.Description = json.RawMessage("null")
+			if description != nil {
+				t.Description = json.RawMessage(*description)
+			}
+			if dueDate != nil {
+				t.Due = &TodoDue{Date: *dueDate, Time: dueTime, TimeZone: dueTZ}
+			}
+			doc.Todos = append(doc.Todos, t)
 			return nil
 		})
 }

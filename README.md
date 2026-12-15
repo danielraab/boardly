@@ -7,6 +7,7 @@ real user accounts.
 - **Dashboards** like Homepage, but built and edited visually in the browser (WYSIWYG) instead of YAML files.
 - **Bookmarks** like Karakeep: every user has one favourites tree that holds all their links.
 - **Notes** with todos, written with Markdown shortcuts and sorted into nested categories.
+- **Todos** in projects with sections, subtasks, due dates and priorities, like Todoist.
 - **Internet radio** in a player that keeps playing while you move around the app.
 - **News and podcasts** from RSS, Atom and JSON feeds, on their own page and in a dashboard widget.
 - **Karakeep- and Linkwarden-compatible server**, so the Karakeep and Linkwarden browser extensions and mobile apps can save straight into Boardly, and [Floccus](#floccus-bookmark-sync) can sync your browser bookmarks with it.
@@ -27,8 +28,9 @@ By default anyone can sign up. Set `BOARDLY_ALLOW_REGISTRATION=false` to close r
 users have accounts (see [Sign-in](#sign-in)).
 
 All data (dashboards, favourites, API tokens) belongs to a single user. Dashboards, favourite
-folders, notes and note categories can be shared with other people and groups (see [Sharing dashboards](#sharing-dashboards),
-[Sharing favourite folders](#sharing-favourite-folders) and [Sharing notes](#sharing-notes)).
+folders, notes, note categories and todo projects can be shared with other people and groups (see [Sharing dashboards](#sharing-dashboards),
+[Sharing favourite folders](#sharing-favourite-folders), [Sharing notes](#sharing-notes) and
+[Sharing todo projects](#sharing-todo-projects)).
 
 Users can download all their data on **Settings → Import / Export** (see
 [Exporting your data](#exporting-your-data)), and delete their own account on **Settings → Profile**,
@@ -139,10 +141,10 @@ scheduled, too.
   `boardly-export-<slug>-<date>.zip`, that holds the same JSON as `boardly.json`, the uploaded
   images and link preview images as `images/<id>.<ext>`, and the note attachments as
   `attachments/<id>/<file name>`.
-- **The JSON** has `"format": "boardly"` and `"version": 3`, and contains the profile (email address,
+- **The JSON** has `"format": "boardly"` and `"version": 5`, and contains the profile (email address,
   name, slug, default folder and note category), the favourites tree with tags, all tags,
   dashboards with their widgets, note categories, notes (archived ones too, with their content
-  document as stored), media sources, feed subscriptions with the items you marked or listened to
+  document as stored), todo projects with their sections and todos, media sources, feed subscriptions with the items you marked or listened to
   (and where you are in them), and the records of images and attachments. IDs are the ones
   the API uses, so references between items (a widget's folder, a note's attachments, an icon's
   image) stay intact. `file` is the path of a file in the ZIP, or `null` when the export has no
@@ -159,7 +161,7 @@ scheduled, too.
 
 The import section on **Settings → Import / Export** also takes a Boardly export, as the JSON file
 or the ZIP file. Pick the format **Boardly export (JSON or ZIP)** and the parts to import:
-favourites, dashboards, notes and media sources (all are checked at first).
+favourites, dashboards, notes, todos, media sources and feeds (all are checked at first).
 
 - **It only adds.** Nothing in the account is changed or deleted, and every imported item gets a new
   ID. Into an empty account, that is a full restore.
@@ -171,6 +173,9 @@ favourites, dashboards, notes and media sources (all are checked at first).
   They are never public and never the default dashboard, so nothing becomes visible to others until
   you decide.
 - **Media sources** whose stream address you already have are skipped.
+- **Todos** are always added: the projects go after your own, with their sections, todos and
+  subtasks. Nesting deeper than allowed is flattened, and a done todo with an open subtask is
+  imported open.
 - **References stay intact.** A widget, an icon or an attachment that points to something imported
   in the same run points to the imported item, or to the existing item it was matched with. A
   reference to something not imported is kept as it is, so a dashboards-only import into the same
@@ -320,6 +325,7 @@ A new dashboard is empty. Sections can only be added in edit mode.
 | **Section** | A container for other widgets, including nested sections (at most 5 levels). It has a width in columns, an optional title, a border that can be turned off, and a height: fitting its content, or a fixed number of rows (4rem each) with a scrollbar when the content is taller. Inside, it has a grid as many columns wide as the section. Widgets other than sections take the full width of their section; use a borderless section to place them side by side. |
 | **Navigation tree** | Shows part of the user's favourites tree. When you add one, you choose a node of the tree as its root, and the widget shows that node and everything below it. A dashboard can have several navigation trees, each with a different root. Changes to the favourites tree show up in the widget right away. On your own dashboard, the + button next to "Expand all" adds a link to the shown folder or another one. |
 | **Link list** | Shows the links of one folder of the favourites tree as a flat list, optionally including the links of all its subfolders. The links are shown as a list (title and URL), a compact list (title only) or tiles, in three sizes. Links open in a new tab. Like the navigation tree, it is hidden from visitors of a public dashboard unless "Show to other viewers" is on. |
+| **Todo list** | The open todos of one of your todo projects, or of one shared with you, optionally with its subprojects. Subtasks are indented below their parent. Sort by the project's own order, due date, priority or when added, and choose how many rows to show (1–100, subtasks included), an optional title and one of three sizes. Each row shows the priority checkbox, the title, the due date (red when overdue), a description icon and, with subprojects, the project's name. Clicking a row opens the todo's dialog on top of the dashboard, where you can change it; closing it, or going back, leaves you on the dashboard. Tick a todo off right in the widget when you may edit the project: it stays in place, struck through, and can be unticked until the dashboard is reloaded. With "Show to other viewers" on, visitors see the titles, priorities and due dates, without ticking or opening them. |
 | **Media** | Stations you pick from your [media library](#media), as a list or tiles, in three sizes. Clicking one plays it in the player, or pauses it. With "Show to other viewers" on, visitors can play them too. |
 
 Note widgets, note lists, recent notes and selected notes can also show notes shared with you (see
@@ -442,6 +448,67 @@ lists leave out the shared notes they can't see. Visitors who aren't signed in n
 notes. When a note or category is no longer shared with you, its widget says it is no longer
 available. A layout can only be saved with someone else's note or category when it is shared with
 you.
+
+### Todos
+
+The **Todos** page (`/todos`, in the user menu after **Notes**) keeps your todos in projects, each
+with its own list.
+
+- **Projects** are on the side panel (a drawer on phones), with their colour and the number of open
+  todos. They nest up to 3 levels deep and can be renamed, recoloured and dragged to another place
+  or into another project, with the mouse or the keyboard. Deleting a project deletes its
+  subprojects and todos, and asks first with their numbers.
+- **Sections** split a project's list into headed groups, which can be collapsed. Todos without a
+  section come first. Deleting a section deletes its todos.
+- **The board** shows a project as columns instead of a list: **List / Board** in the project's
+  header switches, and each project remembers your choice on every device. Each section is a
+  column, after a **No section** column for todos without a section (shown when it has todos or
+  the project has no sections). Top-level todos are cards, with their subtasks counted on the card
+  (`1/3`) and listed in the todo dialog. Drag cards within and between columns, which moves a todo
+  with its subtasks to that section, and drag columns by their header to reorder the sections. On
+  phones, hold a card to drag it; with the keyboard, press Space on a card's or column's handle,
+  move with the arrow keys and press Space again. Each column ends with **Add todo**, and **Add
+  section** after the last column adds one.
+- **Subtasks** nest up to 5 levels deep. Drag a todo sideways to change its level, or press Tab
+  and Shift+Tab on its row. Ticking a todo ticks its subtasks too, and reopening a subtask reopens
+  the todos above it. Done todos are hidden unless **Show completed** is on for the project, and
+  a ticked todo can be brought back with **Undo** for a few seconds.
+- **Due dates** have an optional time, saved with your browser's time zone. The list shows Today,
+  Tomorrow, Yesterday, a weekday or a date, overdue ones in red. A time from another zone is
+  shown in yours, with the original in its tooltip.
+- **Priorities** are urgent, high, normal and low, shown by the colour of the checkbox.
+- **The todo dialog** (`?todo=<id>` in the address) edits the title and a description with the
+  note editor's formatting (no task lists, attachments or locations), the project and section, the
+  due date, the priority and the subtasks. Title and description are saved a second after you stop
+  typing. When the todo was changed elsewhere in the meantime, the dialog says so and shows the
+  current version.
+
+Todos are part of the data export and of the import of a Boardly export. Each user's **Show
+completed** setting and choice of list or board aren't exported.
+
+#### Sharing todo projects
+
+**Share project** in the menu of one of your projects (in the side panel or the project's header)
+opens the share dialog, without **Public**: share the project with its subprojects and every todo
+in them, also what is added later, with **Can view** or **Can edit**, by invitation or with a
+group. Your shared projects show a share icon in the side panel.
+
+Projects shared with you are listed under **Projects** on **Shared with me**, and in the side panel
+under **Shared with me**, below the person who shares them, as a tree with colours and counts. You
+see nothing of the projects above a shared one. The header says **Shared by** with the owner's name.
+Your level on a project is the highest of its own shares and those of the projects above it.
+
+- **Can view**: see the projects, sections and todos, in the list and on the board, and open the
+  todo dialog. Checkboxes are disabled ("You can only view this project"); there are no handles,
+  **Add todo**, **Add section** or menus. **Show completed** and the choice of list or board stay
+  your own.
+- **Can edit**: also add, change, tick, move and delete todos and sections, and add subprojects,
+  which belong to the project's owner. Todos you add show **Added by** with your name in the todo
+  dialog. Below the shared project you can rename, recolour, move and delete subprojects, but only
+  within the projects of the same owner you can edit. Todos move only between those projects too.
+  A subproject that is shared on its own, or has open invitations, can only be deleted by its owner.
+- The shared project itself and sharing stay with the owner. Deleting a shared project ends its
+  sharing. When a todo's creator deletes their account, the todo stays with the project's owner.
 
 ### Media
 
@@ -697,6 +764,94 @@ MoeMemos supports.
 Requests under `/api/memos/` are authenticated only by `Authorization: Bearer <key>` and allow
 cross-origin calls, as for Karakeep. Errors use Memos' format (`{"code", "message", "details"}`).
 The endpoints and data shapes follow MoeMemos' `MemosV1Api.kt` (October 2026).
+
+### CalDAV sync
+
+Boardly is a CalDAV server for your todos and notes
+([RFC 4791](https://www.rfc-editor.org/rfc/rfc4791)), so task and note apps that speak CalDAV keep
+them in sync in both directions. Each todo project is a task list in the app, and each note
+category a list of journal entries (`VJOURNAL`), which apps like jtx Board show as notes.
+
+**Setup.** On **Settings → Connected apps**, choose **Connect app** with the app **CalDAV**. Pick
+**All projects** (the default) or one of your projects, which gives the app that project and the
+projects inside it. Under **Notes**, pick **No notes** (the default), **All notes**, or one of
+your categories, which gives the app that category and the categories inside it. Turn on
+**Include projects and notes shared with me** if the app should see those too. All of this can be
+changed later with **Edit**. A separate key for your note app is a good idea, so that a task app
+doesn't show your notes as empty lists. After creating, the dialog shows the server address
+`<BOARDLY_BASE_URL>/dav/`, your username and the password (the key, shown only once). Any username
+works; the password is what counts.
+
+- **DAVx⁵** (Android, with Tasks.org or jtx Board): add an account with **Login with URL and user
+  name**, enter the server address, username and password, and turn on the task lists to sync.
+  For notes in **jtx Board**, give the key a note scope, refresh the collections in DAVx⁵ and turn
+  on the note lists; jtx Board shows them as collections for journals and notes.
+- **Thunderbird**: **New Calendar → On the Network**, enter the username and the server address as
+  location, then the password when asked, and pick the lists.
+- **Apple Reminders** (iPhone, iPad, Mac): add a **CalDAV account** under **Other** accounts in
+  the system settings, with the server `<BOARDLY_BASE_URL>` (Boardly answers
+  `/.well-known/caldav`), the username and the password.
+
+**What is synced.**
+
+- **Lists**: your projects, nested ones with their path as name (`Home / Garden`), and shared
+  projects with the owner's name (`Groceries (bob)`). Projects shared with **Can view** are
+  read-only. A list's colour is the project's colour. A new list created in the app becomes a new
+  project (below the key's project, if it has one). Lists can't be renamed or deleted from the app.
+- **Todos**: title, description, priority, due date, done state and completion time, and
+  subtasks (as `RELATED-TO` parents). Line breaks in a title become spaces. The description is
+  sent as Markdown text; task lists become `[ ]` / `[x]` bullets and images become links.
+  Priorities 1–2 are urgent, 3–4 high, 5 (or none) normal and 6–9 low; the app's exact value is
+  kept until the priority is changed in Boardly. Due dates keep their time zone, also Windows
+  zone names, which are converted to UTC. A todo's section on the board travels as
+  `X-BOARDLY-SECTION`, and a todo created in the app goes into no section, or into its parent's.
+- **Sections as kanban columns in jtx Board.** The section's title also travels as `X-STATUS`, the
+  extended status of jtx Board. Base the kanban columns of a jtx Board list on extended statuses,
+  and save the section titles as extended statuses in jtx Board (with the same spelling). Dragging
+  a card into another column then moves the todo to that section in Boardly; a column whose title
+  no section has creates the section. Subtasks stay in their parent's section, and dragging a card
+  into a column of a standard status keeps its section. After renaming a section in Boardly,
+  rename the extended status in jtx Board too.
+- **Everything else** the app stores (alarms, categories, start dates, `IN-PROCESS` and
+  `CANCELLED` status, its own properties) is kept as received and returned unchanged, even after an
+  edit in Boardly. A cancelled todo is done in Boardly.
+- Moving a todo to another list moves it to that project with its subtasks. Deleting a todo
+  deletes its subtasks.
+- **Note lists**: one per category in the key's note scope, with its path as name
+  (`Work / Meetings`), and shared categories with the owner's name (`Recipes (bob)`). With **All
+  notes**, the list **Notes** holds your notes without a category. With shared items included, the
+  list **Shared notes** holds the notes shared with you on their own, outside a shared category.
+  These two names are fixed. Categories shared with **Can view** are read-only. A new list created
+  in the app becomes a new category (below the key's category, if it has one).
+- **Notes**: title, text, colour, pinned state and location. The text is sent as Markdown: task
+  lists become `[ ]` / `[x]` bullets, and attachments become links at the end, which are kept
+  when the text comes back. A journal's date (`DTSTART`) is kept with its time zone. Moving a
+  note to another list moves it to that category.
+- **Everything else** a note app stores (its categories, status, links to other entries, its own
+  properties) is kept as received, even after an edit in Boardly.
+- Archived notes aren't synced: archiving a note removes it from the app; restoring it brings it
+  back. What one person archives stays visible to the others the note is shared with.
+- Changes in Boardly reach the app with its next sync; the app asks only for what changed.
+
+**Recurring todos.** A todo with a repeat rule from the app shows a **Repeats** icon in Boardly,
+and its checkbox is disabled: tick it off in the app, which then moves it to the next occurrence.
+Boardly doesn't compute occurrences. Everything else about it can be changed in Boardly.
+
+**Known limits.**
+
+- The order of todos isn't synced: apps sort their lists themselves, and todos from an app go to
+  the end of their project in Boardly.
+- Nested projects are shown as flat lists in the app, named with their path.
+- A subtask's parent must reach Boardly first. A subtask uploaded before its parent is refused,
+  and appears once the app uploads it again after the parent.
+- Only todos (`VTODO`) and journal entries (`VJOURNAL`) are stored; events are refused.
+- Attachments aren't synced as files: an app's own attachments are kept but not shown in
+  Boardly, and Boardly's attachments reach the app only as links.
+- Note categories have no order, so the note lists are sorted by title.
+
+Requests under `/dav/` and `/.well-known/caldav` are authenticated only by the key, as Basic
+password or `Authorization: Bearer <key>`; the session cookie doesn't count. Deleting the key's
+project revokes the key.
 
 ### API documentation
 

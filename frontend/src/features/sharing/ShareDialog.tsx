@@ -23,6 +23,7 @@ import { Toggle } from "#/features/dashboards/DashboardDialog";
 import { favouritesQueryKey } from "#/features/favourites/api";
 import { groupsQueryOptions } from "#/features/groups/api";
 import { noteCategoriesQueryKey, notesQueryKey } from "#/features/notes/api";
+import { todoProjectsQueryKey } from "#/features/todos/api";
 import { ApiError } from "#/lib/api";
 import {
 	invite as inviteTo,
@@ -119,6 +120,9 @@ function ShareForm({ target }: { target: ShareTarget }) {
 		if (kind === "note" || kind === "category") {
 			void queryClient.invalidateQueries({ queryKey: notesQueryKey });
 		}
+		if (kind === "project") {
+			void queryClient.invalidateQueries({ queryKey: todoProjectsQueryKey });
+		}
 		if (kind === "category") {
 			void queryClient.invalidateQueries({ queryKey: noteCategoriesQueryKey });
 		}
@@ -208,6 +212,10 @@ function ShareForm({ target }: { target: ShareTarget }) {
 					<p className="text-sm text-muted">
 						{t("sharing.dialog.categoryHint")}
 					</p>
+				) : kind === "project" ? (
+					<p className="text-sm text-muted">
+						{t("sharing.dialog.projectHint")}
+					</p>
 				) : (
 					<Toggle
 						id="share-public"
@@ -230,7 +238,9 @@ function ShareForm({ target }: { target: ShareTarget }) {
 								? t("sharing.dialog.noteLevelHint")
 								: kind === "category"
 									? t("sharing.dialog.categoryLevelHint")
-									: t("sharing.dialog.levelHint")}
+									: kind === "project"
+										? t("sharing.dialog.projectLevelHint")
+										: t("sharing.dialog.levelHint")}
 					</p>
 				</div>
 

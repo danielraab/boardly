@@ -462,6 +462,7 @@ describe("deleting a category used by connected apps", () => {
 		rootId: "root",
 		noteScope: "category",
 		rootCategoryId: "home",
+		rootProjectId: null,
 		includeShared: false,
 		createdAt: "2026-02-01T10:00:00Z",
 		lastUsedAt: null,

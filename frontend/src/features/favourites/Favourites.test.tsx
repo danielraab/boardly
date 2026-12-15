@@ -783,6 +783,7 @@ describe("delete with connected apps", () => {
 		rootId,
 		noteScope: "all",
 		rootCategoryId: null,
+		rootProjectId: null,
 		includeShared: false,
 		createdAt: "2026-02-01T10:00:00Z",
 		lastUsedAt: null,

@@ -8,12 +8,12 @@ Lets a signed-in user import a Boardly export, as a JSON file or a ZIP archive w
 ### Requirement: Import endpoint
 `POST /api/import` SHALL import a Boardly export (see the `data-export` capability) into the signed-in user's account. The request body is the file itself, sent as `application/octet-stream`: the export document as JSON, or the export archive as ZIP, told apart by the content of the body. The query parameters are:
 
-- `parts`: the parts to import, comma-separated, each one of `favourites`, `dashboards`, `notes`, `media` and `feeds`, at least one,
+- `parts`: the parts to import, comma-separated, each one of `favourites`, `dashboards`, `notes`, `todos`, `media` and `feeds`, at least one,
 - `folderId`: the ID of the import folder, required when `parts` contains `favourites`,
 - `categoryId`: the ID of the import category, optional, used only when `parts` contains `notes`. Missing or empty means the top level,
 - `skipDuplicates`: `true` or `false`, optional. Missing means `true`.
 
-The file SHALL be at most 10 MB, and a larger body fails with `413` and code `file_too_large`. A missing or empty `parts`, an unknown part, a `skipDuplicates` other than `true` or `false`, or an empty body fails with `400` and code `invalid_request`. A body that isn't JSON or ZIP, a ZIP without `boardly.json`, or a document whose `format` isn't `"boardly"` or whose `version` isn't `1`, `2`, `3` or `4`, fails with `400` and code `invalid_import_file`. A `folderId` that isn't a folder of the user fails with `400` and code `invalid_folder`, and a `categoryId` that isn't a category of the user with `400` and code `invalid_category`. Form posts are rejected with `403` like for every API endpoint. The endpoint requires a signed-in user, and app tokens can't use it.
+The file SHALL be at most 10 MB, and a larger body fails with `413` and code `file_too_large`. A missing or empty `parts`, an unknown part, a `skipDuplicates` other than `true` or `false`, or an empty body fails with `400` and code `invalid_request`. A body that isn't JSON or ZIP, a ZIP without `boardly.json`, or a document whose `format` isn't `"boardly"` or whose `version` isn't `1`, `2`, `3`, `4` or `5`, fails with `400` and code `invalid_import_file`. A `folderId` that isn't a folder of the user fails with `400` and code `invalid_folder`, and a `categoryId` that isn't a category of the user with `400` and code `invalid_category`. Form posts are rejected with `403` like for every API endpoint. The endpoint requires a signed-in user, and app tokens can't use it.
 
 #### Scenario: Import a JSON export
 - **WHEN** a signed-in user posts a Boardly JSON export with `parts` `favourites,dashboards,notes,media` and the ID of their root folder
@@ -24,7 +24,7 @@ The file SHALL be at most 10 MB, and a larger body fails with `413` and code `fi
 - **THEN** the notes are added with their attachments from the archive
 
 #### Scenario: Unknown version
-- **WHEN** the user posts a document with `format` `"boardly"` and `version` `5`
+- **WHEN** the user posts a document with `format` `"boardly"` and `version` `6`
 - **THEN** the response is `400` with code `invalid_import_file`, and nothing is imported
 
 #### Scenario: Export of the earlier version
@@ -76,6 +76,7 @@ Only the parts in `parts` SHALL be imported:
 - `favourites`: the favourites tree below its root, and the tags of the file, including unused ones, matched by name to the user's tags,
 - `dashboards`: the dashboards with their widgets,
 - `notes`: the note categories, the notes, and the attachments the notes use,
+- `todos`: the todo projects with their sections and todos,
 - `media`: the media sources,
 - `feeds`: the feed subscriptions, and the feed items with flags or a listen record.
 
@@ -83,7 +84,7 @@ An image of the file SHALL be imported only when an imported link uses it as pre
 
 #### Scenario: Dashboards only
 - **WHEN** Ann imports an export with `parts` `dashboards`
-- **THEN** the dashboards are added, and no favourites, tags, notes, categories, media sources or attachments are added
+- **THEN** the dashboards are added, and no favourites, tags, notes, categories, todo projects, todos, media sources or attachments are added
 
 #### Scenario: Own files reused
 - **WHEN** Ann imports her own ZIP export with `parts` `notes`, and her note "Plan" with the attachment "invoice.pdf" still exists
@@ -148,7 +149,7 @@ With `favourites`, the tree below the file's root SHALL be imported into the imp
 - **THEN** the links are imported without offline copies
 
 ### Requirement: Imported notes
-With `notes`, the categories of the file SHALL be imported below the import category, keeping their tree, following the bookmark import's rules for categories, and the notes into their imported categories, or into the import category when they have none. Duplicate notes are skipped by the bookmark import's rules for duplicate notes. Each note keeps its title, icon, colour, content, pinned and archived flags, and creation and change time. Each category keeps its title, icon and colour.
+With `notes`, the categories of the file SHALL be imported below the import category, keeping their tree, following the bookmark import's rules for categories, and the notes into their imported categories, or into the import category when they have none. Duplicate notes are skipped by the bookmark import's rules for duplicate notes. Each note keeps its title, icon, colour, content, pinned and archived flags, creation and change time, and journal start. A note with `calendar` keeps its stored calendar data, its UID unless the user already has a note with that UID, and its resource name. Otherwise it gets its new ID as UID or `<new id>.ics` as resource name. A note without `calendar` gets its new ID as UID and `<new id>.ics` as resource name. A journal start the server would reject is imported as none. Each category keeps its title, icon and colour.
 
 #### Scenario: Category tree kept
 - **WHEN** an export has the category "Work" with the subcategory "Projects" holding the note "Plan", imported into the top level
@@ -157,6 +158,14 @@ With `notes`, the categories of the file SHALL be imported below the import cate
 #### Scenario: Pinned and archived kept
 - **WHEN** an export has a pinned note and an archived note
 - **THEN** the imported notes are pinned and archived
+
+#### Scenario: Calendar data kept
+- **WHEN** an export has the note "Standup" with the journal start 2026-12-15 and `calendar` with the UID `abc`, and Bob imports it with `parts` `notes`
+- **THEN** Bob's "Standup" has the journal start 2026-12-15, the UID `abc` and the stored calendar data
+
+#### Scenario: UID already used
+- **WHEN** Ann imports her own export, which has "Standup" with the UID `abc`, into her account
+- **THEN** the imported "Standup" gets its new ID as UID and keeps the stored calendar data
 
 ### Requirement: Imported dashboards
 With `dashboards`, every dashboard of the file SHALL be added with its title, layout settings and widgets in their order. An imported dashboard SHALL NOT be public and SHALL NOT be the default dashboard. Its slug is the slug of the file when the user has no dashboard with it, otherwise the slug followed by `-2`, `-3` and so on, the first one that is free. A widget whose configuration this server doesn't accept SHALL be left out and counted in the report. Widget heights in an older export SHALL follow the same rule as on an upgrade: a section with height `auto` whose only child is a content widget with a fixed height takes over that height, and all other widget heights are dropped.
@@ -236,6 +245,7 @@ A successful import SHALL return a report with, for each imported part:
 - `favourites`: the bookmark import's counts of links, folders, duplicates, invalid URLs and shortened descriptions, and the number of created tags,
 - `dashboards`: the number of added dashboards and of skipped widgets,
 - `notes`: the number of imported notes and created categories, and of duplicate notes,
+- `todos`: the number of added projects, sections and todos,
 - `media`: the number of added media sources, of duplicates and of invalid ones,
 - `feeds`: the number of added subscriptions, of duplicates and of invalid ones, and the number of restored and of skipped items with flags or a listen record,
 
@@ -250,18 +260,18 @@ and `files`: the number of imported images, attachments and offline copy parts, 
 - **THEN** the report's `files` counts 2 imported files
 
 ### Requirement: Boardly format in the import form
-When the format "Boardly export (JSON or ZIP)" / "Boardly-Export (JSON oder ZIP)" is chosen in the import form, the form SHALL show a checkbox for each part, all checked at first: "Favourites" / "Favoriten", "Dashboards" / "Dashboards", "Notes" / "Notizen", "Media sources" / "Medienquellen" and "Feeds" / "Feeds". The import folder is shown only while "Favourites" is checked, and the import category only while "Notes" is checked, with a hint that notes without a category go into it. The "Import" button is disabled while no part is checked, and while "Favourites" is checked without an import folder. The import is sent to `/api/import` with the checked parts. After a successful import, the section SHALL show the report, and favourites, tags, dashboards, notes, categories, media sources and feeds are reloaded wherever they are shown. A `413` SHALL show that the file can have at most 10 MB, with the hint "Export without files to get a smaller JSON file." / "Exportiere ohne Dateien, um eine kleinere JSON-Datei zu erhalten."
+When the format "Boardly export (JSON or ZIP)" / "Boardly-Export (JSON oder ZIP)" is chosen in the import form, the form SHALL show a checkbox for each part, all checked at first: "Favourites" / "Favoriten", "Dashboards" / "Dashboards", "Notes" / "Notizen", "Todos" / "Todos", "Media sources" / "Medienquellen" and "Feeds" / "Feeds". The import folder is shown only while "Favourites" is checked, and the import category only while "Notes" is checked, with a hint that notes without a category go into it. The "Import" button is disabled while no part is checked, and while "Favourites" is checked without an import folder. The import is sent to `/api/import` with the checked parts. After a successful import, the section SHALL show the report, and favourites, tags, dashboards, notes, categories, todo projects, media sources and feeds are reloaded wherever they are shown. A `413` SHALL show that the file can have at most 10 MB, with the hint "Export without files to get a smaller JSON file." / "Exportiere ohne Dateien, um eine kleinere JSON-Datei zu erhalten."
 
 #### Scenario: Parts checked at first
 - **WHEN** the user chooses the format "Boardly export (JSON or ZIP)"
-- **THEN** all five part checkboxes are checked, and the import folder and the import category are shown
+- **THEN** all six part checkboxes are checked, and the import folder and the import category are shown
 
 #### Scenario: No folder without favourites
 - **WHEN** the user unchecks "Favourites"
 - **THEN** the import folder isn't shown, the button is enabled without a folder, and `parts` doesn't contain `favourites`
 
 #### Scenario: No part
-- **WHEN** the user unchecks all five parts
+- **WHEN** the user unchecks all six parts
 - **THEN** the "Import" button is disabled
 
 #### Scenario: Too large
@@ -316,3 +326,30 @@ An item of the file with flags or a listen record SHALL set the user's flags and
 #### Scenario: Duplicate keeps its state
 - **WHEN** Ann has paused "Heise" and imports an export in which "Heise" is not paused
 - **THEN** "Heise" is counted as a duplicate and stays paused
+
+### Requirement: Imported todos
+With `todos`, the todo projects of the file SHALL be added with their tree below the user's top-level projects, after the existing ones, with their sections and todos. Projects are always added as new projects, also when the user already has one with the same title, and todos are never skipped as duplicates. Each project keeps its title, colour and order, each section its title and order, and each todo its title, description, priority, due date, done flag, completion time, section, parent, order, and creation and change time. Every imported todo starts with version 1. A todo with `calendar` keeps its stored calendar data, its UID unless the user already has a todo with that UID, and its resource name unless its project already has a resource with that name. Otherwise it gets its new ID as UID or `<new id>.ics` as resource name. A todo without `calendar` gets its new ID as UID and `<new id>.ics` as resource name. A todo whose parent or section isn't in the file is imported at the top level of its project or in no section. A project that would be deeper than 3 levels, or a todo that would be deeper than 5 levels, is imported at the deepest allowed level instead. A description the server would reject is imported as no description, and a due date it would reject as no due date. Widgets of imported dashboards that refer to an imported project refer to the new project, as described in "References between imported items".
+
+#### Scenario: Project tree kept
+- **WHEN** an export has the project "Home" with the subproject "Garden", whose section "Spring" holds "Mow lawn" with the subtask "Buy fuel", and is imported with `parts` `todos`
+- **THEN** "Home/Garden" exists after Ann's other top-level projects, with the section "Spring", "Mow lawn" in it, and "Buy fuel" as its subtask
+
+#### Scenario: Imported twice
+- **WHEN** Ann imports the same export with `parts` `todos` twice
+- **THEN** she has two projects "Home", each with its own todos
+
+#### Scenario: Done todo kept
+- **WHEN** an export has a done todo completed on 2026-12-01
+- **THEN** the imported todo is done with that completion time
+
+#### Scenario: Export of version 4
+- **WHEN** the user imports a version 4 document, which has no `todoProjects`, with `parts` `todos,notes`
+- **THEN** the response is `200`, the notes are imported and no project is added
+
+#### Scenario: Calendar data kept
+- **WHEN** an export has "Water plants" with `calendar` holding the UID `a1b2` and an `RRULE`, and Ann has no todo with that UID
+- **THEN** the imported "Water plants" has the UID `a1b2`, is recurring, and returns the `RRULE` over CalDAV
+
+#### Scenario: UID already used
+- **WHEN** Ann imports her own export into the same account
+- **THEN** the imported todos get new UIDs, and her existing todos keep theirs

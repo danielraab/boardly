@@ -15,16 +15,22 @@ import {
 	type AppToken,
 	type AppTokenPatch,
 	appHasNotes,
+	appHasProjects,
 	appHasRoot,
 	appNames,
 	appTokensQueryKey,
 	updateAppToken,
 } from "./appTokens/api";
+import { type CalDavNotes, NoteScopeField } from "./appTokens/NoteScopeField";
+import { RootProjectField } from "./appTokens/RootProjectField";
 import { IncludeSharedField, RootCategoryField } from "./CreateAppTokenDialog";
 
 /**
  * "Edit": changes the root folder and, for Karakeep and Memos, the root
- * category and whether shared notes are included, of an active token. The app keeps its API key.
+ * category and whether shared notes are included, or for CalDAV the root
+ * project, the note scope and whether shared items are included, of an
+ * active token. The
+ * app keeps its API key.
  */
 export function EditAppTokenDialog({ token }: { token: AppToken }) {
 	const { t } = useTranslation();
@@ -60,7 +66,13 @@ function EditForm({
 	const queryClient = useQueryClient();
 	const [rootId, setRootId] = useState(token.rootId ?? "");
 	const [rootCategoryId, setRootCategoryId] = useState(token.rootCategoryId);
+	const [rootProjectId, setRootProjectId] = useState(token.rootProjectId);
+	const [calDavNotes, setCalDavNotes] = useState<CalDavNotes>({
+		scope: token.noteScope,
+		rootCategoryId: token.rootCategoryId,
+	});
 	const [includeShared, setIncludeShared] = useState(token.includeShared);
+	const sharing = appHasNotes(token.app) || appHasProjects(token.app);
 
 	// Only what changed is sent.
 	const patch: AppTokenPatch = {};
@@ -68,7 +80,20 @@ function EditForm({
 	if (appHasNotes(token.app) && rootCategoryId !== token.rootCategoryId) {
 		patch.rootCategoryId = rootCategoryId;
 	}
-	if (appHasNotes(token.app) && includeShared !== token.includeShared) {
+	if (appHasProjects(token.app) && rootProjectId !== token.rootProjectId) {
+		patch.rootProjectId = rootProjectId;
+	}
+	if (
+		appHasProjects(token.app) &&
+		(calDavNotes.scope !== token.noteScope ||
+			calDavNotes.rootCategoryId !== token.rootCategoryId)
+	) {
+		patch.noteScope = calDavNotes.scope;
+		if (calDavNotes.scope === "category") {
+			patch.rootCategoryId = calDavNotes.rootCategoryId;
+		}
+	}
+	if (sharing && includeShared !== token.includeShared) {
 		patch.includeShared = includeShared;
 	}
 	const unchanged = Object.keys(patch).length === 0;
@@ -93,9 +118,11 @@ function EditForm({
 			? t("settings.apps.form.rootInvalid")
 			: code === "invalid_root_category"
 				? t("settings.apps.form.rootCategoryInvalid")
-				: code === "token_inactive"
-					? t("settings.apps.editForm.inactive")
-					: t("common.genericError");
+				: code === "invalid_root_project"
+					? t("settings.apps.form.rootProjectInvalid")
+					: code === "token_inactive"
+						? t("settings.apps.editForm.inactive")
+						: t("common.genericError");
 
 	return (
 		<>
@@ -132,9 +159,24 @@ function EditForm({
 						onChange={setRootCategoryId}
 					/>
 				)}
-				{appHasNotes(token.app) && (
+				{appHasProjects(token.app) && (
+					<RootProjectField
+						id="app-token-edit-root-project"
+						value={rootProjectId}
+						onChange={setRootProjectId}
+					/>
+				)}
+				{appHasProjects(token.app) && (
+					<NoteScopeField
+						id="app-token-edit-note-scope"
+						value={calDavNotes}
+						onChange={setCalDavNotes}
+					/>
+				)}
+				{sharing && (
 					<IncludeSharedField
 						id="app-token-edit-include-shared"
+						app={token.app}
 						checked={includeShared}
 						onChange={setIncludeShared}
 					/>

@@ -17,6 +17,7 @@ import { feedItemsQueryKey, feedsQueryKey } from "#/features/feeds/api";
 import { mediaQueryKey } from "#/features/media/api";
 import { noteCategoriesQueryKey, notesQueryKey } from "#/features/notes/api";
 import { CategoryPicker } from "#/features/notes/categories/CategoryPicker";
+import { todoProjectsQueryKey } from "#/features/todos/api";
 import { ApiError } from "#/lib/api";
 import { AppLogo } from "./appTokens/AppLogo";
 import { ExportSection } from "./ExportSection";
@@ -109,6 +110,7 @@ function ImportSection() {
 				tagUsageQueryKey,
 				notesQueryKey,
 				noteCategoriesQueryKey,
+				todoProjectsQueryKey,
 				dashboardsQueryKey,
 				dashboardViewQueryKey,
 				mediaQueryKey,
@@ -373,6 +375,9 @@ type DataReportKey =
 	| "notes"
 	| "categories"
 	| "duplicateNotes"
+	| "todoProjects"
+	| "todoSections"
+	| "todos"
 	| "sources"
 	| "duplicateSources"
 	| "invalidSources"
@@ -408,6 +413,11 @@ function DataReport({ report }: { report: DataImportReport }) {
 		add("notes", report.notes.notes);
 		add("categories", report.notes.categories);
 		add("duplicateNotes", report.notes.duplicateNotes, notes);
+	}
+	if (report.todos) {
+		add("todoProjects", report.todos.projects);
+		add("todoSections", report.todos.sections);
+		add("todos", report.todos.todos);
 	}
 	if (report.media) {
 		add("sources", report.media.sources);

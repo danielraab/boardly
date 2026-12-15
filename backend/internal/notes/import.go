@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"boardly/internal/db"
+	"boardly/internal/ical"
 )
 
 // ImportTree is the notes of an import file, as a parser of the importer
@@ -52,6 +53,18 @@ type ImportNote struct {
 	Pinned   bool
 	// UpdatedAt is the time of last change; zero means CreatedAt.
 	UpdatedAt time.Time
+	// Calendar is the note's CalDAV data, nil for the defaults.
+	Calendar *ImportCalendar
+	// Journal is the journal start; one that isn't valid is left out.
+	Journal *JournalStart
+}
+
+// ImportCalendar is the CalDAV data of an exported note: its UID, its
+// resource name and its stored calendar data.
+type ImportCalendar struct {
+	UID          string
+	ResourceName string
+	Data         *string
 }
 
 // ImportReport counts the notes and categories an import added and left out.
@@ -222,10 +235,21 @@ func (im *importer) addNote(ctx context.Context, categoryID *string, n ImportNot
 		updated = created
 	}
 	id := uuid.NewString()
+	uid, name, extra, err := im.calendar(ctx, n.Calendar, id, categoryID)
+	if err != nil {
+		return err
+	}
+	journal := n.Journal
+	if CheckJournalStart(journal) != nil {
+		journal = nil
+	}
+	date, clock, zone := journalColumns(journal)
 	if _, err := im.q.ExecContext(ctx,
-		`INSERT INTO notes (id, user_id, created_by, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, version, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+		`INSERT INTO notes (id, user_id, created_by, category_id, title, icon_symbol, icon_image_id, color, content, pinned, archived, version, created_at, updated_at,
+			uid, dav_name, ical_extra, journal_date, journal_time, journal_tz)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, im.userID, im.userID, categoryID, title, symbol, imageID, n.Color, content, n.Pinned, n.Archived, db.FormatTime(created), db.FormatTime(updated),
+		uid, name, extra, date, clock, zone,
 	); err != nil {
 		return err
 	}
@@ -240,6 +264,47 @@ func (im *importer) addNote(ctx context.Context, categoryID *string, n ImportNot
 	}
 	im.report.Notes++
 	return nil
+}
+
+// calendar returns the UID, resource name and stored calendar data of an
+// imported note with the new ID id in the category categoryID: those of c,
+// apart from a UID the user's notes already have and a resource name the
+// category already has, which become id and id.ics. Calendar data that isn't
+// iCalendar is left out.
+func (im *importer) calendar(ctx context.Context, c *ImportCalendar, id string, categoryID *string) (string, string, *string, error) {
+	uid, name := id, id+".ics"
+	if c == nil {
+		return uid, name, nil, nil
+	}
+	if validDavName(c.UID) {
+		var used bool
+		if err := im.q.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM notes WHERE user_id = ? AND uid = ?)`, im.userID, c.UID,
+		).Scan(&used); err != nil {
+			return "", "", nil, err
+		}
+		if !used {
+			uid = c.UID
+		}
+	}
+	if validDavName(c.ResourceName) && !strings.Contains(c.ResourceName, "/") {
+		var used bool
+		if err := im.q.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM notes WHERE user_id = ? AND category_id IS ? AND dav_name = ?)`, im.userID, categoryID, c.ResourceName,
+		).Scan(&used); err != nil {
+			return "", "", nil, err
+		}
+		if !used {
+			name = c.ResourceName
+		}
+	}
+	var extra *string
+	if c.Data != nil {
+		if comps, err := ical.Decode([]byte(*c.Data)); err == nil && len(comps) == 1 && comps[0].Name == "VCALENDAR" {
+			extra = c.Data
+		}
+	}
+	return uid, name, extra, nil
 }
 
 // noteKeys maps the duplicate keys of the user's notes to their IDs; of

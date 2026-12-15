@@ -8,6 +8,7 @@
 		"dashboards": "Dashboards",
 		"favourites": "Favoriten",
 		"notes": "Notizen",
+		"todos": "Todos",
 		"media": "Medien",
 		"attachments": "Anhänge",
 		"settings": "Einstellungen",
@@ -136,7 +137,7 @@
 			"data": "Import / Export"
 		},
 		"apps": {
-			"intro": "Verbinde Apps wie die Browsererweiterung oder die Mobil-App von Karakeep oder Linkwarden, oder eine Memos-App wie MoeMemos, mit deinen Favoriten und Notizen. Jede Verbindung bekommt einen eigenen API-Schlüssel und sieht nur den Ordner, den du dafür auswählst, und bei Karakeep und Memos die Notizen der gewählten Kategorie. Um deine Browser-Lesezeichen mit Floccus zu synchronisieren, verbinde eine Linkwarden-App.",
+			"intro": "Verbinde Apps wie die Browsererweiterung oder die Mobil-App von Karakeep oder Linkwarden, eine Memos-App wie MoeMemos oder eine Aufgaben-App über CalDAV mit deinen Favoriten, Notizen und Aufgaben. Jede Verbindung bekommt einen eigenen API-Schlüssel und sieht nur den Ordner, den du dafür auswählst, bei Karakeep und Memos die Notizen der gewählten Kategorie und bei CalDAV die gewählten Projekte. Um deine Browser-Lesezeichen mit Floccus zu synchronisieren, verbinde eine Linkwarden-App.",
 			"connect": "App verbinden",
 			"emptyTitle": "Noch keine verbundenen Apps",
 			"emptyText": "Verbinde eine Karakeep- oder Linkwarden-App, um Links direkt in einem Ordner deiner Favoriten zu speichern, oder eine Memos-App, um unterwegs Notizen zu schreiben. Die App sieht nur den Ordner oder die Kategorie, die du auswählst.",
@@ -164,7 +165,7 @@
 			"cancel": "Abbrechen",
 			"form": {
 				"title": "App verbinden",
-				"text": "Die App bekommt einen API-Schlüssel, der nur für den gewählten Ordner gilt. Ordner und Kategorie kannst du später ändern, Name, App und Ablauf nicht.",
+				"text": "Die App bekommt einen API-Schlüssel, der nur für das gilt, was du für sie auswählst. Ordner, Kategorie oder Projekte kannst du später ändern, Name, App und Ablauf nicht.",
 				"name": "Name",
 				"namePlaceholder": "z. B. Handy",
 				"app": "App",
@@ -189,7 +190,15 @@
 				"rootCategoryHintMemos": "Neue Memos aus der App werden als Notizen in dieser Kategorie gespeichert. Die App sieht die Notizen dieser Kategorie und ihrer Unterkategorien.",
 				"rootCategoryInvalid": "Wähle eine deiner Kategorien.",
 				"includeShared": "Mit mir geteilte Notizen einbeziehen",
-				"includeSharedHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Sie bleiben in den Kategorien ihrer Besitzer."
+				"includeSharedHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Sie bleiben in den Kategorien ihrer Besitzer.",
+				"caldavHint": "Für Aufgaben- und Notiz-Apps wie Tasks.org, jtx Board, Thunderbird oder Apple Erinnerungen. Sie sehen Aufgaben, und Notizen, wenn du unten welche wählst.",
+				"rootProject": "Projekte",
+				"rootProjectHint": "Die App sieht dieses Projekt und die Projekte darin, jedes als eigene Liste. Neue Listen aus der App werden hier angelegt.",
+				"rootProjectInvalid": "Wähle eines deiner Projekte.",
+				"noteScope": "Notizen",
+				"noteScopeHint": "Jede Kategorie wird zu einer eigenen Liste von Journaleinträgen. Notizen ohne Kategorie stehen in der Liste „Notes“. Archivierte Notizen und Anhänge werden nicht synchronisiert.",
+				"includeSharedProjects": "Mit mir geteilte Projekte und Notizen einbeziehen",
+				"includeSharedProjectsHint": "Die App kann sie ändern, soweit die Freigaben es erlauben. Ihre Namen zeigen den Besitzer. Geteilte Notizen nur mit einer Auswahl an Notizen."
 			},
 			"secret": {
 				"title": "App verbunden",
@@ -199,19 +208,26 @@
 				"copy": "{{label}} kopieren",
 				"copied": "Kopiert",
 				"once": "Kopiere den API-Schlüssel jetzt. Er wird nicht noch einmal angezeigt.",
-				"done": "Fertig"
+				"done": "Fertig",
+				"username": "Benutzername",
+				"usernameHint": "Jeder Benutzername funktioniert. Es zählt das Passwort.",
+				"password": "Passwort"
 			},
 			"allNotes": "Alle Notizen",
+			"noNotes": "Keine Notizen",
 			"deletedCategory": "Gelöschte Kategorie",
 			"edit": "{{name}} bearbeiten",
 			"editForm": {
 				"title": "Verbundene App bearbeiten",
-				"text": "Die App behält ihren API-Schlüssel und sieht den neuen Ordner und die neue Kategorie ab ihrer nächsten Anfrage.",
+				"text": "Die App behält ihren API-Schlüssel und sieht den neuen Ordner, die neue Kategorie oder die neuen Projekte ab ihrer nächsten Anfrage.",
 				"save": "Speichern",
 				"saving": "Wird gespeichert…",
 				"inactive": "Diese App ist nicht mehr aktiv."
 			},
-			"sharedIncluded": "Inkl. geteilter Notizen"
+			"sharedIncluded": "Inkl. geteilter Notizen",
+			"allProjects": "Alle Projekte",
+			"deletedProject": "Gelöschtes Projekt",
+			"sharedProjectsIncluded": "Inkl. geteilter Inhalte"
 		},
 		"import": {
 			"title": "Importieren",
@@ -272,6 +288,7 @@
 				"favourites": "Favoriten",
 				"dashboards": "Dashboards",
 				"notes": "Notizen",
+				"todos": "Todos",
 				"media": "Medienquellen",
 				"feeds": "Feeds"
 			},
@@ -289,6 +306,12 @@
 				"dashboards_other": "{{count}} Dashboards",
 				"notes_one": "{{count}} Notiz",
 				"notes_other": "{{count}} Notizen",
+				"todoProjects_one": "{{count}} Todo-Projekt",
+				"todoProjects_other": "{{count}} Todo-Projekte",
+				"todoSections_one": "{{count}} Abschnitt",
+				"todoSections_other": "{{count}} Abschnitte",
+				"todos_one": "{{count}} Todo",
+				"todos_other": "{{count}} Todos",
 				"categories_one": "{{count}} Kategorie",
 				"categories_other": "{{count}} Kategorien",
 				"sources_one": "{{count}} Medienquelle",
@@ -772,6 +795,7 @@
 			"groups": {
 				"favourites": "Favoriten",
 				"notes": "Notizen",
+				"todos": "Todos",
 				"media": "Medien",
 				"feeds": "Feeds"
 			}
@@ -977,6 +1001,34 @@
 				"publicLabel": "Anderen Betrachtern zeigen",
 				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen die Titel der aufgelisteten Notizen, aber nicht ihren Inhalt. Sonst siehst nur du das Widget.",
 				"missing": "Keine der ausgewählten Notizen existiert mehr"
+			},
+			"todoList": {
+				"name": "Todoliste",
+				"description": "Zeigt die offenen Todos eines Projekts zum Abhaken.",
+				"addTitle": "Todoliste hinzufügen",
+				"editTitle": "Todoliste bearbeiten",
+				"projectLabel": "Projekt",
+				"sharedProjects": "Mit mir geteilt",
+				"loadingProjects": "Projekte werden geladen…",
+				"noProjects": "Du hast noch keine Projekte.",
+				"subprojectsLabel": "Unterprojekte einbeziehen",
+				"titleLabel": "Titel",
+				"titleHint": "Optional. Wird über den Todos angezeigt.",
+				"sortLabel": "Sortierung",
+				"sort": {
+					"manual": "Manuell",
+					"due": "Fälligkeit",
+					"priority": "Priorität",
+					"created": "Hinzugefügt"
+				},
+				"countLabel": "Anzahl Todos",
+				"countHint": "1 bis {{max}}, Unteraufgaben mitgezählt.",
+				"publicLabel": "Anderen Betrachtern zeigen",
+				"publicHint": "Andere mit Zugriff auf dieses Dashboard sehen dann die Titel und Fälligkeiten der aufgelisteten Todos, können sie aber nicht abhaken. Sonst siehst nur du das Widget.",
+				"empty": "Keine offenen Todos",
+				"missing": "Dieses Projekt existiert nicht mehr",
+				"changeFailed": "Die Änderung konnte nicht gespeichert werden. Versuche es erneut.",
+				"changedElsewhere": "Dieses Todo wurde anderswo geändert. Die Liste zeigt jetzt seinen aktuellen Stand."
 			},
 			"media": {
 				"name": "Medien",
@@ -1594,7 +1646,9 @@
 			"noteHint": "Wer die Notiz bekommt, sieht den Titel ihrer Kategorie, aber nicht deine anderen Notizen oder Kategorien. Nur du kannst sie löschen oder teilen.",
 			"noteLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, ändert Titel, Symbol, Farbe und Inhalt und fügt Anhänge hinzu.",
 			"categoryHint": "Ihre Unterkategorien und alle Notizen darin werden geteilt, auch was später dazukommt. Kategorien darüber bleiben verborgen. Nur du kannst die Kategorie selbst ändern, löschen oder teilen.",
-			"categoryLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt darin Notizen hinzu, ändert und löscht sie und verschiebt sie zwischen ihren Unterkategorien."
+			"categoryLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt darin Notizen hinzu, ändert und löscht sie und verschiebt sie zwischen ihren Unterkategorien.",
+			"projectHint": "Seine Unterprojekte und alle Todos darin werden geteilt, auch was später dazukommt. Projekte darüber bleiben verborgen. Nur du kannst das Projekt selbst umbenennen, verschieben, löschen oder teilen.",
+			"projectLevelHint": "Für die nächste Einladung oder Gruppe. Wer bearbeiten kann, fügt darin Todos hinzu, ändert, erledigt und löscht sie, verwaltet die Abschnitte und legt Unterprojekte an."
 		},
 		"page": {
 			"title": "Mit mir geteilt",
@@ -1604,7 +1658,8 @@
 			"dashboards": "Dashboards",
 			"folders": "Favoritenordner",
 			"notes": "Notizen",
-			"categories": "Kategorien"
+			"categories": "Kategorien",
+			"projects": "Projekte"
 		},
 		"errors": {
 			"invalid_email": "Diese E-Mail-Adresse ist nicht gültig.",
@@ -1633,7 +1688,9 @@
 			"note": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ anzusehen.",
 			"noteEdit": "{{name}} hat dich eingeladen, die Notiz „{{title}}“ zu bearbeiten.",
 			"category": "{{name}} hat dich eingeladen, die Notizen der Kategorie „{{title}}“ anzusehen.",
-			"categoryEdit": "{{name}} hat dich eingeladen, die Notizen der Kategorie „{{title}}“ zu bearbeiten."
+			"categoryEdit": "{{name}} hat dich eingeladen, die Notizen der Kategorie „{{title}}“ zu bearbeiten.",
+			"project": "{{name}} hat dich eingeladen, die Todos des Projekts „{{title}}“ anzusehen.",
+			"projectEdit": "{{name}} hat dich eingeladen, die Todos des Projekts „{{title}}“ zu bearbeiten."
 		}
 	},
 	"groups": {
@@ -1685,5 +1742,175 @@
 			"lastAdmin": "Diese Gruppe braucht zuerst einen weiteren Gruppen-Admin.",
 			"invalidName": "Gruppennamen brauchen 1 bis 100 Zeichen."
 		}
+	},
+	"todos": {
+		"title": "Todos",
+		"cancel": "Abbrechen",
+		"save": "Speichern",
+		"delete": "Löschen",
+		"undo": "Rückgängig",
+		"completed": "„{{title}}“ erledigt",
+		"showCompleted": "Erledigte anzeigen",
+		"noSection": "Ohne Abschnitt",
+		"todoCount_one": "{{count}} Todo",
+		"todoCount_other": "{{count}} Todos",
+		"subtaskCount_one": "{{count}} Unteraufgabe",
+		"subtaskCount_other": "{{count}} Unteraufgaben",
+		"subprojectCount_one": "{{count}} Unterprojekt",
+		"subprojectCount_other": "{{count}} Unterprojekte",
+		"projects": {
+			"heading": "Projekte",
+			"new": "Neues Projekt",
+			"open": "Projekte",
+			"close": "Projekte schließen",
+			"rename": "Umbenennen",
+			"colour": "Farbe",
+			"addSub": "Unterprojekt hinzufügen",
+			"delete": "Löschen",
+			"actions": "Aktionen für {{title}}",
+			"move": "{{title}} verschieben",
+			"collapse": "{{title}} zuklappen",
+			"expand": "{{title}} aufklappen",
+			"open_count": "offen",
+			"share": "Projekt teilen",
+			"sharedHeading": "Mit mir geteilt",
+			"sharedMarker": "Geteilt"
+		},
+		"projectDialog": {
+			"newTitle": "Neues Projekt",
+			"newSubTitle": "Neues Projekt in {{parent}}",
+			"editTitle": "Projekt bearbeiten",
+			"name": "Name",
+			"create": "Projekt erstellen",
+			"titleRequired": "Gib einen Namen ein.",
+			"titleTooLong": "Namen können bis zu 200 Zeichen haben."
+		},
+		"deleteProject": {
+			"title": "„{{title}}“ löschen?",
+			"text": "Damit werden auch {{subprojects}} und {{todos}} gelöscht. Das lässt sich nicht rückgängig machen.",
+			"empty": "Das Projekt ist leer. Das lässt sich nicht rückgängig machen.",
+			"inUse": "Dieses Projekt oder ein Projekt darin ist eigens geteilt. Nur die Person, der es gehört, kann es löschen."
+		},
+		"deleteTodo": {
+			"title": "„{{title}}“ löschen?",
+			"text": "Damit werden auch {{subtasks}} gelöscht. Das lässt sich nicht rückgängig machen."
+		},
+		"empty": {
+			"none": "Noch keine Projekte.",
+			"firstTitle": "Beginne mit einem Projekt",
+			"firstText": "Projekte enthalten deine Todos: eines für zu Hause, eines für die Arbeit, eines für die Reise nächsten Monat. Abschnitte und Unteraufgaben kommen später, wenn eine Liste sie braucht.",
+			"pickTitle": "Wähle ein Projekt",
+			"pickText": "Wähle links ein Projekt, um seine Todos zu sehen, oder beginne ein neues.",
+			"noTodos": "Noch keine Todos"
+		},
+		"sections": {
+			"add": "Abschnitt hinzufügen",
+			"addTitle": "Abschnitt hinzufügen",
+			"renameTitle": "Abschnitt umbenennen",
+			"name": "Name",
+			"create": "Abschnitt hinzufügen",
+			"rename": "Umbenennen",
+			"actions": "Aktionen für Abschnitt {{title}}",
+			"collapse": "Abschnitt {{title}} zuklappen",
+			"expand": "Abschnitt {{title}} aufklappen",
+			"deleteTitle": "Abschnitt „{{title}}“ löschen?",
+			"deleteText": "Damit werden auch {{todos}} darin gelöscht. Das lässt sich nicht rückgängig machen.",
+			"deleteEmpty": "Der Abschnitt ist leer. Das lässt sich nicht rückgängig machen."
+		},
+		"quickAdd": {
+			"open": "Todo hinzufügen",
+			"placeholder": "Name des Todos",
+			"add": "Hinzufügen"
+		},
+		"row": {
+			"checkbox": "{{title}}, Priorität {{priority}}",
+			"open": "Öffnen",
+			"addSubtask": "Unteraufgabe hinzufügen",
+			"moveTo": "In Projekt verschieben…",
+			"actions": "Aktionen für {{title}}",
+			"move": "{{title}} verschieben",
+			"collapse": "Unteraufgaben von {{title}} zuklappen",
+			"expand": "Unteraufgaben von {{title}} aufklappen",
+			"hasDescription": "Hat eine Beschreibung",
+			"subtasks_one": "{{done}} von {{count}} Unteraufgabe erledigt",
+			"subtasks_other": "{{done}} von {{count}} Unteraufgaben erledigt"
+		},
+		"priority": {
+			"label": "Priorität",
+			"urgent": "Dringend",
+			"high": "Hoch",
+			"normal": "Normal",
+			"low": "Niedrig"
+		},
+		"due": {
+			"label": "Fälligkeit",
+			"button": "Fälligkeit",
+			"today": "Heute",
+			"tomorrow": "Morgen",
+			"yesterday": "Gestern",
+			"nextWeek": "Nächste Woche",
+			"date": "Datum",
+			"time": "Uhrzeit (optional)",
+			"apply": "Datum setzen",
+			"none": "Keine Fälligkeit",
+			"overdue": "überfällig"
+		},
+		"move": {
+			"title": "„{{title}}“ verschieben",
+			"project": "Projekt",
+			"section": "Abschnitt",
+			"noSection": "Kein Abschnitt",
+			"submit": "Verschieben"
+		},
+		"dialog": {
+			"title": "Titel",
+			"description": "Beschreibung",
+			"descriptionPlaceholder": "Beschreibung",
+			"subtasks": "Unteraufgaben",
+			"properties": "Details",
+			"path": "Wo das Todo liegt",
+			"actions": "Aktionen für das Todo",
+			"addedBy": "Hinzugefügt von {{name}}"
+		},
+		"dnd": {
+			"instructions": "Drücke Leertaste oder Eingabe zum Aufnehmen. Bewege mit den Pfeiltasten nach oben und unten, mit links und rechts änderst du die Ebene. Leertaste oder Eingabe legt ab, Escape bricht ab.",
+			"pickedUp": "{{name}} aufgenommen.",
+			"after": "Nach {{name}}, Ebene {{level}}.",
+			"first": "Ganz oben, Ebene {{level}}.",
+			"sectionStart": "Am Anfang von {{section}}.",
+			"projectBlocked": "Projekte lassen sich nur 3 Ebenen tief verschachteln.",
+			"todoBlocked": "Todos lassen sich nur 5 Ebenen tief verschachteln.",
+			"dropped": "{{name}} abgelegt.",
+			"cancelled": "Verschieben von {{name}} abgebrochen."
+		},
+		"errors": {
+			"loadProjects": "Die Projekte konnten nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.",
+			"loadTodos": "Die Todos konnten nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.",
+			"saveFailed": "Die Änderung konnte nicht gespeichert werden.",
+			"conflict": "Dieses Todo wurde anderswo geändert. Die aktuelle Fassung wird angezeigt.",
+			"addFailed": "Das Todo konnte nicht hinzugefügt werden. Versuche es noch einmal.",
+			"deleteFailed": "Das Todo konnte nicht gelöscht werden.",
+			"moveFailed": "Das Projekt konnte nicht verschoben werden."
+		},
+		"board": {
+			"view": "Ansicht",
+			"list": "Liste",
+			"board": "Board",
+			"noSection": "Ohne Abschnitt",
+			"openCount_one": "{{count}} offen",
+			"openCount_other": "{{count}} offen",
+			"moveColumn": "Abschnitt {{title}} verschieben",
+			"sectionName": "Name des Abschnitts",
+			"addSectionFailed": "Der Abschnitt konnte nicht hinzugefügt werden. Versuche es noch einmal.",
+			"instructions": "Drücke Leertaste oder Eingabe zum Aufnehmen. Bewege mit den Pfeiltasten nach oben und unten innerhalb der Spalte, mit links und rechts in eine andere Spalte. Leertaste oder Eingabe legt ab, Escape bricht ab.",
+			"movedCard": "{{name}} nach {{column}} verschoben, Position {{position}} von {{count}}.",
+			"movedColumn": "{{name}} auf Position {{position}} von {{count}} verschoben.",
+			"moveFailed": "Das Todo konnte nicht verschoben werden.",
+			"columnMoveFailed": "Der Abschnitt konnte nicht verschoben werden."
+		},
+		"readOnly": "Du kannst dieses Projekt nur ansehen",
+		"sharedBy": "Geteilt von {{name}}",
+		"repeats": "Wiederholt sich",
+		"repeatsTooltip": "Wiederholt sich in einer anderen App. Hake es dort ab."
 	}
 }

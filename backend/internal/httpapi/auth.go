@@ -29,6 +29,7 @@ import (
 	"boardly/internal/offline"
 	"boardly/internal/ratelimit"
 	"boardly/internal/shares"
+	"boardly/internal/todos"
 	"boardly/internal/users"
 )
 
@@ -50,6 +51,7 @@ type api struct {
 	favourites *favourites.Store
 	dashboards *dashboards.Store
 	notes      *notes.Store
+	todos      *todos.Store
 	// presence records which editors have a note open.
 	presence    *presence.Registry
 	media       *media.Store

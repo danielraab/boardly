@@ -396,7 +396,16 @@ func (s *Store) SaveNote(ctx context.Context, userID, id string, base Base, p No
 		if err := checkCategory(ctx, tx, userID, *p.CategoryID); err != nil {
 			return Note{}, MergeNone, err
 		}
-		sets, args = append(sets, "category_id = ?"), append(args, *p.CategoryID)
+		// The resource name for CalDAV stays, unless another note of the
+		// target category has it.
+		var davName string
+		if err := tx.QueryRowContext(ctx, `SELECT dav_name FROM notes WHERE id = ?`, id).Scan(&davName); err != nil {
+			return Note{}, MergeNone, err
+		}
+		if davName, err = freeDavName(ctx, tx, userID, *p.CategoryID, id, davName); err != nil {
+			return Note{}, MergeNone, err
+		}
+		sets, args = append(sets, "category_id = ?", "dav_name = ?"), append(args, *p.CategoryID, davName)
 	}
 	if p.Content != nil {
 		doc, content, err := parseContent(p.Content)

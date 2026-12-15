@@ -115,11 +115,45 @@ func EmptyDoc() Doc {
 	return Doc{V: DocVersion, Blocks: []Block{}}
 }
 
-// ParseDoc decodes and validates a document and normalizes its task IDs (see
-// normalizeTaskIDs). Empty text runs are dropped.
+// DocOptions limit what a document may contain beyond the format's own rules.
+type DocOptions struct {
+	// MaxSize bounds the document's JSON form, in bytes.
+	MaxSize int
+	// Blocks are the allowed block types, at the top level and as list
+	// children. Nil allows every type.
+	Blocks map[string]bool
+	// ListStyles are the allowed list styles. Nil allows every style.
+	ListStyles map[string]bool
+}
+
+// NoteDocOptions are the options of note content: every block type and list
+// style, up to MaxDocSize.
+var NoteDocOptions = DocOptions{MaxSize: MaxDocSize}
+
+// MaxDescriptionSize bounds a todo description's JSON form, in bytes.
+const MaxDescriptionSize = 64 * 1024
+
+// DescriptionDocOptions are the options of a todo's description: no task
+// lists, attachments or locations, up to MaxDescriptionSize.
+var DescriptionDocOptions = DocOptions{
+	MaxSize: MaxDescriptionSize,
+	Blocks: map[string]bool{
+		BlockParagraph: true, BlockHeading: true, BlockQuote: true, BlockCode: true,
+		BlockDivider: true, BlockList: true,
+	},
+	ListStyles: map[string]bool{ListBullet: true, ListOrdered: true},
+}
+
+// ParseDoc decodes and validates note content (see ParseDocWith).
 func ParseDoc(raw []byte) (Doc, error) {
-	if len(raw) > MaxDocSize {
-		return Doc{}, fmt.Errorf("%w: larger than %d bytes", ErrInvalidDocument, MaxDocSize)
+	return ParseDocWith(raw, NoteDocOptions)
+}
+
+// ParseDocWith decodes and validates a document under opts and normalizes its
+// task IDs (see normalizeTaskIDs). Empty text runs are dropped.
+func ParseDocWith(raw []byte, opts DocOptions) (Doc, error) {
+	if len(raw) > opts.MaxSize {
+		return Doc{}, fmt.Errorf("%w: larger than %d bytes", ErrInvalidDocument, opts.MaxSize)
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -140,9 +174,55 @@ func ParseDoc(raw []byte) (Doc, error) {
 		if err := checkBlock(&d.Blocks[i], 0); err != nil {
 			return Doc{}, fmt.Errorf("%w: %v", ErrInvalidDocument, err)
 		}
+		if err := checkAllowed(d.Blocks[i], opts); err != nil {
+			return Doc{}, fmt.Errorf("%w: %v", ErrInvalidDocument, err)
+		}
 	}
 	normalizeTaskIDs(&d)
 	return d, nil
+}
+
+// checkAllowed returns an error when b, or a list nested in it, has a block
+// type or list style opts don't allow.
+func checkAllowed(b Block, opts DocOptions) error {
+	if opts.Blocks != nil && !opts.Blocks[b.Type] {
+		return fmt.Errorf("block type %q not allowed", b.Type)
+	}
+	if b.Type != BlockList {
+		return nil
+	}
+	if opts.ListStyles != nil && !opts.ListStyles[b.Style] {
+		return fmt.Errorf("list style %q not allowed", b.Style)
+	}
+	if b.Items != nil {
+		for _, it := range *b.Items {
+			if it.Children != nil {
+				if err := checkAllowed(*it.Children, opts); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// HasText reports whether a document contains any text other than white
+// space.
+func HasText(d Doc) bool {
+	return FirstLine(d) != ""
+}
+
+// ParseDescription validates a todo's description. A document without text
+// returns nil: the todo has no description.
+func ParseDescription(raw []byte) (*Doc, error) {
+	d, err := ParseDocWith(raw, DescriptionDocOptions)
+	if err != nil {
+		return nil, err
+	}
+	if !HasText(d) {
+		return nil, nil
+	}
+	return &d, nil
 }
 
 // checkBlock validates b, which is nested in depth lists.

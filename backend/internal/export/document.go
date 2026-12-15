@@ -17,7 +17,7 @@ import (
 // Format and Version identify the export document.
 const (
 	Format  = "boardly"
-	Version = 4
+	Version = 5
 )
 
 // Document is an export of all data of one user. Times are RFC 3339 in UTC.
@@ -32,6 +32,9 @@ type Document struct {
 	Dashboards     []Dashboard   `json:"dashboards"`
 	NoteCategories []Category    `json:"noteCategories"`
 	Notes          []Note        `json:"notes"`
+	TodoProjects   []TodoProject `json:"todoProjects"`
+	TodoSections   []TodoSection `json:"todoSections"`
+	Todos          []Todo        `json:"todos"`
 	MediaSources   []MediaSource `json:"mediaSources"`
 	Feeds          []Feed        `json:"feeds"`
 	FeedItems      []FeedItem    `json:"feedItems"`
@@ -198,6 +201,68 @@ type Note struct {
 	AttachmentIDs []string        `json:"attachmentIds"`
 	CreatedAt     string          `json:"createdAt"`
 	UpdatedAt     string          `json:"updatedAt"`
+	// JournalStart is the start of a journal from a CalDAV client, or nil.
+	JournalStart *notes.JournalStart `json:"journalStart"`
+	// Calendar is the note's CalDAV data, or nil when it has none beyond
+	// the defaults (its ID as UID, "<id>.ics" as resource name).
+	Calendar *TodoCalendar `json:"calendar"`
+}
+
+// TodoProject is a todo project. Exports before version 5 have none.
+type TodoProject struct {
+	ID        string  `json:"id"`
+	ParentID  *string `json:"parentId"`
+	Title     string  `json:"title"`
+	Color     *string `json:"color"`
+	Position  int     `json:"position"`
+	CreatedAt string  `json:"createdAt"`
+	UpdatedAt string  `json:"updatedAt"`
+}
+
+// TodoSection is a section of a todo project.
+type TodoSection struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Title     string `json:"title"`
+	Position  int    `json:"position"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// Todo is a todo with its description document as stored.
+type Todo struct {
+	ID          string          `json:"id"`
+	ProjectID   string          `json:"projectId"`
+	SectionID   *string         `json:"sectionId"`
+	ParentID    *string         `json:"parentId"`
+	Position    int             `json:"position"`
+	Title       string          `json:"title"`
+	Description json.RawMessage `json:"description"`
+	Priority    string          `json:"priority"`
+	Due         *TodoDue        `json:"due"`
+	Done        bool            `json:"done"`
+	CompletedAt *string         `json:"completedAt"`
+	CreatedAt   string          `json:"createdAt"`
+	UpdatedAt   string          `json:"updatedAt"`
+	// Calendar is the todo's CalDAV data, or nil when it has none beyond
+	// the defaults (its ID as UID, "<id>.ics" as resource name).
+	Calendar *TodoCalendar `json:"calendar"`
+}
+
+// TodoCalendar is a todo's or note's CalDAV data: its UID, its resource
+// name, and its calendar data stored as received from a client as iCalendar
+// text, or nil.
+type TodoCalendar struct {
+	UID          string  `json:"uid"`
+	ResourceName string  `json:"resourceName"`
+	Data         *string `json:"data"`
+}
+
+// TodoDue is a todo's due date: a date, and an optional time and time zone.
+type TodoDue struct {
+	Date     string  `json:"date"`
+	Time     *string `json:"time"`
+	TimeZone *string `json:"timeZone"`
 }
 
 // MediaSource is a media source, such as a radio station.

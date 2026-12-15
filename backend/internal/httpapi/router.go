@@ -13,6 +13,7 @@ import (
 	"boardly/internal/apptokens"
 	"boardly/internal/attachments"
 	"boardly/internal/auth"
+	"boardly/internal/caldav"
 	"boardly/internal/dashboards"
 	"boardly/internal/dataimport"
 	"boardly/internal/export"
@@ -27,6 +28,7 @@ import (
 	"boardly/internal/offline"
 	"boardly/internal/ratelimit"
 	"boardly/internal/shares"
+	"boardly/internal/todos"
 	"boardly/internal/users"
 )
 
@@ -45,6 +47,7 @@ type Deps struct {
 	Favourites *favourites.Store
 	Dashboards *dashboards.Store
 	Notes      *notes.Store
+	Todos      *todos.Store
 	Media      *media.Store
 	Feeds      *feeds.Store
 	// Groups, Shares and Invitations let users give others access.
@@ -87,7 +90,7 @@ type Deps struct {
 
 // New returns the root handler: /api/* goes to the API, everything else to the web app.
 func New(d Deps) http.Handler {
-	a := &api{auth: d.Auth, users: d.Users, favourites: d.Favourites, dashboards: d.Dashboards, notes: d.Notes, media: d.Media, feeds: d.Feeds, groups: d.Groups, shares: d.Shares, invitations: d.Invitations, invitationLimiter: ratelimit.NewWindow(invitationsPerHour, 0), feedLimiter: ratelimit.New(feedAddsPerHour, feedAddBurst, 10_000), directory: d.Directory, images: d.Images, attachments: d.Attachments, favicons: d.Favicons, previews: d.Previews, offline: d.Offline, offlineLimiter: ratelimit.New(offlineRefreshesPerHour, offlineRefreshBurst, 10_000), refreshLimiter: ratelimit.New(refreshesPerHour, refreshBurst, 10_000), searchLimiter: ratelimit.New(searchesPerHour, searchBurst, 10_000), passkeyLoginLimiter: ratelimit.New(passkeyOptionsPerHour, passkeyOptionsBurst, 10_000), appTokens: d.AppTokens, accounts: d.Accounts, export: d.Export, dataImport: d.DataImport, exportLimiter: ratelimit.NewWindow(d.ExportsPerHour, d.ExportsPerDay), origin: d.Origin, secureCookies: d.SecureCookies, trustedProxies: d.TrustedProxies, legal: d.Legal}
+	a := &api{auth: d.Auth, users: d.Users, favourites: d.Favourites, dashboards: d.Dashboards, notes: d.Notes, todos: d.Todos, media: d.Media, feeds: d.Feeds, groups: d.Groups, shares: d.Shares, invitations: d.Invitations, invitationLimiter: ratelimit.NewWindow(invitationsPerHour, 0), feedLimiter: ratelimit.New(feedAddsPerHour, feedAddBurst, 10_000), directory: d.Directory, images: d.Images, attachments: d.Attachments, favicons: d.Favicons, previews: d.Previews, offline: d.Offline, offlineLimiter: ratelimit.New(offlineRefreshesPerHour, offlineRefreshBurst, 10_000), refreshLimiter: ratelimit.New(refreshesPerHour, refreshBurst, 10_000), searchLimiter: ratelimit.New(searchesPerHour, searchBurst, 10_000), passkeyLoginLimiter: ratelimit.New(passkeyOptionsPerHour, passkeyOptionsBurst, 10_000), appTokens: d.AppTokens, accounts: d.Accounts, export: d.Export, dataImport: d.DataImport, exportLimiter: ratelimit.NewWindow(d.ExportsPerHour, d.ExportsPerDay), origin: d.Origin, secureCookies: d.SecureCookies, trustedProxies: d.TrustedProxies, legal: d.Legal}
 	if d.Notes != nil {
 		a.presence = presence.New(func() time.Time { return d.Notes.Now() })
 	}
@@ -105,6 +108,9 @@ func New(d Deps) http.Handler {
 	root.Handle(karakeepPrefix+"/", a.appAPI(apptokens.AppKarakeep, a.karakeepAPI()))
 	root.Handle(linkwardenPrefix+"/", a.appAPI(apptokens.AppLinkwarden, a.linkwardenAPI()))
 	root.Handle(memosPrefix+"/", a.appAPI(apptokens.AppMemos, a.memosAPI()))
+	root.Handle(caldav.Prefix, a.caldavAPI())
+	root.Handle(caldav.WellKnown, a.caldavAPI())
+	root.Handle(caldav.WellKnown+"/", a.caldavAPI())
 	root.Handle("/", d.Web)
 	return logRequests(d.LogRequests, root)
 }
@@ -161,6 +167,19 @@ func (a *api) mainAPI(db Pinger) *routeMux {
 	mux.Handle("POST /api/note-categories", a.requireUser(a.createNoteCategory))
 	mux.Handle("PATCH /api/note-categories/{id}", a.requireUser(a.updateNoteCategory))
 	mux.Handle("DELETE /api/note-categories/{id}", a.requireUser(a.deleteNoteCategory))
+	mux.Handle("GET /api/todo-projects", a.requireUser(a.listTodoProjects))
+	mux.Handle("POST /api/todo-projects", a.requireUser(a.createTodoProject))
+	mux.Handle("PATCH /api/todo-projects/{id}", a.requireUser(a.updateTodoProject))
+	mux.Handle("DELETE /api/todo-projects/{id}", a.requireUser(a.deleteTodoProject))
+	mux.Handle("PUT /api/todo-projects/{id}/prefs", a.requireUser(a.saveTodoProjectPrefs))
+	mux.Handle("GET /api/todo-projects/{id}/todos", a.requireUser(a.listProjectTodos))
+	mux.Handle("POST /api/todo-sections", a.requireUser(a.createTodoSection))
+	mux.Handle("PATCH /api/todo-sections/{id}", a.requireUser(a.updateTodoSection))
+	mux.Handle("DELETE /api/todo-sections/{id}", a.requireUser(a.deleteTodoSection))
+	mux.Handle("POST /api/todos", a.requireUser(a.createTodo))
+	mux.Handle("GET /api/todos/{id}", a.requireUser(a.getTodo))
+	mux.Handle("PATCH /api/todos/{id}", a.requireUser(a.updateTodo))
+	mux.Handle("DELETE /api/todos/{id}", a.requireUser(a.deleteTodo))
 	mux.Handle("GET /api/feeds", a.requireUser(a.listFeeds))
 	mux.Handle("POST /api/feeds", a.requireUser(a.createFeed))
 	mux.Handle("PUT /api/feeds/order", a.requireUser(a.reorderFeeds))
@@ -199,6 +218,8 @@ func (a *api) mainAPI(db Pinger) *routeMux {
 	mux.Handle("DELETE /api/shares/note/{id}/invitations/{invitationId}", a.requireUser(a.revokeSharedInvitation(shares.KindNote)))
 	mux.Handle("POST /api/shares/category/{id}/invitations", a.requireUser(a.inviteToShared(shares.KindCategory)))
 	mux.Handle("DELETE /api/shares/category/{id}/invitations/{invitationId}", a.requireUser(a.revokeSharedInvitation(shares.KindCategory)))
+	mux.Handle("POST /api/shares/project/{id}/invitations", a.requireUser(a.inviteToShared(shares.KindProject)))
+	mux.Handle("DELETE /api/shares/project/{id}/invitations/{invitationId}", a.requireUser(a.revokeSharedInvitation(shares.KindProject)))
 	mux.Handle("GET /api/shared-with-me", a.requireUser(a.sharedWithMe))
 	mux.Handle("GET /api/invitations", a.requireUser(a.listInvitations))
 	mux.Handle("POST /api/invitations/preview", a.requireUser(a.previewInvitation))

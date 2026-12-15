@@ -23,6 +23,15 @@ info:
     [Karakeep](karakeep/openapi.yaml),
     [Linkwarden](linkwarden/openapi.yaml),
     [Memos](memos/openapi.yaml).
+
+    **CalDAV.** Todos are also served over CalDAV at `/dav/`, with discovery
+    through `/.well-known/caldav`, for task apps such as Tasks.org,
+    Thunderbird and Apple Reminders, and notes as journals (VJOURNAL) for
+    apps such as jtx Board, when the token has a note scope. CalDAV
+    ([RFC 4791](https://www.rfc-editor.org/rfc/rfc4791)) uses WebDAV methods
+    and XML bodies, so it isn't described here. It needs a `caldav` app token,
+    sent as the password of Basic credentials with any username, or as a
+    Bearer token.
 servers:
   - url: /api
 security:
@@ -37,6 +46,7 @@ tags:
   - name: Groups
   - name: Sharing
   - name: Notes
+  - name: Todos
   - name: Media
   - name: Feeds
   - name: Files
@@ -334,7 +344,7 @@ paths:
         - name: parts
           in: query
           description: Comma-separated parts to import; all when missing.
-          schema: { type: string, example: "favourites,dashboards,notes,media,feeds" }
+          schema: { type: string, example: "favourites,dashboards,notes,todos,media,feeds" }
         - name: folderId
           in: query
           description: Folder for the favourites; required when favourites are imported.
@@ -1250,6 +1260,339 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Error" }
 
+  # --- Todos ----------------------------------------------------------------
+
+  /todo-projects:
+    get:
+      tags: [Todos]
+      summary: List the todo projects
+      parameters:
+        - name: include
+          in: query
+          description: |
+            `shared` also lists, after the user's own projects, the projects
+            of others shared with the user, directly, through a group or
+            through a project above them, grouped by owner with the topmost
+            shared projects first. Their `parentId` is null for the topmost
+            ones, so nothing above them is revealed. Other values answer 400
+            `invalid_request`.
+          schema: { type: string, enum: [shared] }
+      responses:
+        "200":
+          description: All of the user's projects, ordered by parent and position, top-level projects first; the tree is given by `parentId`.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TodoProject" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      tags: [Todos]
+      summary: Create a todo project
+      description: |
+        The project is added at the last position among its siblings. With a
+        `parentId` of a project shared with the user at the level `edit`, the
+        project belongs to that project's owner. A parent the user may not
+        add to, or one on the third level, answers 400 `invalid_project`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              additionalProperties: false
+              properties:
+                title: { type: string, description: 1 to 200 characters after trimming. }
+                color: { $ref: "#/components/schemas/Colour" }
+                parentId: { type: [string, "null"] }
+      responses:
+        "201":
+          description: The new project.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoProject" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /todo-projects/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    patch:
+      tags: [Todos]
+      summary: Change or move a todo project
+      description: |
+        Only the fields that are present change. `parentId` and `position`
+        move the project with its subprojects, sections and todos; `position`
+        is the index among the siblings after the move, and a larger index
+        means last. A move below the project itself or one of its
+        subprojects, or one that would make the subtree reach deeper than 3
+        levels, answers 400 `invalid_project`. A negative `position` answers
+        400 `invalid_request`.
+
+        The owner may change any of their projects and move it to the top
+        level or below another of their projects. Others need the level
+        `edit` on the project's parent, else 404, so the project a share is
+        on stays as it is; they move it only below a project of the same
+        owner on which they have the level `edit`, and `null` or any other
+        parent answers 400 `invalid_project`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string }
+                color: { $ref: "#/components/schemas/Colour" }
+                parentId: { type: [string, "null"] }
+                position: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: The changed project.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoProject" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Todos]
+      summary: Delete a todo project
+      description: |
+        Deletes its subprojects at every depth, and all their sections and
+        todos. Others than the owner need the level `edit` on the project's
+        parent, else 404, and get 409 `project_in_use` when the project or a
+        project below it has shares or open invitations of its own.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /todo-projects/{id}/prefs:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    put:
+      tags: [Todos]
+      summary: Save the user's preferences for a project
+      description: >-
+        Also for projects shared with the user, at any level; the preferences are their own.
+        Saves only the given preferences and keeps the others. Doesn't change the project's `updatedAt`.
+        A body with neither field, a non-boolean `showCompleted` or a `view` other than `list` or `board`
+        answers 400 `invalid_request`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TodoProjectPrefsPatch" }
+      responses:
+        "200":
+          description: All preferences after the save.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoProjectPrefs" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /todo-projects/{id}/todos:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    get:
+      tags: [Todos]
+      summary: List a project's sections and todos
+      description: For the user's own projects and those shared with them, at any level.
+      parameters:
+        - name: done
+          in: query
+          description: "`open` (the default) lists only open todos, `all` done ones too. Other values answer 400 `invalid_request`."
+          schema: { type: string, enum: [open, all], default: open }
+      responses:
+        "200":
+          description: The sections in their order, and the todos as a flat list ordered by section, parent and position.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sections, todos]
+                properties:
+                  sections:
+                    type: array
+                    items: { $ref: "#/components/schemas/TodoSection" }
+                  todos:
+                    type: array
+                    items: { $ref: "#/components/schemas/Todo" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /todo-sections:
+    post:
+      tags: [Todos]
+      summary: Add a section to a project
+      description: |
+        Without `position` the section is added last. An empty or too long
+        title, or a `projectId` that isn't one of the user's projects or
+        shared with them at the level `edit`, answers 400 `invalid_section`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId, title]
+              additionalProperties: false
+              properties:
+                projectId: { type: string }
+                title: { type: string, description: 1 to 200 characters after trimming. }
+                position: { type: integer, minimum: 0 }
+      responses:
+        "201":
+          description: The new section.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoSection" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /todo-sections/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    patch:
+      tags: [Todos]
+      summary: Rename or reorder a section
+      description: Needs the level `edit` on the section's project, or to own it, else 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string }
+                position: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: The changed section.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoSection" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Todos]
+      summary: Delete a section
+      description: Deletes its todos with their subtasks. Needs the level `edit` on the section's project, or to own it, else 404.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /todos:
+    post:
+      tags: [Todos]
+      summary: Create a todo
+      description: |
+        Without `position` the todo is added at the end of its siblings. A
+        subtask takes its parent's section; a `sectionId` that differs from
+        it, a parent in another project, or a parent on the fifth level
+        answers 400 `invalid_todo`. An open subtask of a done todo sets its
+        done ancestors open. The project has to be the user's or shared with
+        them at the level `edit`, else 400 `invalid_todo`; the todo belongs to
+        the project's owner and records the user as its creator.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TodoFields"
+                - required: [projectId, title]
+      responses:
+        "201":
+          description: The new todo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Todo" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /todos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    get:
+      tags: [Todos]
+      summary: Get a todo
+      responses:
+        "200":
+          description: The todo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Todo" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Todos]
+      summary: Change, complete or move a todo
+      description: |
+        Only the fields that are present change. `version` must be the
+        todo's current version, else 409 `version_conflict` and nothing
+        changes. Setting a todo done sets its open subtasks done; setting it
+        open sets its done ancestors open. `projectId`, `sectionId`,
+        `parentId` and `position` move the todo with its subtasks; moving to
+        another project without `sectionId` puts it in no section, at the
+        top level unless `parentId` is given. A reorder alone doesn't change
+        the version.
+
+        A change of `done` of a recurring todo answers 409 `recurring_todo`
+        and changes nothing: it repeats in a CalDAV client, which ticks it
+        off. Completing a parent leaves its recurring subtasks open.
+
+        Needs the level `edit` on the todo's project, or to own it, else 404.
+        A todo moves only to a project of the same owner on which the user
+        has the level `edit` or that they own; any other `projectId` answers
+        400 `invalid_todo`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TodoFields"
+                - type: object
+                  required: [version]
+                  properties:
+                    version: { type: integer, description: The version the change is based on. }
+      responses:
+        "200":
+          description: The changed todo, and every other todo whose version went up through the change.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [todo, changed]
+                properties:
+                  todo: { $ref: "#/components/schemas/Todo" }
+                  changed:
+                    type: array
+                    items: { $ref: "#/components/schemas/Todo" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Todos]
+      summary: Delete a todo
+      description: Deletes its subtasks at every depth. Needs the level `edit` on the todo's project, or to own it, else 404.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   # --- Feeds ----------------------------------------------------------------
 
   /feeds:
@@ -1746,8 +2089,8 @@ paths:
       - $ref: "#/components/parameters/id"
     get:
       tags: [Sharing]
-      summary: List who has access to a dashboard, folder, note or note category
-      description: The type is `dashboard`, `folder` (a favourite folder), `note` or `category` (a note category); others answer 404. Owners only; a person the resource is shared with gets 404, and so does a link or the ID of someone else's folder. The root folder of a tree answers 400 `cannot_share_root`. Entries contain no email address of a person with access.
+      summary: List who has access to a dashboard, folder, note, note category or todo project
+      description: The type is `dashboard`, `folder` (a favourite folder), `note`, `category` (a note category) or `project` (a todo project); others answer 404. Owners only; a person the resource is shared with gets 404, and so does a link or the ID of someone else's folder. The root folder of a tree answers 400 `cannot_share_root`. Entries contain no email address of a person with access.
       responses:
         "200":
           description: The shares, people before groups, and the open invitations.
@@ -1951,23 +2294,60 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /shares/project/{id}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      tags: [Sharing]
+      summary: Invite an email address to a todo project
+      description: Owners only; people the project is shared with get 404, whatever their level. Otherwise as for a dashboard.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DashboardInvitationRequest" }
+      responses:
+        "201":
+          description: The invitation. The answer is the same whether or not the address has an account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /shares/project/{id}/invitations/{invitationId}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - { name: invitationId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Sharing]
+      summary: Revoke an invitation to a todo project
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /shared-with-me:
     get:
       tags: [Sharing]
-      summary: List the dashboards, favourite folders, note categories and notes shared with the user
+      summary: List the dashboards, favourite folders, note categories, notes and todo projects shared with the user
       responses:
         "200":
-          description: The dashboards, each once, sorted by title, the folders, each once, sorted by name, the categories, each once, sorted by title, and the notes, each once. A folder inside another shared folder, or a category below another shared category, is only listed when the user's level on it is higher; so is a note in a shared category.
+          description: The dashboards, each once, sorted by title, the folders, each once, sorted by name, the categories, each once, sorted by title, the notes, each once, and the projects, each once, sorted by title. A folder inside another shared folder, a category below another shared category, or a project below another shared project, is only listed when the user's level on it is higher; so is a note in a shared category.
           content:
             application/json:
               schema:
                 type: object
-                required: [dashboards, folders, categories, notes]
+                required: [dashboards, folders, categories, notes, projects]
                 properties:
                   dashboards: { type: array, items: { $ref: "#/components/schemas/SharedDashboard" } }
                   folders: { type: array, items: { $ref: "#/components/schemas/SharedFolder" } }
                   categories: { type: array, items: { $ref: "#/components/schemas/SharedCategory" } }
                   notes: { type: array, items: { $ref: "#/components/schemas/SharedNote" } }
+                  projects: { type: array, items: { $ref: "#/components/schemas/SharedProject" } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
 
   /invitations:
@@ -2185,7 +2565,18 @@ paths:
       description: |
         The answer contains the secret, which is shown only this once.
         Karakeep and Linkwarden tokens need a root folder; Karakeep and Memos
-        tokens can have a root category (null: all notes).
+        tokens can have a root category (null: all notes). CalDAV tokens can
+        have a root project (null or left out: all projects), which must be
+        one of the user's own projects, else 400 `invalid_root_project`; the
+        same answers a `rootProjectId` for another app. CalDAV tokens also
+        have a note scope (`noteScope`, `none` when left out): `all`, or
+        `category` with one of the user's categories as `rootCategoryId`.
+        Another `noteScope`, or one for another app, answers 400
+        `invalid_request`; `category` without a category of the user, or a
+        `rootCategoryId` with another scope, answers 400
+        `invalid_root_category`. A `rootId` for a CalDAV token answers 400
+        `invalid_root`. Deleting the root project or the root category
+        revokes the token.
       requestBody:
         required: true
         content:
@@ -2197,8 +2588,10 @@ paths:
                 name: { type: string, minLength: 1, maxLength: 100 }
                 app: { $ref: "#/components/schemas/AppName" }
                 rootId: { type: string }
-                rootCategoryId: { type: [string, "null"] }
-                includeShared: { type: boolean, default: false, description: "Karakeep and Memos only: also reach the notes shared with the user." }
+                rootCategoryId: { type: [string, "null"], description: "Karakeep and Memos: the root category, null for all notes. CalDAV: the root category of the note scope `category`." }
+                rootProjectId: { type: [string, "null"], description: "CalDAV only: the root project, with its subprojects. Null for all projects." }
+                noteScope: { type: string, enum: [none, all, category], default: none, description: "CalDAV only: which notes the token reaches as journals." }
+                includeShared: { type: boolean, default: false, description: "Karakeep and Memos: also reach the notes shared with the user. CalDAV: also reach the projects and notes shared with the user." }
                 expiresAt: { type: [string, "null"], format: date-time }
       responses:
         "201":
@@ -2220,7 +2613,7 @@ paths:
       - $ref: "#/components/parameters/id"
     patch:
       tags: [App tokens]
-      summary: Change an active token's root folder, root category or shared notes
+      summary: Change an active token's root folder, root category, note scope, root project or shared items
       requestBody:
         required: true
         content:
@@ -2229,8 +2622,10 @@ paths:
               type: object
               properties:
                 rootId: { type: [string, "null"] }
-                rootCategoryId: { type: [string, "null"] }
-                includeShared: { type: boolean, description: "Karakeep and Memos only." }
+                rootCategoryId: { type: [string, "null"], description: "For CalDAV with `noteScope` `category`, or alone to make the scope `category`." }
+                noteScope: { type: string, enum: [none, all, category], description: "CalDAV only, else 400 `invalid_request`. `category` needs `rootCategoryId`." }
+                rootProjectId: { type: [string, "null"], description: "CalDAV only; null for all projects. Else 400 `invalid_root_project`." }
+                includeShared: { type: boolean, description: "Karakeep, Memos and CalDAV only." }
       responses:
         "200":
           description: The changed token.
@@ -2387,7 +2782,7 @@ components:
 
     DataImportReport:
       type: object
-      required: [favourites, dashboards, notes, media, feeds, files]
+      required: [favourites, dashboards, notes, todos, media, feeds, files]
       properties:
         favourites:
           oneOf:
@@ -2412,6 +2807,14 @@ components:
                 notes: { type: integer }
                 categories: { type: integer }
                 duplicateNotes: { type: integer }
+        todos:
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                projects: { type: integer }
+                sections: { type: integer }
+                todos: { type: integer }
         media:
           oneOf:
             - type: "null"
@@ -2630,7 +3033,7 @@ components:
             id: { type: string }
             kind:
               type: string
-              enum: [link, link_list, favourite_explorer, recent_favourites, media, feed, note, note_list, recent_notes, selected_notes]
+              enum: [link, link_list, favourite_explorer, recent_favourites, media, feed, note, note_list, recent_notes, selected_notes, todo_list]
             width: { type: integer, minimum: 1, description: "A width above the parent's renders as the parent's, so 12 is full width." }
             config: { type: object }
             data:
@@ -2643,6 +3046,8 @@ components:
                 `note` widget or `note_list` on a note or category of someone
                 else that the widget's owner no longer has access to has the
                 data `{"missing": "access"}`, only for its owner.
+                A `todo_list` has the config TodoListConfig and the data
+                TodoListData.
             mine: { type: boolean, description: "Whether the viewer owns the widget. Only in responses." }
             state:
               type: string
@@ -2655,6 +3060,54 @@ components:
               properties:
                 slug: { type: string }
                 name: { type: [string, "null"] }
+
+    TodoListConfig:
+      type: object
+      description: The config of a `todo_list` widget. The project doesn't have to exist when the layout is saved.
+      required: [projectId, sort, count, size]
+      additionalProperties: false
+      properties:
+        projectId: { type: string, maxLength: 64, description: "A project of the widget's owner or one shared with them." }
+        includeSubprojects: { type: boolean, description: "Also list the open todos of every subproject." }
+        sort: { type: string, enum: [manual, due, priority, created], description: "The order of siblings at every level; subtasks stay below their parent." }
+        count: { type: integer, minimum: 1, maximum: 100, description: "The number of rows, subtasks included." }
+        title: { type: [string, "null"], maxLength: 200 }
+        size: { type: string, enum: [S, M, L] }
+        showIfPublic: { type: boolean, description: "Show the widget to anyone other than its owner." }
+
+    TodoListData:
+      description: |
+        The open todos a `todo_list` shows, in their order, subtasks directly
+        below their parent. Its owner gets `{"missing": true}` when the
+        project doesn't exist or they no longer have access to it; anyone
+        else doesn't get the widget then. Anyone but the widget's owner gets
+        only `depth`, `title`, `priority`, `due` and `projectTitle` of each
+        row.
+      oneOf:
+        - type: object
+          required: [missing]
+          properties:
+            missing: { const: true }
+        - type: object
+          required: [todos]
+          properties:
+            todos:
+              type: array
+              items:
+                type: object
+                required: [depth, title, priority, due]
+                properties:
+                  id: { type: string, description: "Only for the widget's owner." }
+                  projectId: { type: string, description: "Only for the widget's owner." }
+                  projectTitle: { type: string, description: "Only when the list includes subprojects." }
+                  depth: { type: integer, minimum: 0, description: "0 for a top-level todo." }
+                  title: { type: string }
+                  priority: { type: string, enum: [urgent, high, normal, low] }
+                  due: { $ref: "#/components/schemas/TodoDue" }
+                  hasDescription: { type: boolean, description: "Only for the widget's owner." }
+                  version: { type: integer, description: "Only for the widget's owner; the version to tick the todo off with." }
+                  canComplete: { type: boolean, description: "Only for the widget's owner: whether their level on the project is `edit` or `owner`." }
+                  recurring: { type: boolean, description: "Only for the widget's owner: whether the todo repeats in a CalDAV client, so that it can't be ticked off here." }
 
     SharedNoteOwner:
       type: object
@@ -2785,6 +3238,120 @@ components:
         color: { $ref: "#/components/schemas/Colour" }
         parentId: { type: [string, "null"] }
 
+    TodoProject:
+      type: object
+      required: [id, parentId, title, color, position, openCount, todoCount, prefs, owner, level, shared, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        parentId: { type: [string, "null"], description: "Null for a top-level project, and for the topmost project shared with a user who isn't its owner." }
+        title: { type: string }
+        color: { $ref: "#/components/schemas/Colour" }
+        position: { type: integer, description: The index among the projects with the same parent. }
+        openCount: { type: integer, description: Open todos in the project itself, subtasks included, subprojects not. }
+        todoCount: { type: integer, description: All todos in the project itself, counted the same way. }
+        prefs: { $ref: "#/components/schemas/TodoProjectPrefs" }
+        owner: { $ref: "#/components/schemas/Person" }
+        level: { type: string, enum: [owner, edit, read], description: "The user's level on the project." }
+        shared: { type: boolean, description: "The owner's project has at least one share of its own or through a project above it. Always false for others." }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    TodoProjectPrefs:
+      type: object
+      required: [showCompleted, view]
+      additionalProperties: false
+      properties:
+        showCompleted: { type: boolean, description: "The user's own preference; false by default." }
+        view:
+          type: string
+          enum: [list, board]
+          description: "The user's view of the project; list by default."
+
+    TodoProjectPrefsPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        showCompleted: { type: boolean }
+        view: { type: string, enum: [list, board] }
+
+    TodoSection:
+      type: object
+      required: [id, projectId, title, position, todoCount, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        title: { type: string }
+        position: { type: integer }
+        todoCount: { type: integer, description: Its todos, done ones and subtasks included. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    TodoDue:
+      type: [object, "null"]
+      description: |
+        A due date: `date` as `YYYY-MM-DD`, an optional wall-clock `time` as
+        `HH:MM`, and an optional IANA `timeZone`, which needs a time. A time
+        without a zone is floating. Missing `time` and `timeZone` mean null.
+      required: [date]
+      additionalProperties: false
+      properties:
+        date: { type: string, format: date }
+        time: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        timeZone: { type: [string, "null"], example: Europe/Vienna }
+
+    TodoDescription:
+      description: |
+        A note document (see `NoteDocument`) of at most 64 KB with only
+        paragraphs, headings, quotes, code, dividers, and bullet and ordered
+        lists; anything else answers 400 `invalid_document`. A document
+        without text is stored as null.
+      oneOf:
+        - $ref: "#/components/schemas/NoteDocument"
+        - type: "null"
+
+    TodoFields:
+      type: object
+      additionalProperties: false
+      properties:
+        projectId: { type: string }
+        sectionId: { type: [string, "null"] }
+        parentId: { type: [string, "null"] }
+        position: { type: integer, minimum: 0, description: The index among the siblings; a larger index means last. }
+        title: { type: string, description: 1 to 500 characters after trimming, without line breaks. }
+        description: { $ref: "#/components/schemas/TodoDescription" }
+        priority: { type: string, enum: [urgent, high, normal, low], default: normal }
+        due: { $ref: "#/components/schemas/TodoDue" }
+        done: { type: boolean }
+
+    Todo:
+      type: object
+      required: [id, projectId, sectionId, parentId, position, title, description, priority, due, done, completedAt, version, uid, recurring, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        uid: { type: string, description: "The todo's iCalendar UID for CalDAV: its ID, unless a CalDAV client created it with another. Read-only." }
+        recurring: { type: boolean, description: "Whether a CalDAV client gave the todo an `RRULE` or `RDATE`. Its `done` can't be changed through this API then. Read-only." }
+        projectId: { type: string }
+        sectionId: { type: [string, "null"] }
+        parentId: { type: [string, "null"] }
+        position: { type: integer, description: "The index among its siblings: the todos with the same project, parent and section." }
+        title: { type: string }
+        description: { $ref: "#/components/schemas/TodoDescription" }
+        priority: { type: string, enum: [urgent, high, normal, low] }
+        due:
+          oneOf:
+            - $ref: "#/components/schemas/TodoDue"
+          description: "Always with `time` and `timeZone`, which may be null."
+        done: { type: boolean }
+        completedAt: { type: [string, "null"], format: date-time }
+        version: { type: integer }
+        createdBy:
+          allOf:
+            - $ref: "#/components/schemas/Person"
+          description: Who created the todo, when that is someone other than its project's owner whose account still exists; left out otherwise.
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
     NoteCategory:
       type: object
       required: [id, title, icon, color, parentId]
@@ -2908,11 +3475,11 @@ components:
 
     AppName:
       type: string
-      enum: [karakeep, linkwarden, memos]
+      enum: [karakeep, linkwarden, memos, caldav]
 
     AppToken:
       type: object
-      required: [id, name, app, prefix, rootId, noteScope, rootCategoryId, includeShared, createdAt, lastUsedAt, expiresAt, revokedAt, status]
+      required: [id, name, app, prefix, rootId, noteScope, rootCategoryId, rootProjectId, includeShared, createdAt, lastUsedAt, expiresAt, revokedAt, status]
       properties:
         id: { type: string }
         name: { type: string }
@@ -2921,7 +3488,8 @@ components:
         rootId: { type: [string, "null"], description: "Root folder of the favourites the app sees." }
         noteScope: { type: string, enum: [all, category, none] }
         rootCategoryId: { type: [string, "null"] }
-        includeShared: { type: boolean, description: "Whether the app also reaches the notes shared with the user." }
+        rootProjectId: { type: [string, "null"], description: "The root project of a CalDAV token. Null for all projects, when the root project was deleted, and for other apps." }
+        includeShared: { type: boolean, description: "Whether the app also reaches the notes (CalDAV: the projects and notes) shared with the user." }
         createdAt: { type: string, format: date-time }
         lastUsedAt: { type: [string, "null"], format: date-time }
         expiresAt: { type: [string, "null"], format: date-time }
@@ -3059,6 +3627,17 @@ components:
         ownerName: { type: string, description: "The owner's name, or their slug when they have none." }
         level: { $ref: "#/components/schemas/ShareLevel" }
 
+    SharedProject:
+      type: object
+      required: [id, title, color, ownerSlug, ownerName, level]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        color: { $ref: "#/components/schemas/Colour" }
+        ownerSlug: { type: string }
+        ownerName: { type: string, description: "The owner's name, or their slug when they have none." }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+
     SharedNote:
       type: object
       required: [id, title, firstLine, ownerSlug, ownerName, level]
@@ -3074,8 +3653,8 @@ components:
       type: object
       required: [type, title, inviterName]
       properties:
-        type: { type: string, enum: [dashboard, folder, note, category, group] }
-        title: { type: string, description: "The dashboard's title, the folder's name, the note's display title, the category's title or the group's name." }
+        type: { type: string, enum: [dashboard, folder, note, category, project, group] }
+        title: { type: string, description: "The dashboard's title, the folder's name, the note's display title, the category's or project's title or the group's name." }
         inviterName: { type: string, description: "The inviter's name, or their slug when they have none." }
         level: { $ref: "#/components/schemas/ShareLevel" }
         role: { $ref: "#/components/schemas/GroupRole" }
@@ -3093,10 +3672,11 @@ components:
       type: object
       required: [type]
       properties:
-        type: { type: string, enum: [dashboard, folder, note, category, group] }
+        type: { type: string, enum: [dashboard, folder, note, category, project, group] }
         ownerSlug: { type: string, description: "For a dashboard." }
         slug: { type: string, description: "For a dashboard." }
         groupId: { type: string, description: "For a group." }
         folderId: { type: string, description: "For a folder: open it at `/favourites?shared=<folderId>`." }
         noteId: { type: string, description: "For a note: open it at `/notes/<noteId>`." }
         categoryId: { type: string, description: "For a category: open it at `/notes?category=<categoryId>`." }
+        projectId: { type: string, description: "For a todo project: open it at `/todos/<projectId>`." }

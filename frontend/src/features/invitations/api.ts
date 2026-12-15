@@ -3,7 +3,7 @@ import type { GroupRole } from "#/features/groups/api";
 import { api } from "#/lib/api";
 
 export type InvitationPreview = {
-	type: "dashboard" | "folder" | "note" | "category" | "group";
+	type: "dashboard" | "folder" | "note" | "category" | "project" | "group";
 	title: string;
 	inviterName: string;
 	level?: string;
@@ -23,6 +23,11 @@ export function invitationTextKey(invitation: InvitationPreview) {
 			? ("invitations.text.categoryEdit" as const)
 			: ("invitations.text.category" as const);
 	}
+	if (invitation.type === "project") {
+		return invitation.level === "edit"
+			? ("invitations.text.projectEdit" as const)
+			: ("invitations.text.project" as const);
+	}
 	if (invitation.type === "folder") {
 		return invitation.level === "edit"
 			? ("invitations.text.folderEdit" as const)
@@ -39,7 +44,7 @@ export type OpenInvitation = InvitationPreview & {
 };
 
 export type AcceptedInvitation = {
-	type: "dashboard" | "folder" | "note" | "category" | "group";
+	type: "dashboard" | "folder" | "note" | "category" | "project" | "group";
 	ownerSlug?: string;
 	slug?: string;
 	groupId?: string;
@@ -49,6 +54,8 @@ export type AcceptedInvitation = {
 	noteId?: string;
 	/** For a category: open it at `/notes?category=<categoryId>`. */
 	categoryId?: string;
+	/** For a todo project: open it at `/todos/<projectId>`. */
+	projectId?: string;
 };
 
 export const openInvitationsQueryKey = ["invitations"] as const;

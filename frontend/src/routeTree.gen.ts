@@ -23,12 +23,15 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ShareRouteImport } from './routes/share'
 import { Route as SharedRouteImport } from './routes/shared'
+import { Route as TodosRouteImport } from './routes/todos'
 import { Route as UserSlugIndexRouteImport } from './routes/$userSlug/index'
 import { Route as UserSlugDashboardSlugRouteImport } from './routes/$userSlug/$dashboardSlug'
 import { Route as LoginIndexRouteImport } from './routes/login/index'
 import { Route as LoginVerifyRouteImport } from './routes/login/verify'
 import { Route as NotesIndexRouteImport } from './routes/notes.index'
 import { Route as NotesNoteIdRouteImport } from './routes/notes.$noteId'
+import { Route as TodosIndexRouteImport } from './routes/todos.index'
+import { Route as TodosProjectIdRouteImport } from './routes/todos.$projectId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -100,6 +103,11 @@ const SharedRoute = SharedRouteImport.update({
   path: '/shared',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TodosRoute = TodosRouteImport.update({
+  id: '/todos',
+  path: '/todos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UserSlugIndexRoute = UserSlugIndexRouteImport.update({
   id: '/$userSlug/',
   path: '/$userSlug/',
@@ -130,6 +138,16 @@ const NotesNoteIdRoute = NotesNoteIdRouteImport.update({
   path: '/$noteId',
   getParentRoute: () => NotesRoute,
 } as any)
+const TodosIndexRoute = TodosIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => TodosRoute,
+} as any)
+const TodosProjectIdRoute = TodosProjectIdRouteImport.update({
+  id: '/$projectId',
+  path: '/$projectId',
+  getParentRoute: () => TodosRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -146,12 +164,15 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/share': typeof ShareRoute
   '/shared': typeof SharedRoute
+  '/todos': typeof TodosRouteWithChildren
   '/$userSlug/$dashboardSlug': typeof UserSlugDashboardSlugRoute
   '/login/verify': typeof LoginVerifyRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
+  '/todos/$projectId': typeof TodosProjectIdRoute
   '/$userSlug/': typeof UserSlugIndexRoute
   '/login/': typeof LoginIndexRoute
   '/notes/': typeof NotesIndexRoute
+  '/todos/': typeof TodosIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -170,9 +191,11 @@ export interface FileRoutesByTo {
   '/$userSlug/$dashboardSlug': typeof UserSlugDashboardSlugRoute
   '/login/verify': typeof LoginVerifyRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
+  '/todos/$projectId': typeof TodosProjectIdRoute
   '/$userSlug': typeof UserSlugIndexRoute
   '/login': typeof LoginIndexRoute
   '/notes': typeof NotesIndexRoute
+  '/todos': typeof TodosIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -190,12 +213,15 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/share': typeof ShareRoute
   '/shared': typeof SharedRoute
+  '/todos': typeof TodosRouteWithChildren
   '/$userSlug/$dashboardSlug': typeof UserSlugDashboardSlugRoute
   '/login/verify': typeof LoginVerifyRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
+  '/todos/$projectId': typeof TodosProjectIdRoute
   '/$userSlug/': typeof UserSlugIndexRoute
   '/login/': typeof LoginIndexRoute
   '/notes/': typeof NotesIndexRoute
+  '/todos/': typeof TodosIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -214,12 +240,15 @@ export interface FileRouteTypes {
     | '/settings'
     | '/share'
     | '/shared'
+    | '/todos'
     | '/$userSlug/$dashboardSlug'
     | '/login/verify'
     | '/notes/$noteId'
+    | '/todos/$projectId'
     | '/$userSlug/'
     | '/login/'
     | '/notes/'
+    | '/todos/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -238,9 +267,11 @@ export interface FileRouteTypes {
     | '/$userSlug/$dashboardSlug'
     | '/login/verify'
     | '/notes/$noteId'
+    | '/todos/$projectId'
     | '/$userSlug'
     | '/login'
     | '/notes'
+    | '/todos'
   id:
     | '__root__'
     | '/'
@@ -257,12 +288,15 @@ export interface FileRouteTypes {
     | '/settings'
     | '/share'
     | '/shared'
+    | '/todos'
     | '/$userSlug/$dashboardSlug'
     | '/login/verify'
     | '/notes/$noteId'
+    | '/todos/$projectId'
     | '/$userSlug/'
     | '/login/'
     | '/notes/'
+    | '/todos/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -280,6 +314,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   ShareRoute: typeof ShareRoute
   SharedRoute: typeof SharedRoute
+  TodosRoute: typeof TodosRouteWithChildren
   UserSlugDashboardSlugRoute: typeof UserSlugDashboardSlugRoute
   LoginVerifyRoute: typeof LoginVerifyRoute
   UserSlugIndexRoute: typeof UserSlugIndexRoute
@@ -386,6 +421,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SharedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/todos': {
+      id: '/todos'
+      path: '/todos'
+      fullPath: '/todos'
+      preLoaderRoute: typeof TodosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/$userSlug/': {
       id: '/$userSlug/'
       path: '/$userSlug'
@@ -428,6 +470,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NotesNoteIdRouteImport
       parentRoute: typeof NotesRoute
     }
+    '/todos/': {
+      id: '/todos/'
+      path: '/'
+      fullPath: '/todos/'
+      preLoaderRoute: typeof TodosIndexRouteImport
+      parentRoute: typeof TodosRoute
+    }
+    '/todos/$projectId': {
+      id: '/todos/$projectId'
+      path: '/$projectId'
+      fullPath: '/todos/$projectId'
+      preLoaderRoute: typeof TodosProjectIdRouteImport
+      parentRoute: typeof TodosRoute
+    }
   }
 }
 
@@ -442,6 +498,18 @@ const NotesRouteChildren: NotesRouteChildren = {
 }
 
 const NotesRouteWithChildren = NotesRoute._addFileChildren(NotesRouteChildren)
+
+interface TodosRouteChildren {
+  TodosProjectIdRoute: typeof TodosProjectIdRoute
+  TodosIndexRoute: typeof TodosIndexRoute
+}
+
+const TodosRouteChildren: TodosRouteChildren = {
+  TodosProjectIdRoute: TodosProjectIdRoute,
+  TodosIndexRoute: TodosIndexRoute,
+}
+
+const TodosRouteWithChildren = TodosRoute._addFileChildren(TodosRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -458,6 +526,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   ShareRoute: ShareRoute,
   SharedRoute: SharedRoute,
+  TodosRoute: TodosRouteWithChildren,
   UserSlugDashboardSlugRoute: UserSlugDashboardSlugRoute,
   LoginVerifyRoute: LoginVerifyRoute,
   UserSlugIndexRoute: UserSlugIndexRoute,

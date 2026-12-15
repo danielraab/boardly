@@ -1,5 +1,5 @@
 // Package invitations invites email addresses to dashboards, favourite
-// folders, notes, note categories and groups. The
+// folders, notes, note categories, todo projects and groups. The
 // inviter gets the same result for every address: the request never reads the
 // users table, and a background job decides what to send.
 package invitations
@@ -50,6 +50,7 @@ const (
 	TypeFolder    = "folder"
 	TypeNote      = "note"
 	TypeCategory  = "category"
+	TypeProject   = "project"
 	TypeGroup     = "group"
 )
 
@@ -115,6 +116,7 @@ type Accepted struct {
 	FolderID   string `json:"folderId,omitempty"`
 	NoteID     string `json:"noteId,omitempty"`
 	CategoryID string `json:"categoryId,omitempty"`
+	ProjectID  string `json:"projectId,omitempty"`
 }
 
 // Store creates, delivers and accepts invitations.
@@ -304,6 +306,7 @@ type details struct {
 	dashboardID, folderID        sql.NullString
 	noteID, noteContent          sql.NullString
 	categoryID                   sql.NullString
+	projectID                    sql.NullString
 	groupID                      sql.NullString
 	ownerID, ownerSlug, slug     sql.NullString
 	preview                      Preview
@@ -312,23 +315,24 @@ type details struct {
 // openQuery selects open invitations, leaving out dashboards and folders
 // whose owner's account is scheduled for deletion. Its first argument is the
 // current time.
-const openQuery = `SELECT i.id, i.email, i.locale, i.expires_at, i.dashboard_id, i.favourite_folder_id, i.note_id, n.content, i.note_category_id, i.group_id,
+const openQuery = `SELECT i.id, i.email, i.locale, i.expires_at, i.dashboard_id, i.favourite_folder_id, i.note_id, n.content, i.note_category_id, i.todo_project_id, i.group_id,
 	  o.id, o.slug, d.slug,
-	  COALESCE(d.title, f.title, n.title, c.title, g.name, ''), COALESCE(inviter.name, inviter.slug), COALESCE(i.level, ''), COALESCE(i.role, '')
+	  COALESCE(d.title, f.title, n.title, c.title, p.title, g.name, ''), COALESCE(inviter.name, inviter.slug), COALESCE(i.level, ''), COALESCE(i.role, '')
 	FROM invitations i
 	JOIN users inviter ON inviter.id = i.inviter_id
 	LEFT JOIN dashboards d ON d.id = i.dashboard_id
 	LEFT JOIN favourite_nodes f ON f.id = i.favourite_folder_id
 	LEFT JOIN notes n ON n.id = i.note_id
 	LEFT JOIN note_categories c ON c.id = i.note_category_id
-	LEFT JOIN users o ON o.id = COALESCE(d.user_id, f.user_id, n.user_id, c.user_id)
+	LEFT JOIN todo_projects p ON p.id = i.todo_project_id
+	LEFT JOIN users o ON o.id = COALESCE(d.user_id, f.user_id, n.user_id, c.user_id, p.user_id)
 	LEFT JOIN user_groups g ON g.id = i.group_id
 	WHERE i.expires_at > ? AND (o.id IS NULL OR o.delete_after IS NULL)
-	  AND (i.dashboard_id IS NOT NULL OR i.favourite_folder_id IS NOT NULL OR i.note_id IS NOT NULL OR i.note_category_id IS NOT NULL OR i.group_id IS NOT NULL) `
+	  AND (i.dashboard_id IS NOT NULL OR i.favourite_folder_id IS NOT NULL OR i.note_id IS NOT NULL OR i.note_category_id IS NOT NULL OR i.todo_project_id IS NOT NULL OR i.group_id IS NOT NULL) `
 
 func scanDetails(row interface{ Scan(...any) error }) (details, error) {
 	var d details
-	err := row.Scan(&d.id, &d.email, &d.locale, &d.expiresAt, &d.dashboardID, &d.folderID, &d.noteID, &d.noteContent, &d.categoryID, &d.groupID, &d.ownerID, &d.ownerSlug, &d.slug,
+	err := row.Scan(&d.id, &d.email, &d.locale, &d.expiresAt, &d.dashboardID, &d.folderID, &d.noteID, &d.noteContent, &d.categoryID, &d.projectID, &d.groupID, &d.ownerID, &d.ownerSlug, &d.slug,
 		&d.preview.Title, &d.preview.InviterName, &d.preview.Level, &d.preview.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return details{}, ErrInvitationNotFound
@@ -348,6 +352,8 @@ func scanDetails(row interface{ Scan(...any) error }) (details, error) {
 		}
 	case d.categoryID.Valid:
 		d.preview.Type = TypeCategory
+	case d.projectID.Valid:
+		d.preview.Type = TypeProject
 	default:
 		d.preview.Type = TypeGroup
 	}
@@ -462,6 +468,9 @@ func (s *Store) Accept(ctx context.Context, account Actor, token, invitationID s
 		case TypeCategory:
 			kind, id = shares.KindCategory, d.categoryID.String
 			result = Accepted{Type: TypeCategory, CategoryID: id}
+		case TypeProject:
+			kind, id = shares.KindProject, d.projectID.String
+			result = Accepted{Type: TypeProject, ProjectID: id}
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO shares (id, owner_id, `+kind.Column()+`, user_id, level, created_at)
@@ -526,7 +535,9 @@ func (s *Store) Deliver(ctx context.Context, invitationID string) error {
 			 OR note_id IN (
 			   SELECT n.id FROM notes n JOIN users o ON o.id = n.user_id WHERE o.delete_after IS NOT NULL)
 			 OR note_category_id IN (
-			   SELECT c.id FROM note_categories c JOIN users o ON o.id = c.user_id WHERE o.delete_after IS NOT NULL))`,
+			   SELECT c.id FROM note_categories c JOIN users o ON o.id = c.user_id WHERE o.delete_after IS NOT NULL)
+			 OR todo_project_id IN (
+			   SELECT p.id FROM todo_projects p JOIN users o ON o.id = p.user_id WHERE o.delete_after IS NOT NULL))`,
 			invitationID)
 		return err
 	}
@@ -570,7 +581,7 @@ func (s *Store) mailInvitation(ctx context.Context, d details, token string) err
 	link.RawQuery = url.Values{"token": {token}}.Encode()
 	m, err := mail.RenderInvitation(d.locale, d.email, mail.InvitationData{
 		AppName: s.AppTitle, InviterName: d.preview.InviterName, Title: d.preview.Title,
-		IsGroup: d.preview.Type == TypeGroup, IsFolder: d.preview.Type == TypeFolder, IsNote: d.preview.Type == TypeNote, IsCategory: d.preview.Type == TypeCategory, CanEdit: d.preview.Level == shares.LevelEdit, Link: link.String(), ValidDays: ValidDays,
+		IsGroup: d.preview.Type == TypeGroup, IsFolder: d.preview.Type == TypeFolder, IsNote: d.preview.Type == TypeNote, IsCategory: d.preview.Type == TypeCategory, IsProject: d.preview.Type == TypeProject, CanEdit: d.preview.Level == shares.LevelEdit, Link: link.String(), ValidDays: ValidDays,
 	})
 	if err != nil {
 		return err

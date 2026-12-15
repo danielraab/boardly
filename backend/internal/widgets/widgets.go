@@ -14,11 +14,12 @@ import (
 	"boardly/internal/images"
 	"boardly/internal/media"
 	"boardly/internal/notes"
+	"boardly/internal/todos"
 )
 
 // Register adds every content widget kind to the dashboard store. icons may
 // be nil, and then links have no favicons.
-func Register(d *dashboards.Store, fav *favourites.Store, noteStore *notes.Store, mediaStore *media.Store, feedStore *feeds.Store, icons *images.Favicons) {
+func Register(d *dashboards.Store, fav *favourites.Store, noteStore *notes.Store, mediaStore *media.Store, feedStore *feeds.Store, todoStore *todos.Store, icons *images.Favicons) {
 	d.Kinds[KindFavouriteExplorer] = FavouriteExplorer(fav, icons)
 	d.Kinds[KindLink] = Link(fav, icons)
 	d.Kinds[KindLinkList] = LinkList(fav, icons)
@@ -27,6 +28,7 @@ func Register(d *dashboards.Store, fav *favourites.Store, noteStore *notes.Store
 	d.Kinds[KindRecentNotes] = RecentNotes(noteStore)
 	d.Kinds[KindNoteList] = NoteList(noteStore)
 	d.Kinds[KindSelectedNotes] = SelectedNotes(noteStore)
+	d.Kinds[KindTodoList] = TodoList(todoStore)
 	d.Kinds[KindMedia] = Media(mediaStore)
 	d.Kinds[KindFeed] = Feed(feedStore)
 }
