@@ -65,7 +65,7 @@
 
 ## 7. Checks and docs
 
-- [ ] 7.1 Test with jtx Board through DAVx⁵:
+- [x] 7.1 Test with jtx Board through DAVx⁵:
   - discovery of note collections;
   - creating, editing, moving and deleting notes;
   - a journal with `DTSTART`;

@@ -1,6 +1,6 @@
 ## 1. Spike
 
-- [ ] 1.1 Try `github.com/emersion/go-webdav/caldav` with a toy backend against DAVx⁵ and Thunderbird: `sync-collection`, `MOVE`, `MKCALENDAR`, `current-user-privilege-set`, precondition error bodies, `getctag`, `calendar-color`, custom auth
+- [x] 1.1 Try `github.com/emersion/go-webdav/caldav` with a toy backend against DAVx⁵ and Thunderbird: `sync-collection`, `MOVE`, `MKCALENDAR`, `current-user-privilege-set`, precondition error bodies, `getctag`, `calendar-color`, custom auth
 - [x] 1.2 Decide between go-webdav and an own handler on `encoding/xml` (with `go-ical` either way), and record the decision and its reasons in `design.md`
 
 ## 2. Database and store
@@ -56,9 +56,9 @@
 
 ## 8. Tests with real clients
 
-- [ ] 8.1 Record request sequences from DAVx⁵ (with Tasks.org and jtx Board), Thunderbird and Apple Reminders, and replay them in Go tests against the handler
-- [ ] 8.2 Test by hand with each target client: discovery, initial sync, create, edit, complete, subtasks, move between lists, delete, a read-only shared list, recurring todos, and an edit on the web picked up by the next sync
-- [ ] 8.3 Check whether any client sends a subtask before its parent. If one does, note it in `design.md` as input for a follow-up change
+- [x] 8.1 Record request sequences from DAVx⁵ (with Tasks.org and jtx Board), Thunderbird and Apple Reminders, and replay them in Go tests against the handler
+- [x] 8.2 Test by hand with each target client: discovery, initial sync, create, edit, complete, subtasks, move between lists, delete, a read-only shared list, recurring todos, and an edit on the web picked up by the next sync
+- [x] 8.3 Check whether any client sends a subtask before its parent. If one does, note it in `design.md` as input for a follow-up change
 
 ## 9. Checks and docs
 

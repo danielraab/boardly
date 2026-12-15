@@ -3,7 +3,9 @@
 ## Purpose
 
 How a dashboard's owner changes its layout on the page: edit mode, the draft with save and cancel, adding, editing, moving and deleting sections, and the layout save API.
+
 ## Requirements
+
 ### Requirement: Dashboard actions menu for owners
 When the viewer owns the dashboard, the dashboard page SHALL show an icon-only button with three dots next to the dashboard title, with the accessible name "Dashboard actions" / "Dashboard-Aktionen". Clicking it opens a menu with "Edit layout" / "Layout bearbeiten", "Share" / "Teilen" and "Settings" / "Einstellungen". "Edit layout" enters edit mode. "Share" opens the share dialog for this dashboard (see the `sharing` capability). "Settings" opens the dashboard dialog for this dashboard. This applies at `/<user-slug>/<dashboard-slug>` and at `/` when it shows the default dashboard. A viewer who can edit the dashboard through a share sees the same button, and its menu only has "Edit layout". Other visitors don't see the button. The button is not shown in edit mode.
 
@@ -212,7 +214,7 @@ A save based on a layout version that is no longer current SHALL be rejected wit
 - **THEN** the layout is saved
 
 ### Requirement: Add widgets
-"Add widget" SHALL open a picker dialog that lists every available widget kind with its icon, name and a short description, grouped under translated headings in this order: "Favourites" / "Favoriten" (favourite explorer, link, link list, recent favourites), "Notes" / "Notizen" (note, recent notes, note list, selected notes) "Media" / "Medien" (media) and "Feeds" / "Feeds" (feed). Picking a kind closes the picker and opens that kind's settings dialog for a new widget. A new widget starts with "Full width" / "Volle Breite", which stores the width 12 so that it follows its section, plus the defaults of its kind. Confirming the settings dialog adds the widget at the end of the section in the draft. Cancelling the picker or the settings dialog leaves the draft unchanged.
+"Add widget" SHALL open a picker dialog that lists every available widget kind with its icon, name and a short description, grouped under translated headings in this order: "Favourites" / "Favoriten" (favourite explorer, link, link list, recent favourites), "Notes" / "Notizen" (note, recent notes, note list, selected notes), "Todos" / "Todos" (todo list), "Media" / "Medien" (media) and "Feeds" / "Feeds" (feed). Picking a kind closes the picker and opens that kind's settings dialog for a new widget. A new widget starts with "Full width" / "Volle Breite", which stores the width 12 so that it follows its section, plus the defaults of its kind. Confirming the settings dialog adds the widget at the end of the section in the draft. Cancelling the picker or the settings dialog leaves the draft unchanged.
 
 #### Scenario: Add a widget
 - **WHEN** Ann clicks "Add widget" in the section "Work", picks a kind and confirms its settings dialog
@@ -224,7 +226,7 @@ A save based on a layout version that is no longer current SHALL be rejected wit
 
 #### Scenario: Groups
 - **WHEN** Ann opens the widget picker with the language set to German
-- **THEN** it shows the heading "Favoriten" with the four favourite widgets, followed by the heading "Notizen" with "Notiz", "Neueste Notizen", "Notizliste" and "Ausgewählte Notizen", followed by the heading "Medien" with "Medien", followed by the heading "Feeds" with "Feed"
+- **THEN** it shows the heading "Favoriten" with the four favourite widgets, followed by the heading "Notizen" with "Notiz", "Neueste Notizen", "Notizliste" and "Ausgewählte Notizen", followed by the heading "Todos" with "Todoliste", followed by the heading "Medien" with "Medien", followed by the heading "Feeds" with "Feed"
 
 #### Scenario: New widget follows its section
 - **WHEN** Ann adds a widget to a width-4 section, confirms, and then changes the section to width 6
@@ -285,4 +287,3 @@ A save SHALL never delete a widget that was added after the layout version the d
 #### Scenario: Its section was deleted
 - **WHEN** Bob added a widget to the section "Tools" while Ann's draft deletes "Tools", and Ann saves with `override`
 - **THEN** Bob's widget is at the end of the first top-level section
-

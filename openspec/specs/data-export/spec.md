@@ -2,7 +2,9 @@
 
 ## Purpose
 Lets a signed-in user download all of their own data from Boardly in one versioned file, as a backup and to take it elsewhere, with or without their uploaded files, under a configurable per-user rate limit.
+
 ## Requirements
+
 ### Requirement: Export endpoint
 `GET /api/me/export` SHALL download all data of the signed-in user. The query parameter `files` is `true` or `false`, and a missing `files` means `false`. Any other value gets `400` with code `invalid_request`, and the export isn't counted towards the rate limit.
 
@@ -39,7 +41,7 @@ Lets a signed-in user download all of their own data from Boardly in one version
 The export document SHALL be a JSON object with:
 
 - `format`: `"boardly"`,
-- `version`: `4`,
+- `version`: `5`,
 - `exportedAt`: the time of the export,
 - `withFiles`: whether the export contains the files,
 - `profile`: the email address, display name, slug, creation time, the ID of the default folder for new links and the ID of the default category for new notes,
@@ -47,18 +49,21 @@ The export document SHALL be a JSON object with:
 - `tags`: all of the user's tags with ID, name and creation time, including tags no link uses,
 - `dashboards`: every dashboard with its ID, slug, title, whether it is the default and whether it is public, its layout settings, creation and change time, and its widgets as a tree in their order, each with ID, kind, width and configuration as stored,
 - `noteCategories`: every note category with ID, parent ID, title, icon, colour, and creation and change time,
-- `notes`: every note, archived ones included, with ID, category ID, title, icon, colour, content document as stored, pinned and archived flags, the IDs of its attachments in their order, and creation and change time,
+- `notes`: every note, archived ones included, with ID, category ID, title, icon, colour, content document as stored, pinned and archived flags, the IDs of its attachments in their order, creation and change time, `journalStart` (`{ "date", "time", "timeZone" }` or `null`), and `calendar`: `{ "uid", "resourceName", "data" }` with the note's UID, its resource name and its stored calendar data as iCalendar text, or `null` when it has none and its UID and resource name are the defaults,
+- `todoProjects`: every todo project with ID, parent ID, title, colour, position, and creation and change time,
+- `todoSections`: every section of these projects with ID, project ID, title, position, and creation and change time,
+- `todos`: every todo of these projects, done ones included, with ID, project ID, section ID, parent ID, position, title, description document as stored, priority, due date (`{ "date", "time", "timeZone" }` or `null`), done flag, completion time, creation and change time, and `calendar`: `{ "uid", "resourceName", "data" }` with the todo's UID, its resource name and its stored calendar data as iCalendar text, or `null` when it has none,
 - `mediaSources`: every media source with ID, kind, title, URL, icon and position,
 - `feeds`: every feed the user subscribes to or has a flagged or listened item in, with `id` (the subscription's ID, or the feed's ID without a subscription), `url`, `title` (the feed's title), `customTitle`, `icon`, `position`, `subscribed` and `paused` (`false` without a subscription),
 - `feedItems`: every item the user flagged or has a listen record of, with `feedId` (the `id` in `feeds`), `guid` (the item's identity), `title`, `link`, `summary`, `publishedAt`, `audio`, `readLaterAt`, `likedAt` and `listen` (`{ "positionSeconds", "durationSeconds", "startedAt", "updatedAt", "finishedAt" }`, or `null` without a record),
 - `images`: every image the user uploaded or that was fetched as a link preview for them, with ID, source (`upload` or `preview`), content type, size, creation time, and `file`,
 - `attachments`: every attachment of the user that isn't deleted, with ID, file name, content type, size, creation time, and `file`.
 
-IDs SHALL be the IDs the Boardly API uses for the same items, so that references inside the document (default folder and category, tag names, icon and preview image IDs, widget configurations, note content, attachments and the feed of a feed item) point to items in the same document. Icons have the same shape as in the API. Times are RFC 3339 timestamps in UTC. `file` is the path of the file inside the export archive, or `null` when the export has no files or the file couldn't be read. The records of images and attachments SHALL be included also when the export has no files. The state of offline copies (pending or failed) and their pending captures SHALL NOT be exported.
+IDs SHALL be the IDs the Boardly API uses for the same items, so that references inside the document (default folder and category, tag names, icon and preview image IDs, widget configurations, note content, attachments, the feed of a feed item, and the project, section and parent of todo projects, sections and todos) point to items in the same document. Icons have the same shape as in the API. Times are RFC 3339 timestamps in UTC. `file` is the path of the file inside the export archive, or `null` when the export has no files or the file couldn't be read. The records of images and attachments SHALL be included also when the export has no files. The state of offline copies (pending or failed) and their pending captures SHALL NOT be exported.
 
 #### Scenario: Version and format
 - **WHEN** Ann exports her data
-- **THEN** the document has `format` `"boardly"`, `version` `4` and `exportedAt` set to the time of the export
+- **THEN** the document has `format` `"boardly"`, `version` `5` and `exportedAt` set to the time of the export
 
 #### Scenario: Favourites tree with tags
 - **WHEN** Ann's tree has a folder "Dev" with the link `https://go.dev` tagged "go"
@@ -112,8 +117,24 @@ IDs SHALL be the IDs the Boardly API uses for the same items, so that references
 - **WHEN** Ann has paused her subscription of "Heise"
 - **THEN** `feeds` lists "Heise" with `subscribed` `true` and `paused` `true`
 
+#### Scenario: Todos with subtasks
+- **WHEN** Ann has the project "Home" with the section "Garden", the todo "Mow lawn" in it and its done subtask "Buy fuel"
+- **THEN** `todoProjects` lists "Home", `todoSections` lists "Garden" with the ID of "Home", and `todos` lists "Mow lawn" with the ID of "Garden" and "Buy fuel" with the parent ID of "Mow lawn", `done` `true` and its completion time
+
+#### Scenario: Todo from a CalDAV client
+- **WHEN** Ann's todo "Water plants" came from Tasks.org with the UID `a1b2`, the resource name `a1b2.ics`, an `RRULE` and a `VALARM`
+- **THEN** its entry in `todos` has `calendar` with `uid` `a1b2`, `resourceName` `a1b2.ics`, and `data` with the `RRULE` and the `VALARM`
+
+#### Scenario: Note from jtx Board
+- **WHEN** jtx Board created the journal "Standup" with the UID `abc`, `DTSTART;VALUE=DATE:20261215` and `CATEGORIES:meeting`, and Ann exports her data
+- **THEN** "Standup" has `journalStart` `{ "date": "2026-12-15", "time": null, "timeZone": null }` and `calendar` with the UID `abc` and data containing `CATEGORIES:meeting`
+
+#### Scenario: Note from the web
+- **WHEN** Ann created "Groceries" on the web and exports her data
+- **THEN** "Groceries" has `journalStart` `null` and `calendar` `null`
+
 ### Requirement: Data left out of the export
-The export SHALL NOT contain passkeys, app tokens (neither their secrets nor their names), sessions, sign-in links or codes, favicons, background jobs, the state of a scheduled account deletion, feed items without a flag or a listen record of the user, the refresh state of feeds, groups, group memberships, shares, invitations, widgets that other users added to the user's dashboards, widgets the user added to other users' dashboards, earlier versions of notes, who created a note, the user's own pinned and archived flags on notes shared with them, or any data of other users. A dashboard's `isPublic` value is exported as before.
+The export SHALL NOT contain passkeys, app tokens (neither their secrets nor their names), sessions, sign-in links or codes, favicons, background jobs, the state of a scheduled account deletion, feed items without a flag or a listen record of the user, the refresh state of feeds, groups, group memberships, shares, invitations, widgets that other users added to the user's dashboards, widgets the user added to other users' dashboards, earlier versions of notes, who created a note, the user's own pinned and archived flags on notes shared with them, who created a todo, the todos and projects of other users that are shared with the user, the CalDAV sync state (revisions, sync tokens and removed resources), the user's preferences for todo projects (such as "Show completed"), or any data of other users. A dashboard's `isPublic` value is exported as before.
 
 #### Scenario: Passkeys and app tokens
 - **WHEN** Ann has two passkeys and a Karakeep app token and exports her data
@@ -146,6 +167,14 @@ The export SHALL NOT contain passkeys, app tokens (neither their secrets nor the
 #### Scenario: Note added by someone else
 - **WHEN** Bob created "Hardware" in Ann's shared category "Errands", and both export their data
 - **THEN** Ann's document contains "Hardware" in "Errands" without saying who created it, and Bob's contains nothing about "Hardware" or "Errands"
+
+#### Scenario: Project preferences
+- **WHEN** Ann turned on "Show completed" for "Home" and exports her data
+- **THEN** the document contains "Home" and its todos, and nothing about her preferences for it
+
+#### Scenario: Todo added by someone else
+- **WHEN** Bob created "Fix fence" in Ann's shared project "Home", and both export their data
+- **THEN** Ann's document contains "Fix fence" in "Home" without saying who created it, and Bob's contains nothing about "Fix fence" or "Home"
 
 ### Requirement: Export archive
 With `files=true`, the ZIP archive SHALL contain `boardly.json`, the export document with `withFiles` `true`, and the files of the images, attachments and offline copies in the document:
