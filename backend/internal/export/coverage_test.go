@@ -20,7 +20,8 @@ var exportedTables = []string{
 // data, connected apps, the shared favicon cache, internal state, earlier
 // versions of notes (derived data for merging), and shares, memberships,
 // invitations and the flags on notes shared with the user, which involve
-// other people, and the users' preferences for todo projects.
+// other people, and the users' preferences for todo projects. (The switches
+// of the all-todos view are columns of users and aren't exported either.)
 var notExportedTables = []string{
 	"sessions", "passkeys", "webauthn_challenges", "app_tokens", "favicons",
 	"user_group_members", "shares", "invitations", "note_revisions", "note_flags",

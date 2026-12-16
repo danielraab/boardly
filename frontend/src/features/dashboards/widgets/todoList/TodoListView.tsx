@@ -1,6 +1,7 @@
 import { AlignLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { groupByDue } from "#/features/todos/allTodos";
 import { DueText, RepeatsIcon, TodoCheckbox } from "#/features/todos/parts";
 import { sizeStyles, type WidgetSize } from "../sizes";
 import type { ListedTodo, TodoListData } from "./list";
@@ -28,7 +29,13 @@ export function TodoListView({
 	onCheck,
 	onOpen,
 	message,
+	grouped = false,
+	footer,
 }: {
+	/** Grouped by due date: overdue, scheduled and without a date. */
+	grouped?: boolean;
+	/** Below the rows, such as the owner's "Add todo". */
+	footer?: ReactNode;
 	data: TodoListData;
 	size: WidgetSize;
 	title?: string | null;
@@ -52,9 +59,9 @@ export function TodoListView({
 			<p className="text-muted">{t("dashboards.widgets.todoList.empty")}</p>
 		);
 	} else {
-		body = (
+		const list = (todos: ListedTodo[]) => (
 			<ul>
-				{data.todos.map((todo, i) => {
+				{todos.map((todo, i) => {
 					const done = isDone(todo);
 					const canCheck = Boolean(
 						onCheck && todo.canComplete && !todo.recurring,
@@ -64,6 +71,11 @@ export function TodoListView({
 							<span
 								className={`break-words ${done ? "text-muted line-through decoration-muted/70" : ""}`}
 							>
+								{todo.parents && (
+									<span className="text-muted">
+										{todo.parents.join(" › ")} ›{" "}
+									</span>
+								)}
 								{todo.title}
 								{todo.recurring && <RepeatsIcon className="ml-1.5" />}
 							</span>
@@ -131,6 +143,18 @@ export function TodoListView({
 				})}
 			</ul>
 		);
+		body = grouped
+			? groupByDue(data.todos, (todo) => todo).map((group) => (
+					<section key={group.group} className="mt-1 first:mt-0">
+						<p
+							className={`text-xs font-medium ${group.group === "overdue" ? "text-danger" : "text-muted"}`}
+						>
+							{t(`todos.groups.${group.group}`)}
+						</p>
+						{list(group.rows)}
+					</section>
+				))
+			: list(data.todos);
 	}
 
 	const Heading = `h${headingLevel}` as "h2";
@@ -138,6 +162,7 @@ export function TodoListView({
 		<div className={style.text}>
 			{title && <Heading className="truncate font-medium">{title}</Heading>}
 			{body}
+			{footer}
 			{message && (
 				<p role="alert" className="mt-2 text-sm text-red-700">
 					{message}

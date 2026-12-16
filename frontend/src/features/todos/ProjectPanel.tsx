@@ -1,13 +1,15 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
 import { DndContext, useDraggable, useDroppable } from "@dnd-kit/core";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
 	ChevronRight,
 	Ellipsis,
 	FolderPlus,
 	GripVertical,
+	Inbox,
+	ListChecks,
 	ListTodo,
 	Palette,
 	Pencil,
@@ -20,6 +22,7 @@ import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { iconButton, secondaryButton } from "#/components/buttonStyles";
 import { menuItem, menuPopup } from "#/components/menuStyles";
+import { meQueryKey, useMe } from "#/features/auth/session";
 import { personName } from "#/features/notes/api";
 import { noteBackground } from "#/features/notes/colours";
 import { sharedWithMeQueryKey } from "#/features/sharing/api";
@@ -27,10 +30,12 @@ import { ShareDialog, type ShareTarget } from "#/features/sharing/ShareDialog";
 import { ApiError } from "#/lib/api";
 import { useStoredIdSet } from "#/lib/useStoredIdSet";
 import {
+	allTodosQueryOptions,
 	canChangeProject,
 	deleteProject,
 	isOwnProject,
 	maxProjectDepth,
+	setInbox,
 	type TodoPerson,
 	type TodoProject,
 	todoProjectsQueryKey,
@@ -55,8 +60,22 @@ const headerId = "projects:";
 /** Pixels per level of the tree, for dragging sideways. */
 const indent = 16;
 
-/** A project's colour as a small dot, or an empty ring without one. */
+/**
+ * A project's colour as a small dot, or an empty ring without one; the
+ * user's inbox shows an inbox icon instead.
+ */
 export function ProjectDot({ project }: { project: TodoProject }) {
+	const { t } = useTranslation();
+	const me = useMe();
+	if (me.data?.inboxProjectId === project.id) {
+		return (
+			<Inbox
+				className="size-3.5 shrink-0 text-accent"
+				role="img"
+				aria-label={t("todos.inbox.label")}
+			/>
+		);
+	}
 	return (
 		<span
 			aria-hidden
@@ -74,6 +93,11 @@ export function useProjectActions(projects: TodoProject[]) {
 	const [dialog, setDialog] = useState<ProjectDialogTarget | null>(null);
 	const [deleting, setDeleting] = useState<TodoProject | null>(null);
 	const [sharing, setSharing] = useState<ShareTarget | null>(null);
+	const me = useMe();
+	const inbox = useMutation({
+		mutationFn: (projectId: string | null) => setInbox(projectId),
+		onSuccess: (user) => queryClient.setQueryData(meQueryKey, user),
+	});
 	const subs = deleting ? subprojects(projects, deleting.id) : [];
 	const todos = deleting
 		? [deleting, ...subs].reduce((n, p) => n + p.todoCount, 0)
@@ -130,12 +154,18 @@ export function useProjectActions(projects: TodoProject[]) {
 		remove: (project: TodoProject) => setDeleting(project),
 		share: (project: TodoProject) =>
 			setSharing({ kind: "project", id: project.id, title: project.title }),
+		/** The user's inbox project, or null. */
+		inboxId: me.data?.inboxProjectId ?? null,
+		/** Makes the project the inbox, or with null clears the inbox. */
+		setInbox: (project: TodoProject | null) =>
+			inbox.mutate(project?.id ?? null),
+		inboxFailed: inbox.isError,
 	};
 }
 
 export type ProjectActions = ReturnType<typeof useProjectActions>;
 
-type MenuEntry = "rename" | "colour" | "addSub" | "share" | "delete";
+type MenuEntry = "rename" | "colour" | "addSub" | "inbox" | "share" | "delete";
 
 /**
  * What the menu of a project offers the user: everything for their own
@@ -155,7 +185,7 @@ export function projectMenuEntries(
 	if ((own || project.level === "edit") && depth < maxProjectDepth - 1) {
 		entries.push("addSub");
 	}
-	if (own) entries.push("share");
+	if (own) entries.push("inbox", "share");
 	if (change) entries.push("delete");
 	return entries;
 }
@@ -192,6 +222,24 @@ export function ProjectMenuItems({
 					{t("todos.projects.addSub")}
 				</Menu.Item>
 			)}
+			{entries.includes("inbox") &&
+				(actions.inboxId === project.id ? (
+					<Menu.Item
+						className={menuItem}
+						onClick={() => actions.setInbox(null)}
+					>
+						<Inbox className="size-4" aria-hidden />
+						{t("todos.inbox.remove")}
+					</Menu.Item>
+				) : (
+					<Menu.Item
+						className={menuItem}
+						onClick={() => actions.setInbox(project)}
+					>
+						<Inbox className="size-4" aria-hidden />
+						{t("todos.inbox.set")}
+					</Menu.Item>
+				))}
 			{entries.includes("share") && (
 				<Menu.Item className={menuItem} onClick={() => actions.share(project)}>
 					<Share2 className="size-4" aria-hidden />
@@ -356,7 +404,8 @@ function Panel({
 
 	return (
 		<nav aria-label={t("todos.projects.heading")} className="space-y-1">
-			<div className="flex items-center justify-between pr-1">
+			<AllTodosLink current={currentId === null} onChosen={onChosen} />
+			<div className="flex items-center justify-between pt-3 pr-1">
 				<h2 className="hidden px-2 text-xs font-medium tracking-wide text-muted uppercase md:block">
 					{t("todos.projects.heading")}
 				</h2>
@@ -403,6 +452,11 @@ function Panel({
 					))}
 				</ul>
 			</DndContext>
+			{actions.inboxFailed && (
+				<p role="alert" className="px-2 text-sm text-danger">
+					{t("todos.inbox.failed")}
+				</p>
+			)}
 			{move.isError && (
 				<p role="alert" className="px-2 text-sm text-danger">
 					{t("todos.errors.moveFailed")}
@@ -478,6 +532,50 @@ function Panel({
 				{drag.announcement}
 			</output>
 		</nav>
+	);
+}
+
+/**
+ * The entry of the all-todos view at the top of the panel, with the number of
+ * open todos it lists under the user's switches.
+ */
+function AllTodosLink({
+	current,
+	onChosen,
+}: {
+	current: boolean;
+	onChosen?: () => void;
+}) {
+	const { t } = useTranslation();
+	const me = useMe();
+	const prefs = me.data?.todoPrefs;
+	const open = useQuery({
+		...allTodosQueryOptions({
+			shared: prefs?.includeShared ?? true,
+			done: false,
+		}),
+		enabled: prefs !== undefined,
+	});
+	const count = (open.data ?? []).filter(
+		(todo) => !todo.done && ((prefs?.showSubtasks ?? true) || !todo.parentId),
+	).length;
+	return (
+		<Link
+			to="/todos"
+			aria-current={current ? "page" : undefined}
+			onClick={onChosen}
+			className="ml-6 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface aria-[current=page]:bg-surface aria-[current=page]:font-medium md:mr-7"
+		>
+			<ListChecks className="size-4 shrink-0 text-muted" aria-hidden />
+			<span className="min-w-0 flex-1 truncate">{t("todos.all.title")}</span>
+			{count > 0 && (
+				<span className="text-xs text-muted tabular-nums">
+					<span className="sr-only">, </span>
+					{count}
+					<span className="sr-only"> {t("todos.projects.open_count")}</span>
+				</span>
+			)}
+		</Link>
 	);
 }
 

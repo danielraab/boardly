@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryButton, secondaryButton } from "#/components/buttonStyles";
 import type { Due, Priority } from "./api";
@@ -10,13 +10,21 @@ const chip =
 
 /**
  * The inline form that adds todos: Enter adds one and keeps the form open
- * and empty for the next, Escape and "Cancel" close it.
+ * and empty for the next, Escape and "Cancel" close it. extra goes next to
+ * the due date and priority, such as a project choice; without ready "Add"
+ * is disabled.
  */
 export function QuickAddForm({
 	onAdd,
 	onClose,
 	indent = 0,
+	extra,
+	ready = true,
+	failedText,
 }: {
+	extra?: ReactNode;
+	ready?: boolean;
+	failedText?: string;
 	onAdd: (fields: {
 		title: string;
 		due: Due | null;
@@ -35,7 +43,7 @@ export function QuickAddForm({
 
 	async function onSubmit(event: FormEvent) {
 		event.preventDefault();
-		if (!trimmed || pending) return;
+		if (!trimmed || pending || !ready) return;
 		setPending(true);
 		setFailed(false);
 		try {
@@ -79,6 +87,7 @@ export function QuickAddForm({
 					onChange={setPriority}
 					triggerClassName={chip}
 				/>
+				{extra}
 				<span className="flex-1" />
 				<button
 					type="button"
@@ -90,14 +99,14 @@ export function QuickAddForm({
 				<button
 					type="submit"
 					className={`${primaryButton} !py-1 text-sm`}
-					disabled={!trimmed || pending}
+					disabled={!trimmed || pending || !ready}
 				>
 					{t("todos.quickAdd.add")}
 				</button>
 			</div>
 			{failed && (
 				<p role="alert" className="mt-2 text-sm text-danger">
-					{t("todos.errors.addFailed")}
+					{failedText ?? t("todos.errors.addFailed")}
 				</p>
 			)}
 		</form>

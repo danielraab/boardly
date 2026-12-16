@@ -1,6 +1,13 @@
 import {
+	allProjectsOrder,
+	type FlatTodo,
+	flatTodos,
+} from "#/features/todos/allTodos";
+import {
+	type ListedTodo as AllListedTodo,
 	canEditProject,
 	type Due,
+	isOwnProject,
 	type Priority,
 	type ProjectTodos,
 	type Todo,
@@ -42,9 +49,16 @@ export type ListedTodo = {
 	canComplete?: boolean;
 	/** It repeats in a CalDAV client and can't be ticked off here. */
 	recurring?: boolean;
+	/** Grouped by due date: the titles of a subtask's parents, top first. */
+	parents?: string[];
 };
 
-export type TodoListData = { missing: true } | { todos: ListedTodo[] };
+/** canAdd only comes for the widget's owner. */
+export type TodoListData =
+	| { missing: true }
+	| { todos: ListedTodo[]; canAdd?: boolean };
+
+export type TodoListScope = "project" | "all";
 
 export type TodoListOptions = {
 	projectId: string;
@@ -180,4 +194,115 @@ export function todoListRows(
 	};
 	walk(null, 0);
 	return rows;
+}
+
+/** The settings of a todo list that decide its rows. */
+export type DraftOptions = {
+	scope: TodoListScope;
+	includeSubprojects: boolean;
+	includeShared: boolean;
+	showSubtasks: boolean;
+	groupByDue: boolean;
+	sort: TodoListSort;
+	count: number;
+};
+
+/**
+ * The rows of a todo list for its owner, as the server lists them, from the
+ * projects it reads (in their order) and their todos: open ones only,
+ * without subtasks unless showSubtasks, flat and placed by due date with
+ * groupByDue, otherwise as trees by todoListRows.
+ */
+export function draftRows(
+	projects: TodoProject[],
+	todosOf: (projectId: string) => ProjectTodos | undefined,
+	options: DraftOptions,
+): ListedTodo[] {
+	const named = options.scope === "all" || options.includeSubprojects;
+	const visible = (data: ProjectTodos): ProjectTodos => ({
+		...data,
+		todos: data.todos.filter(
+			(t) => !t.done && (options.showSubtasks || !t.parentId),
+		),
+	});
+	if (!options.groupByDue) {
+		return todoListRows(
+			projects,
+			(id) => {
+				const data = todosOf(id);
+				return data && visible(data);
+			},
+			{ ...options, includeSubprojects: named },
+		);
+	}
+	const todos: FlatTodo[] = projects.flatMap((project) => {
+		const data = todosOf(project.id);
+		if (!data) return [];
+		const sectionPosition = new Map(
+			data.sections.map((s) => [s.id, s.position]),
+		);
+		return visible(data).todos.map((todo) => ({
+			...todo,
+			sectionPosition: todo.sectionId
+				? (sectionPosition.get(todo.sectionId) ?? -1)
+				: -1,
+		}));
+	});
+	return flatTodos(projects, todos, { showSubtasks: true })
+		.slice(0, options.count)
+		.map(({ todo, parents, project }) => ({
+			id: todo.id,
+			projectId: todo.projectId,
+			projectTitle: named ? project.title : undefined,
+			depth: 0,
+			title: todo.title,
+			priority: todo.priority,
+			due: todo.due,
+			hasDescription: todo.description !== null,
+			version: todo.version,
+			canComplete: canEditProject(project),
+			recurring: todo.recurring,
+			parents: parents.length > 0 ? parents.map((p) => p.title) : undefined,
+		}));
+}
+
+/**
+ * The projects a todo list of all projects reads: the owner's own, and with
+ * includeShared the shared ones, in the order of the all-todos view.
+ */
+export function allListedProjects(
+	projects: TodoProject[],
+	includeShared: boolean,
+): TodoProject[] {
+	return allProjectsOrder(
+		includeShared ? projects : projects.filter(isOwnProject),
+	);
+}
+
+/**
+ * The todos of GET /api/todos as each project's ProjectTodos, with the
+ * sections their positions stand for.
+ */
+export function projectTodosFromAll(
+	todos: AllListedTodo[],
+): (projectId: string) => ProjectTodos {
+	return (projectId) => {
+		const own = todos.filter((t) => t.projectId === projectId);
+		const sections = new Map<string, number>();
+		for (const t of own) {
+			if (t.sectionId) sections.set(t.sectionId, t.sectionPosition);
+		}
+		return {
+			sections: [...sections].map(([id, position]) => ({
+				id,
+				projectId,
+				title: "",
+				position,
+				todoCount: 0,
+				createdAt: "",
+				updatedAt: "",
+			})),
+			todos: own,
+		};
+	};
 }

@@ -111,7 +111,7 @@ export function DashboardTodoDialog({ todoId }: { todoId?: string }) {
 }
 
 /** The todo dialog with the actions of the todo's project. */
-function ProjectTodoDialog({
+export function ProjectTodoDialog({
 	todoId,
 	project,
 	onOpen,

@@ -51,11 +51,28 @@ func (f *fixture) shareProject(ownerID, projectID, userID, level string) string 
 	return share
 }
 
+// configJSON marshals a todo list config. One without a scope is written as
+// configs were before the scope existed, without scope, includeShared,
+// showSubtasks and groupByDue.
+func configJSON(c todoListConfig) json.RawMessage {
+	raw, _ := json.Marshal(c)
+	if c.Scope != "" {
+		return raw
+	}
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	for _, k := range []string{"scope", "includeShared", "showSubtasks", "groupByDue"} {
+		delete(m, k)
+	}
+	raw, _ = json.Marshal(m)
+	return raw
+}
+
 // resolveTodoList resolves a todo list for a viewer and returns its data as
 // JSON, "" when the viewer doesn't get the widget.
 func (f *fixture) resolveTodoList(viewer dashboards.Viewer, c todoListConfig) string {
 	f.t.Helper()
-	raw, _ := json.Marshal(c)
+	raw := configJSON(c)
 	data, ok, err := f.dash.Kinds[KindTodoList].Resolve(f.ctx, viewer, raw)
 	if err != nil {
 		f.t.Fatal(err)
@@ -93,7 +110,7 @@ func TestTodoListConfig(t *testing.T) {
 		t.Fatalf("missing project: %v", err)
 	}
 	got, _ := json.Marshal(f.lookup(f.ann)[0]["config"])
-	want := `{"count":5,"includeSubprojects":true,"projectId":"gone","showIfPublic":true,"size":"L","sort":"due","title":"Week"}`
+	want := `{"count":5,"groupByDue":false,"includeShared":true,"includeSubprojects":true,"projectId":"gone","scope":"project","showIfPublic":true,"showSubtasks":true,"size":"L","sort":"due","title":"Week"}`
 	if string(got) != want {
 		t.Fatalf("config = %s, want %s", got, want)
 	}
@@ -167,7 +184,7 @@ func TestTodoListResolve(t *testing.T) {
 	// The owner gets what opening and ticking off needs.
 	data := f.resolveTodoList(owner, cfg(todoSortManual, true, 1))
 	want := canonical(t, `{"todos":[{"id":"`+mow.ID+`","projectId":"`+home.ID+`","projectTitle":"Home","depth":0,"title":"Mow lawn",`+
-		`"priority":"normal","due":{"date":"2026-12-12","time":null,"timeZone":null},"hasDescription":true,"version":1,"canComplete":true,"recurring":false}]}`)
+		`"priority":"normal","due":{"date":"2026-12-12","time":null,"timeZone":null},"hasDescription":true,"version":1,"canComplete":true,"recurring":false}],"canAdd":true}`)
 	if canonical(t, data) != want {
 		t.Errorf("owner data =\n%s\nwant\n%s", data, want)
 	}
@@ -201,7 +218,7 @@ func TestTodoListResolve(t *testing.T) {
 	// Everything done.
 	empty := f.project(f.ann, "Empty", nil)
 	f.todo(f.ann, todos.NewTodo{ProjectID: empty.ID, Title: "Done", Done: true})
-	if data := f.resolveTodoList(owner, todoListConfig{ProjectID: empty.ID, Sort: todoSortManual, Count: 10, Size: "M"}); data != `{"todos":[]}` {
+	if data := f.resolveTodoList(owner, todoListConfig{ProjectID: empty.ID, Sort: todoSortManual, Count: 10, Size: "M"}); data != `{"todos":[],"canAdd":true}` {
 		t.Errorf("empty project data = %s", data)
 	}
 
@@ -220,8 +237,7 @@ func TestTodoListResolve(t *testing.T) {
 	// Through the dashboard: a visitor's lookup leaves out the hidden list
 	// and the one on the deleted project.
 	raw := func(c todoListConfig) dashboards.Widget {
-		b, _ := json.Marshal(c)
-		return todoListWidget(string(b))
+		return todoListWidget(string(configJSON(c)))
 	}
 	public.ShowIfPublic = true
 	if err := f.save(raw(cfg(todoSortManual, true, 10)), raw(gone), raw(public)); err != nil {
@@ -302,5 +318,97 @@ func TestTodoListShared(t *testing.T) {
 	}
 	if data := f.resolveTodoList(ann, c); data != "" {
 		t.Errorf("others get a list whose share was removed: %s", data)
+	}
+}
+
+func TestTodoListScopeConfig(t *testing.T) {
+	f := newFixture(t)
+	if err := f.save(todoListWidget(`{"scope":"all","projectId":"p","includeSubprojects":true,"includeShared":false,"showSubtasks":false,"groupByDue":true,"sort":"due","count":5,"size":"M","showIfPublic":false}`)); err != nil {
+		t.Fatalf("all projects: %v", err)
+	}
+	got, _ := json.Marshal(f.lookup(f.ann)[0]["config"])
+	want := `{"count":5,"groupByDue":true,"includeShared":false,"includeSubprojects":false,"scope":"all","showIfPublic":false,"showSubtasks":false,"size":"M","sort":"due","title":null}`
+	if string(got) != want {
+		t.Fatalf("config = %s, want %s", got, want)
+	}
+	for name, config := range map[string]string{
+		"unknown scope":         `{"scope":"some","projectId":"p","sort":"manual","count":10,"size":"M"}`,
+		"project without one":   `{"scope":"project","sort":"manual","count":10,"size":"M"}`,
+		"grouped by priority":   `{"scope":"all","groupByDue":true,"sort":"priority","count":10,"size":"M"}`,
+		"showSubtasks not bool": `{"scope":"all","showSubtasks":"yes","sort":"manual","count":10,"size":"M"}`,
+	} {
+		if err := f.save(todoListWidget(config)); !errors.Is(err, dashboards.ErrInvalidLayout) {
+			t.Errorf("%s: err = %v, want ErrInvalidLayout", name, err)
+		}
+	}
+}
+
+// TestTodoListAllProjects uses Ann's "Home" and "Work" and Bob's "Club",
+// shared with Ann at the level read.
+func TestTodoListAllProjects(t *testing.T) {
+	f := newFixture(t)
+	home := f.project(f.ann, "Home", nil)
+	work := f.project(f.ann, "Work", nil)
+	club := f.project(f.bob, "Club", nil)
+	due := func(date string, clock ...string) *todos.Due {
+		d := &todos.Due{Date: date}
+		if len(clock) > 0 {
+			d.Time = &clock[0]
+		}
+		return d
+	}
+	mow := f.todo(f.ann, todos.NewTodo{ProjectID: home.ID, Title: "Mow lawn"})
+	f.todo(f.ann, todos.NewTodo{ProjectID: home.ID, ParentID: &mow.ID, Title: "Buy fuel", Due: due("2026-12-17")})
+	f.todo(f.ann, todos.NewTodo{ProjectID: home.ID, Title: "Call plumber", Due: due("2026-12-17", "08:00")})
+	f.todo(f.ann, todos.NewTodo{ProjectID: work.ID, Title: "Pay rent", Priority: todos.PriorityUrgent, Due: due("2026-12-17")})
+	f.todo(f.ann, todos.NewTodo{ProjectID: work.ID, Title: "Pay invoice", Due: due("2026-12-15")})
+	f.todo(f.ann, todos.NewTodo{ProjectID: work.ID, Title: "Fix bike", Priority: todos.PriorityHigh})
+	f.todo(f.bob, todos.NewTodo{ProjectID: club.ID, Title: "Book room", Due: due("2026-12-16")})
+	f.shareProject(f.bob, club.ID, f.ann, "read")
+
+	owner := dashboards.Viewer{OwnerID: f.ann, IsOwner: true, ViewerID: f.ann}
+	all := func(sort string, grouped, shared, subtasks bool, count int) todoListConfig {
+		return todoListConfig{Scope: todoScopeAll, IncludeShared: shared, ShowSubtasks: subtasks, GroupByDue: grouped,
+			Sort: sort, Count: count, Size: "M"}
+	}
+	for _, c := range []struct {
+		name string
+		cfg  todoListConfig
+		want string
+	}{
+		{"manual, own before shared", all(todoSortManual, false, true, true, 10), "Mow lawn,-Buy fuel,Call plumber,Pay rent,Pay invoice,Fix bike,Book room"},
+		{"without shared", all(todoSortManual, false, false, true, 10), "Mow lawn,-Buy fuel,Call plumber,Pay rent,Pay invoice,Fix bike"},
+		{"without subtasks", all(todoSortManual, false, false, false, 10), "Mow lawn,Call plumber,Pay rent,Pay invoice,Fix bike"},
+		// Same day: all-day before timed, and by priority; subtasks by their own date.
+		{"grouped", all(todoSortDue, true, true, true, 10), "Pay invoice,Book room,Pay rent,Buy fuel,Call plumber,Fix bike,Mow lawn"},
+		{"grouped count", all(todoSortDue, true, true, true, 2), "Pay invoice,Book room"},
+		{"grouped without subtasks", all(todoSortDue, true, false, false, 10), "Pay invoice,Pay rent,Call plumber,Fix bike,Mow lawn"},
+	} {
+		if got := todoRows(t, f.resolveTodoList(owner, c.cfg)); got != c.want {
+			t.Errorf("%s = %s, want %s", c.name, got, c.want)
+		}
+	}
+
+	// Grouped rows carry their parents; the owner gets project titles.
+	data := f.resolveTodoList(owner, all(todoSortDue, true, true, true, 10))
+	if !strings.Contains(data, `"title":"Buy fuel","priority":"normal","due":{"date":"2026-12-17","time":null,"timeZone":null},"projectTitle":"Home","parents":["Mow lawn"]`) {
+		t.Errorf("grouped subtask: %s", data)
+	}
+	if !strings.Contains(data, `"projectTitle":"Club"`) || !strings.Contains(data, `"canAdd":true`) {
+		t.Errorf("owner data: %s", data)
+	}
+
+	// Visitors get no project titles of a list of all projects.
+	public := all(todoSortDue, true, true, true, 10)
+	public.ShowIfPublic = true
+	data = f.resolveTodoList(dashboards.Viewer{OwnerID: f.ann}, public)
+	if got := todoRows(t, data); got != "Pay invoice,Book room,Pay rent,Buy fuel,Call plumber,Fix bike,Mow lawn" || strings.Contains(data, "projectTitle") || strings.Contains(data, "canAdd") {
+		t.Errorf("visitor data: %s", data)
+	}
+
+	// No adding to a project the owner can only read.
+	shared := todoListConfig{Scope: todoScopeProject, ProjectID: club.ID, ShowSubtasks: true, Sort: todoSortManual, Count: 10, Size: "M"}
+	if data := f.resolveTodoList(owner, shared); !strings.Contains(data, `"canAdd":false`) {
+		t.Errorf("read-only project: %s", data)
 	}
 }

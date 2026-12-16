@@ -6,7 +6,8 @@ import (
 	"strings"
 )
 
-// ListedProject is a project of OpenTodos, with the viewer's level on it.
+// ListedProject is a project of OpenTodos or AllTodos, with the viewer's
+// level on it.
 type ListedProject struct {
 	ID       string
 	ParentID *string
@@ -15,11 +16,14 @@ type ListedProject struct {
 	Level    Level
 }
 
-// ListedTodo is an open todo of OpenTodos, with the position of its section,
-// -1 for a todo without a section.
+// ListedTodo is a todo of OpenTodos or AllTodos, with the position of its
+// section, -1 for a todo without a section (for ordering across sections). AllTodos also sets the number of
+// its direct subtasks and of the done ones among them.
 type ListedTodo struct {
 	Todo
-	SectionPosition int
+	SectionPosition  int `json:"sectionPosition"`
+	SubtaskCount     int `json:"subtaskCount"`
+	SubtaskDoneCount int `json:"subtaskDoneCount"`
 }
 
 // extraScan scans a row's leading columns into the destinations its caller
@@ -135,5 +139,81 @@ func orderProjects(projects []ListedProject, root string) []ListedProject {
 		}
 	}
 	walk(top)
+	return out
+}
+
+// AllTodos returns the projects the viewer owns and, with shared, the
+// projects shared with them, in depth-first order with the own projects
+// first, each with the viewer's level, and the todos of those projects: the
+// open ones, or with done all of them, each with its subtask counts.
+func (s *Store) AllTodos(ctx context.Context, viewerID string, shared, done bool) ([]ListedProject, []ListedTodo, error) {
+	found, err := s.Projects(ctx, viewerID, shared)
+	if err != nil {
+		return nil, nil, err
+	}
+	listed := make([]ListedProject, len(found))
+	for i, p := range found {
+		listed[i] = ListedProject{ID: p.ID, ParentID: p.ParentID, Title: p.Title, Position: p.Position, Level: p.Level}
+	}
+	projects := orderForest(listed)
+	todos := []ListedTodo{}
+	if len(projects) == 0 {
+		return projects, todos, nil
+	}
+	args := make([]any, len(projects))
+	for i, p := range projects {
+		args[i] = p.ID
+	}
+	query := `SELECT ` + todoColumns + `, COALESCE(s.position, -1),
+		  (SELECT COUNT(*) FROM todos c WHERE c.parent_id = t.id),
+		  (SELECT COUNT(*) FROM todos c WHERE c.parent_id = t.id AND c.done = 1)
+		 FROM todos t ` + todoJoins + ` LEFT JOIN todo_sections s ON s.id = t.section_id
+		 WHERE t.project_id IN (?` + strings.Repeat(", ?", len(args)-1) + `)`
+	if !done {
+		query += ` AND t.done = 0`
+	}
+	rows, err := s.DB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t ListedTodo
+		if t.Todo, err = scanTodo(extraScan{rows, []any{&t.SectionPosition, &t.SubtaskCount, &t.SubtaskDoneCount}}); err != nil {
+			return nil, nil, err
+		}
+		todos = append(todos, t)
+	}
+	return projects, todos, rows.Err()
+}
+
+// orderForest puts projects, which come with every project after its parent
+// and siblings by position, into depth-first order. Projects without a parent
+// in the list are roots, in the order they come.
+func orderForest(projects []ListedProject) []ListedProject {
+	in := make(map[string]bool, len(projects))
+	for _, p := range projects {
+		in[p.ID] = true
+	}
+	children := map[string][]ListedProject{}
+	var roots []ListedProject
+	for _, p := range projects {
+		if p.ParentID != nil && in[*p.ParentID] {
+			children[*p.ParentID] = append(children[*p.ParentID], p)
+		} else {
+			roots = append(roots, p)
+		}
+	}
+	out := make([]ListedProject, 0, len(projects))
+	var walk func(p ListedProject)
+	walk = func(p ListedProject) {
+		out = append(out, p)
+		for _, c := range children[p.ID] {
+			walk(c)
+		}
+	}
+	for _, r := range roots {
+		walk(r)
+	}
 	return out
 }

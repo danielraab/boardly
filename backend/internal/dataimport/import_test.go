@@ -996,7 +996,22 @@ func TestImportTodoListWidget(t *testing.T) {
 	}
 
 	f.importInto(f.bob, data, Options{Parts: Parts{Dashboards: true}})
-	if got := bobsWidget(); got["projectId"] != home.ID {
-		t.Errorf("without the todos the widget = %v, want project %s", got, home.ID)
+	if got := bobsWidget(); got["projectId"] != home.ID || got["scope"] != "project" || got["showSubtasks"] != true {
+		t.Errorf("without the todos the widget = %v, want project %s with the defaults", got, home.ID)
+	}
+	if _, err := f.db.ExecContext(f.ctx, `DELETE FROM dashboards WHERE user_id = ?`, f.bob); err != nil {
+		t.Fatal(err)
+	}
+
+	// A list of all projects has no project to follow.
+	all := dashboards.Widget{Kind: dashboards.KindSection, Width: 6, Children: []dashboards.Widget{
+		{Kind: widgets.KindTodoList, Width: 2, Config: json.RawMessage(`{"scope":"all","includeShared":false,"groupByDue":true,"sort":"due","count":10,"size":"M"}`)},
+	}}
+	if _, err := f.dash.SaveLayout(f.ctx, f.ann, d.ID, 1, false, []dashboards.Widget{all}); err != nil {
+		t.Fatal(err)
+	}
+	f.importInto(f.bob, f.exportOf(f.ann, false), Options{Parts: Parts{Dashboards: true}})
+	if got := bobsWidget(); got["scope"] != "all" || got["includeShared"] != false || got["groupByDue"] != true || got["projectId"] != nil {
+		t.Errorf("all projects widget = %v", got)
 	}
 }

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { FavouriteNode } from "#/features/favourites/api";
+import type { TodoProject } from "#/features/todos/api";
 import { apiError, mockApi, signedIn } from "#/test/api";
 import { renderApp } from "#/test/renderApp";
 
@@ -487,6 +488,174 @@ describe("save note from a share", () => {
 			"This category no longer exists. Choose another one.",
 		);
 		expect(screen.getByLabelText("Text")).toHaveValue("Meet at 8");
+	});
+});
+
+function project(id: string, fields: Partial<TodoProject> = {}): TodoProject {
+	return {
+		id,
+		parentId: null,
+		title: id,
+		color: null,
+		position: 0,
+		openCount: 0,
+		todoCount: 0,
+		prefs: { showCompleted: false, view: "list" },
+		level: "owner",
+		createdAt: "2026-12-01T10:00:00.000Z",
+		updatedAt: "2026-12-01T10:00:00.000Z",
+		...fields,
+	};
+}
+
+/** Ann's "Home" and "Errands", and Bob's "Club" she can only read. */
+function mockTodoShare(
+	inboxProjectId: string | null = null,
+	projects = [
+		project("home", { title: "Home" }),
+		project("errands", { title: "Errands", position: 1 }),
+		project("club", {
+			title: "Club",
+			level: "read",
+			owner: { id: "bob", slug: "bob", name: "Bob" },
+		}),
+	],
+) {
+	const api = mockShareApi();
+	api.set({
+		"GET /api/me": signedIn({ inboxProjectId }),
+		"GET /api/todo-projects": { body: projects },
+		"POST /api/todos": ({ body }) => ({
+			status: 201,
+			body: { id: "t1", ...(body as object) },
+		}),
+	});
+	return api;
+}
+
+describe("save todo from a share", () => {
+	it("is offered but never the start, and prefills from the URL", async () => {
+		mockTodoShare();
+		const { user } = renderApp(
+			share({ title: "Docs", url: "https://example.org/docs" }),
+		);
+		expect(await screen.findByRole("radio", { name: "Link" })).toBeChecked();
+		await user.click(screen.getByRole("radio", { name: "Todo" }));
+		expect(
+			screen.getByRole("heading", { name: "Save todo" }),
+		).toBeInTheDocument();
+		expect(screen.getByLabelText("Title")).toHaveValue("Docs");
+		expect(screen.getByLabelText("Description (optional)")).toHaveValue(
+			"https://example.org/docs",
+		);
+		expect(
+			screen.getByRole("button", { name: "Priority: Normal" }),
+		).toBeInTheDocument();
+	});
+
+	it("takes the title from the first line of the text", async () => {
+		mockTodoShare();
+		const { user } = renderApp(share({ text: "Call plumber\nabout the sink" }));
+		await user.click(await screen.findByRole("radio", { name: "Todo" }));
+		expect(screen.getByLabelText("Title")).toHaveValue("Call plumber");
+		expect(screen.getByLabelText("Description (optional)")).toHaveValue(
+			"about the sink",
+		);
+	});
+
+	it("preselects the inbox and saves the todo there", async () => {
+		const api = mockTodoShare("errands");
+		const { user } = renderApp(
+			share({ title: "Docs", url: "https://example.org/docs" }),
+		);
+		await user.click(await screen.findByRole("radio", { name: "Todo" }));
+		const select = await screen.findByRole("combobox", { name: "Project" });
+		await waitFor(() => expect(select).toHaveValue("errands"));
+		expect(within(select).queryByRole("option", { name: "Club" })).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Priority: Normal" }));
+		await user.click(
+			await screen.findByRole("menuitemradio", { name: "High" }),
+		);
+		await user.click(screen.getByRole("button", { name: "Save" }));
+		await waitFor(() =>
+			expect(api.callsTo("POST", "/api/todos")[0]?.body).toEqual({
+				projectId: "errands",
+				title: "Docs",
+				due: null,
+				priority: "high",
+				description: {
+					v: 1,
+					blocks: [
+						{
+							type: "paragraph",
+							content: [
+								{
+									type: "link",
+									url: "https://example.org/docs",
+									content: [{ type: "text", text: "https://example.org/docs" }],
+								},
+							],
+						},
+					],
+				},
+			}),
+		);
+		expect(
+			await screen.findByRole("heading", { name: "Todo saved" }),
+		).toBeInTheDocument();
+		expect(screen.getByText("It's now in “Errands”.")).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: "Open todo" })).toHaveAttribute(
+			"href",
+			"/todos/errands?todo=t1",
+		);
+	});
+
+	it("disables saving until a project is picked", async () => {
+		const api = mockTodoShare();
+		const { user } = renderApp(share({ title: "Docs" }));
+		await user.click(await screen.findByRole("radio", { name: "Todo" }));
+		const select = await screen.findByRole("combobox", { name: "Project" });
+		expect(select).toHaveValue("");
+		const save = screen.getByRole("button", { name: "Save" });
+		expect(save).toBeDisabled();
+		await user.selectOptions(select, "home");
+		await user.click(save);
+		await waitFor(() =>
+			expect(api.callsTo("POST", "/api/todos")[0]?.body).toMatchObject({
+				projectId: "home",
+				description: null,
+			}),
+		);
+	});
+
+	it("keeps the form when saving fails", async () => {
+		const api = mockTodoShare("home");
+		api.set({ "POST /api/todos": () => apiError(500, "internal") });
+		const { user } = renderApp(share({ title: "Docs" }));
+		await user.click(await screen.findByRole("radio", { name: "Todo" }));
+		await waitFor(() =>
+			expect(screen.getByRole("combobox", { name: "Project" })).toHaveValue(
+				"home",
+			),
+		);
+		await user.click(screen.getByRole("button", { name: "Save" }));
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			"The todo couldn't be saved. Try again.",
+		);
+		expect(screen.getByLabelText("Title")).toHaveValue("Docs");
+	});
+
+	it("asks for a project first without any", async () => {
+		mockTodoShare(null, []);
+		const { user } = renderApp(share({ title: "Docs" }));
+		await user.click(await screen.findByRole("radio", { name: "Todo" }));
+		expect(
+			await screen.findByText("Todos go into a project. Create one first."),
+		).toBeVisible();
+		expect(screen.getByRole("link", { name: "Open todos" })).toHaveAttribute(
+			"href",
+			"/todos",
+		);
 	});
 });
 

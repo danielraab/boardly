@@ -687,7 +687,7 @@ func TestMe(t *testing.T) {
 	}
 	var body map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	if slug, _ := body["slug"].(string); len(body) != 10 || body["accountDeletionDays"] != float64(7) || body["deletionScheduledAt"] != nil || body["deletionWindowUntil"] == nil || body["shareFolderId"] != nil || body["noteCategoryId"] != nil || body["email"] != "ann@example.org" || body["name"] != nil || body["id"] == "" || len(slug) != 10 {
+	if slug, _ := body["slug"].(string); len(body) != 12 || body["inboxProjectId"] != nil || body["accountDeletionDays"] != float64(7) || body["deletionScheduledAt"] != nil || body["deletionWindowUntil"] == nil || body["shareFolderId"] != nil || body["noteCategoryId"] != nil || body["email"] != "ann@example.org" || body["name"] != nil || body["id"] == "" || len(slug) != 10 {
 		t.Fatalf("body = %v", body)
 	}
 }
@@ -1220,5 +1220,67 @@ func TestCodeMalformedBody(t *testing.T) {
 	rec := s.req("POST", "/api/auth/magic-link/code", `{"email":`)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPatchMeInbox(t *testing.T) {
+	s := newServer(t)
+	ann := s.signIn(t, "ann@example.org")
+	bob := s.signIn(t, "bob@example.org")
+	patch := func(cookie, body string) *httptest.ResponseRecorder {
+		return s.req("PATCH", "/api/me", body, withCookie(cookie))
+	}
+	errands := s.todoProject(t, ann, "Errands", "")
+	home := s.todoProject(t, ann, "Home", "")
+	s.inviteToProject(t, ann, bob, home.ID, "bob@example.org", "edit")
+
+	rec := patch(ann, `{"inboxProjectId":"`+errands.ID+`"}`)
+	if u := decodeUser(t, rec); rec.Code != http.StatusOK || u.InboxProjectID == nil || *u.InboxProjectID != errands.ID {
+		t.Fatalf("set: %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct{ cookie, body string }{
+		{bob, `{"inboxProjectId":"` + home.ID + `"}`},
+		{ann, `{"inboxProjectId":"unknown"}`},
+		{ann, `{"inboxProjectId":42}`},
+	} {
+		if rec := patch(c.cookie, c.body); rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_project" {
+			t.Errorf("%s: %d %s, want invalid_project", c.body, rec.Code, rec.Body)
+		}
+	}
+	if u := decodeUser(t, s.req("GET", "/api/me", "", withCookie(bob))); u.InboxProjectID != nil {
+		t.Fatalf("Bob's inbox changed: %+v", u)
+	}
+	if rec := patch(ann, `{"inboxProjectId":null}`); rec.Code != http.StatusOK || decodeUser(t, rec).InboxProjectID != nil {
+		t.Fatalf("clear: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPatchMeTodoPrefs(t *testing.T) {
+	s := newServer(t)
+	cookie := s.signIn(t, "ann@example.org")
+	patch := func(body string) *httptest.ResponseRecorder {
+		return s.req("PATCH", "/api/me", body, withCookie(cookie))
+	}
+	if u := decodeUser(t, s.req("GET", "/api/me", "", withCookie(cookie))); u.TodoPrefs != (users.TodoPrefs{IncludeShared: true, ShowSubtasks: true}) {
+		t.Fatalf("defaults: %+v", u.TodoPrefs)
+	}
+	rec := patch(`{"todoPrefs":{"showSubtasks":false}}`)
+	if u := decodeUser(t, rec); rec.Code != http.StatusOK || u.TodoPrefs != (users.TodoPrefs{IncludeShared: true}) {
+		t.Fatalf("change one: %d %s", rec.Code, rec.Body)
+	}
+	for _, body := range []string{
+		`{"todoPrefs":{"includeShared":"yes"}}`,
+		`{"todoPrefs":{"includeShared":null}}`,
+		`{"todoPrefs":{}}`,
+		`{"todoPrefs":{"other":true}}`,
+		`{"todoPrefs":true}`,
+		`{"todoPrefs":null}`,
+	} {
+		if rec := patch(body); rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_request" {
+			t.Errorf("%s: %d %s, want invalid_request", body, rec.Code, rec.Body)
+		}
+	}
+	if u := decodeUser(t, s.req("GET", "/api/me", "", withCookie(cookie))); u.TodoPrefs != (users.TodoPrefs{IncludeShared: true}) {
+		t.Fatalf("rejected requests changed the prefs: %+v", u.TodoPrefs)
 	}
 }

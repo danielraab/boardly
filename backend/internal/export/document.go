@@ -17,7 +17,7 @@ import (
 // Format and Version identify the export document.
 const (
 	Format  = "boardly"
-	Version = 5
+	Version = 6
 )
 
 // Document is an export of all data of one user. Times are RFC 3339 in UTC.
@@ -50,6 +50,9 @@ type Profile struct {
 	CreatedAt             string  `json:"createdAt"`
 	DefaultFolderID       *string `json:"defaultFolderId"`
 	DefaultNoteCategoryID *string `json:"defaultNoteCategoryId"`
+	// InboxProjectID is the user's inbox todo project. Exports before
+	// version 6 have none.
+	InboxProjectID *string `json:"inboxProjectId"`
 }
 
 // Node is a folder or a link of the favourites tree.

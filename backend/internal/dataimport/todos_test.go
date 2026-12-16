@@ -132,7 +132,7 @@ func TestImportTodosVersionFour(t *testing.T) {
 		t.Errorf("report = %+v %+v", report.Notes, report.Todos)
 	}
 	if _, err := Parse(withVersion(f.exportOf(f.ann, false), export.Version+1)); err == nil {
-		t.Error("version 6 accepted")
+		t.Error("version 7 accepted")
 	}
 }
 
@@ -315,5 +315,44 @@ func TestImportTodoCalendarRepairs(t *testing.T) {
 	}
 	if uid != id || name != id+".ics" || extra != nil || recurring {
 		t.Errorf("repaired: id %s uid %s name %s extra %v recurring %v", id, uid, name, extra, recurring)
+	}
+}
+
+func TestImportInbox(t *testing.T) {
+	f := newFixture(t)
+	_, garden := f.seedTodos()
+	if _, err := f.db.ExecContext(f.ctx, `UPDATE users SET inbox_project_id = ? WHERE id = ?`, garden.ID, f.ann); err != nil {
+		t.Fatal(err)
+	}
+	data := f.exportOf(f.ann, false)
+	inbox := func(user string) *string {
+		t.Helper()
+		var id *string
+		if err := f.db.QueryRowContext(f.ctx, `SELECT inbox_project_id FROM users WHERE id = ?`, user).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+
+	// Without the todos the inbox isn't set.
+	f.importInto(f.bob, data, Options{Parts: Parts{Notes: true}})
+	if id := inbox(f.bob); id != nil {
+		t.Errorf("inbox without todos = %s", *id)
+	}
+
+	// With them it is the imported "Garden".
+	f.importInto(f.bob, data, Options{Parts: Parts{Todos: true}})
+	var bobsGarden string
+	if err := f.db.QueryRowContext(f.ctx, `SELECT id FROM todo_projects WHERE user_id = ? AND title = 'Garden'`, f.bob).Scan(&bobsGarden); err != nil {
+		t.Fatal(err)
+	}
+	if id := inbox(f.bob); id == nil || *id != bobsGarden {
+		t.Errorf("inbox = %v, want %s", id, bobsGarden)
+	}
+
+	// An existing inbox is kept.
+	f.importInto(f.bob, data, Options{Parts: Parts{Todos: true}})
+	if id := inbox(f.bob); id == nil || *id != bobsGarden {
+		t.Errorf("inbox after a second import = %v, want %s", id, bobsGarden)
 	}
 }

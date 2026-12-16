@@ -146,3 +146,62 @@ func TestSharedTodoProjectsAPI(t *testing.T) {
 		t.Errorf("Bob's shared with me after the delete = %s", rec.Body)
 	}
 }
+
+func TestAllTodosAPI(t *testing.T) {
+	s := newServer(t)
+	ann := s.signIn(t, "ann@example.org")
+	bob := s.signIn(t, "bob@example.org")
+	home := s.todoProject(t, ann, "Home", "")
+	club := s.todoProject(t, bob, "Club", "")
+	create := func(cookie, body string) todos.Todo {
+		t.Helper()
+		rec := s.req("POST", "/api/todos", body, withCookie(cookie))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", body, rec.Code, rec.Body)
+		}
+		return decodeJSONBody[todos.Todo](t, rec)
+	}
+	mow := create(ann, `{"projectId":"`+home.ID+`","title":"Call plumber"}`)
+	create(ann, `{"projectId":"`+home.ID+`","parentId":"`+mow.ID+`","title":"Buy fuel","done":true}`)
+	create(ann, `{"projectId":"`+home.ID+`","parentId":"`+mow.ID+`","title":"Rake leaves"}`)
+	create(bob, `{"projectId":"`+club.ID+`","title":"Book room"}`)
+	s.inviteToProject(t, ann, bob, home.ID, "bob@example.org", "read")
+
+	type listed struct {
+		todos.Todo
+		SubtaskCount     int `json:"subtaskCount"`
+		SubtaskDoneCount int `json:"subtaskDoneCount"`
+	}
+	list := func(cookie, query string) map[string]listed {
+		t.Helper()
+		rec := s.req("GET", "/api/todos"+query, "", withCookie(cookie))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list %s: %d %s", query, rec.Code, rec.Body)
+		}
+		out := map[string]listed{}
+		for _, td := range decodeJSONBody[struct{ Todos []listed }](t, rec).Todos {
+			out[td.Title] = td
+		}
+		return out
+	}
+
+	got := list(bob, "")
+	if len(got) != 3 || got["Book room"].ID == "" || got["Call plumber"].ID == "" || got["Rake leaves"].ID == "" {
+		t.Errorf("Bob's todos = %v", got)
+	}
+	if p := got["Call plumber"]; p.SubtaskCount != 2 || p.SubtaskDoneCount != 1 {
+		t.Errorf("counts = %d/%d", p.SubtaskDoneCount, p.SubtaskCount)
+	}
+	if got := list(bob, "?shared=false"); len(got) != 1 || got["Book room"].ID == "" {
+		t.Errorf("without shared = %v", got)
+	}
+	if got := list(ann, "?done=all"); len(got) != 3 || !got["Buy fuel"].Done {
+		t.Errorf("Ann with done = %v", got)
+	}
+	for _, q := range []string{"?done=some", "?shared=yes"} {
+		wantTodoError(t, q, s.req("GET", "/api/todos"+q, "", withCookie(ann)), http.StatusBadRequest, "invalid_request")
+	}
+	if rec := s.req("GET", "/api/todos", ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("signed out: %d", rec.Code)
+	}
+}

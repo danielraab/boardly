@@ -14,7 +14,7 @@ import (
 )
 
 // KindTodoList shows the open todos of one of the owner's todo projects, or
-// of one shared with them.
+// of one shared with them, or of all projects the owner can open.
 const KindTodoList = "todo_list"
 
 // Sorts of a todo list.
@@ -25,12 +25,25 @@ const (
 	todoSortCreated  = "created"
 )
 
+// Scopes of a todo list.
+const (
+	todoScopeProject = "project"
+	todoScopeAll     = "all"
+)
+
 // maxTodoCount bounds the number of rows of a todo list.
 const maxTodoCount = 100
 
+// todoListConfig is a todo list's settings. Configs saved before the scope
+// existed have none of scope, includeShared, showSubtasks and groupByDue;
+// decodeTodoList gives them their defaults.
 type todoListConfig struct {
-	ProjectID          string  `json:"projectId"`
+	Scope              string  `json:"scope"`
+	ProjectID          string  `json:"projectId,omitempty"`
 	IncludeSubprojects bool    `json:"includeSubprojects"`
+	IncludeShared      bool    `json:"includeShared"`
+	ShowSubtasks       bool    `json:"showSubtasks"`
+	GroupByDue         bool    `json:"groupByDue"`
 	Sort               string  `json:"sort"`
 	Count              int     `json:"count"`
 	Title              *string `json:"title"`
@@ -38,15 +51,24 @@ type todoListConfig struct {
 	ShowIfPublic       bool    `json:"showIfPublic"`
 }
 
+// newTodoListConfig is a config with the defaults of the fields that
+// configs saved before the scope existed don't have.
+func newTodoListConfig() todoListConfig {
+	return todoListConfig{Scope: todoScopeProject, IncludeShared: true, ShowSubtasks: true}
+}
+
 // listedTodo is what a visitor gets of a shown todo: only what its row
-// shows. Depth is 0 for a top-level todo, and ProjectTitle is only set when
-// the list includes subprojects.
+// shows. Depth is 0 for a top-level todo and for every row of a list grouped
+// by due date, where Parents holds the titles of a subtask's parents, top
+// first. ProjectTitle is only set when the list includes subprojects, and for
+// the owner of a list of all projects.
 type listedTodo struct {
 	Depth        int        `json:"depth"`
 	Title        string     `json:"title"`
 	Priority     string     `json:"priority"`
 	Due          *todos.Due `json:"due"`
 	ProjectTitle *string    `json:"projectTitle,omitempty"`
+	Parents      []string   `json:"parents,omitempty"`
 }
 
 // ownerListedTodo adds what the owner needs to open and tick off the todo.
@@ -70,6 +92,9 @@ type todoListData struct {
 
 type ownerTodoListData struct {
 	Todos []ownerListedTodo `json:"todos"`
+	// CanAdd is whether the owner may add todos in the list: to its project,
+	// or with all projects to their inbox or a project they pick.
+	CanAdd bool `json:"canAdd"`
 }
 
 // TodoList returns the todo list kind. Like the note list's category, its
@@ -78,17 +103,28 @@ type ownerTodoListData struct {
 func TodoList(store *todos.Store) dashboards.Kind {
 	return dashboards.Kind{
 		Normalize: func(_ context.Context, _ string, raw json.RawMessage) (json.RawMessage, error) {
-			var c todoListConfig
+			c := newTodoListConfig()
 			if err := decodeConfig(raw, &c); err != nil {
 				return nil, err
 			}
-			if c.ProjectID == "" || len(c.ProjectID) > maxIDLength {
-				return nil, fmt.Errorf("%w: invalid project", dashboards.ErrInvalidLayout)
+			switch c.Scope {
+			case todoScopeProject:
+				if c.ProjectID == "" || len(c.ProjectID) > maxIDLength {
+					return nil, fmt.Errorf("%w: invalid project", dashboards.ErrInvalidLayout)
+				}
+			case todoScopeAll:
+				c.ProjectID = ""
+				c.IncludeSubprojects = false
+			default:
+				return nil, fmt.Errorf("%w: scope must be project or all", dashboards.ErrInvalidLayout)
 			}
 			switch c.Sort {
 			case todoSortManual, todoSortDue, todoSortPriority, todoSortCreated:
 			default:
 				return nil, fmt.Errorf("%w: sort must be manual, due, priority or created", dashboards.ErrInvalidLayout)
+			}
+			if c.GroupByDue && c.Sort != todoSortDue {
+				return nil, fmt.Errorf("%w: groupByDue needs the sort due", dashboards.ErrInvalidLayout)
 			}
 			if c.Count < 1 || c.Count > maxTodoCount {
 				return nil, fmt.Errorf("%w: count must be 1 to %d", dashboards.ErrInvalidLayout, maxTodoCount)
@@ -103,14 +139,21 @@ func TodoList(store *todos.Store) dashboards.Kind {
 			return json.Marshal(c)
 		},
 		Resolve: func(ctx context.Context, viewer dashboards.Viewer, raw json.RawMessage) (any, bool, error) {
-			var c todoListConfig
+			c := newTodoListConfig()
 			if err := json.Unmarshal(raw, &c); err != nil {
 				return nil, false, err
 			}
 			if !viewer.IsOwner && !c.ShowIfPublic {
 				return nil, false, nil
 			}
-			projects, open, err := store.OpenTodos(ctx, viewer.OwnerID, c.ProjectID, c.IncludeSubprojects)
+			var projects []todos.ListedProject
+			var open []todos.ListedTodo
+			var err error
+			if c.Scope == todoScopeAll {
+				projects, open, err = store.AllTodos(ctx, viewer.OwnerID, c.IncludeShared, false)
+			} else {
+				projects, open, err = store.OpenTodos(ctx, viewer.OwnerID, c.ProjectID, c.IncludeSubprojects)
+			}
 			if errors.Is(err, todos.ErrNotFound) {
 				if viewer.IsOwner {
 					return missingFolder, true, nil
@@ -120,7 +163,15 @@ func TodoList(store *todos.Store) dashboards.Kind {
 			if err != nil {
 				return nil, false, err
 			}
-			rows := listTodos(projects, open, c.Sort, c.Count)
+			if !c.ShowSubtasks {
+				open = slices.DeleteFunc(open, func(t todos.ListedTodo) bool { return t.ParentID != nil })
+			}
+			var rows []todoRow
+			if c.GroupByDue {
+				rows = flatTodos(projects, open, c.Count)
+			} else {
+				rows = listTodos(projects, open, c.Sort, c.Count)
+			}
 			byProject := make(map[string]todos.ListedProject, len(projects))
 			for _, p := range projects {
 				byProject[p.ID] = p
@@ -129,26 +180,34 @@ func TodoList(store *todos.Store) dashboards.Kind {
 			owned := make([]ownerListedTodo, len(rows))
 			for i, r := range rows {
 				p := byProject[r.ProjectID]
-				visitor[i] = listedTodo{Depth: r.depth, Title: r.Title, Priority: r.Priority, Due: r.Due}
-				if c.IncludeSubprojects {
-					title := p.Title
+				visitor[i] = listedTodo{Depth: r.depth, Title: r.Title, Priority: r.Priority, Due: r.Due, Parents: r.parents}
+				title := p.Title
+				if c.IncludeSubprojects && c.Scope == todoScopeProject {
 					visitor[i].ProjectTitle = &title
 				}
 				owned[i] = ownerListedTodo{ID: r.ID, ProjectID: r.ProjectID, listedTodo: visitor[i],
 					HasDescription: r.Description != nil, Version: r.Version, CanComplete: p.Level.CanEdit(), Recurring: r.Recurring}
+				if c.Scope == todoScopeAll {
+					// Visitors get no project titles of a list of all projects.
+					owned[i].ProjectTitle = &title
+				}
 			}
 			if !viewer.IsOwner {
 				return todoListData{Todos: visitor}, true, nil
 			}
-			return ownerTodoListData{Todos: owned}, true, nil
+			// The first project is the list's own one with the scope project.
+			canAdd := c.Scope == todoScopeAll || len(projects) > 0 && projects[0].Level.CanEdit()
+			return ownerTodoListData{Todos: owned, CanAdd: canAdd}, true, nil
 		},
 	}
 }
 
-// todoRow is a todo of a list in the order it is shown, with its depth.
+// todoRow is a todo of a list in the order it is shown, with its depth, or
+// in a list grouped by due date with the titles of its parents.
 type todoRow struct {
 	todos.ListedTodo
-	depth int
+	depth   int
+	parents []string
 }
 
 // listTodos builds the trees of the open todos, sorts the siblings at every
@@ -250,4 +309,97 @@ func dueTime(d *todos.Due) time.Time {
 		return time.Time{}
 	}
 	return t
+}
+
+// flatTodos orders the todos for a list grouped by due date: as one flat
+// list, each subtask placed by its own due date, with the titles of its
+// parents, and keeps the first count rows. The groups (overdue, scheduled,
+// no date) are split in the browser, which knows the viewer's day; this order
+// keeps every group together. The order is the one of the all-todos view:
+// due date (without one last), a date without a time before those with one,
+// the due moment, priority, then as in the projects: project order, section,
+// the positions down the todo's parents and its own, and ID.
+func flatTodos(projects []todos.ListedProject, list []todos.ListedTodo, count int) []todoRow {
+	projectOrder := make(map[string]int, len(projects))
+	for i, p := range projects {
+		projectOrder[p.ID] = i
+	}
+	byID := make(map[string]todos.ListedTodo, len(list))
+	for _, t := range list {
+		byID[t.ID] = t
+	}
+	// chain returns the todo's parents, top first, and false when one of them
+	// isn't in the list.
+	chain := func(t todos.ListedTodo) ([]todos.ListedTodo, bool) {
+		var up []todos.ListedTodo
+		for t.ParentID != nil {
+			parent, ok := byID[*t.ParentID]
+			if !ok {
+				return nil, false
+			}
+			up = append(up, parent)
+			t = parent
+		}
+		slices.Reverse(up)
+		return up, true
+	}
+	type keyed struct {
+		todos.ListedTodo
+		parents []todos.ListedTodo
+		path    []int
+	}
+	rows := make([]keyed, 0, len(list))
+	for _, t := range list {
+		parents, ok := chain(t)
+		if !ok {
+			continue
+		}
+		path := make([]int, 0, len(parents)+1)
+		for _, p := range parents {
+			path = append(path, p.Position)
+		}
+		rows = append(rows, keyed{ListedTodo: t, parents: parents, path: append(path, t.Position)})
+	}
+	slices.SortFunc(rows, func(a, b keyed) int {
+		return cmp.Or(
+			compareDueDay(a.Due, b.Due),
+			cmp.Compare(priorityRank[a.Priority], priorityRank[b.Priority]),
+			cmp.Compare(projectOrder[a.ProjectID], projectOrder[b.ProjectID]),
+			cmp.Compare(a.SectionPosition, b.SectionPosition),
+			slices.Compare(a.path, b.path),
+			cmp.Compare(a.ID, b.ID))
+	})
+	out := make([]todoRow, 0, min(count, len(rows)))
+	for _, r := range rows[:min(count, len(rows))] {
+		row := todoRow{ListedTodo: r.ListedTodo}
+		for _, p := range r.parents {
+			row.parents = append(row.parents, p.Title)
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// compareDueDay orders due dates by day, todos without one last, then a day
+// without a time before one with a time, then by the due moment.
+func compareDueDay(a, b *todos.Due) int {
+	switch {
+	case a == nil && b == nil:
+		return 0
+	case a == nil:
+		return 1
+	case b == nil:
+		return -1
+	}
+	return cmp.Or(
+		cmp.Compare(a.Date, b.Date),
+		cmp.Compare(boolInt(a.Time != nil), boolInt(b.Time != nil)),
+		dueTime(a).Compare(dueTime(b)))
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

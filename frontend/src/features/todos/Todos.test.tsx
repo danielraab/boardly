@@ -182,12 +182,13 @@ describe("todos page", () => {
 		const nav = await screen.findByRole("navigation", { name: "Projects" });
 		const links = within(nav).getAllByRole("link");
 		expect(links.map((l) => l.textContent)).toEqual([
+			"All todos",
 			"Home, 3 open",
 			"Garden",
 			"Work",
 		]);
 		fireEvent.click(within(nav).getByRole("button", { name: "Collapse Home" }));
-		expect(within(nav).getAllByRole("link")).toHaveLength(2);
+		expect(within(nav).getAllByRole("link")).toHaveLength(3);
 	});
 
 	it("creates a project and opens it", async () => {

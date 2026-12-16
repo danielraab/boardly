@@ -1,5 +1,6 @@
 import { checkUrl, MAX_LINK_TITLE } from "#/features/favourites/validate";
 import { MAX_NOTE_TITLE } from "#/features/notes/api";
+import { MAX_TODO_TITLE } from "#/features/todos/api";
 
 /** The query parameters the manifest's share target sends to /share. */
 export type ShareParams = { title?: string; text?: string; url?: string };
@@ -49,8 +50,31 @@ export function sharedNote({ title, text, url }: ShareParams): {
 	};
 }
 
-/** What the share page saves. */
-export type ShareMode = "link" | "note";
+/**
+ * Turns a share into the todo to prefill: the title from `title`, or else
+ * the first line of `text`; the description from the rest of the text and a
+ * valid web URL from `url`, unless the text already contains it.
+ */
+export function sharedTodo(params: ShareParams): {
+	title: string;
+	description: string;
+} {
+	const note = sharedNote(params);
+	let title = note.title;
+	let description = note.text;
+	if (title === "") {
+		const [first, ...rest] = description.split("\n");
+		title = first.trim();
+		description = rest.join("\n").trim();
+	}
+	return {
+		title: [...title].slice(0, MAX_TODO_TITLE).join(""),
+		description,
+	};
+}
+
+/** What the share page saves. Shares never start as a todo. */
+export type ShareMode = "link" | "note" | "todo";
 
 /**
  * The share page starts as a note when a title or text was shared without a

@@ -162,7 +162,7 @@ func TestDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if doc.Format != "boardly" || doc.Version != 5 || doc.ExportedAt != "2026-11-02T10:00:00.000Z" || doc.WithFiles {
+	if doc.Format != "boardly" || doc.Version != 6 || doc.ExportedAt != "2026-11-02T10:00:00.000Z" || doc.WithFiles {
 		t.Errorf("header = %q %d %q %v", doc.Format, doc.Version, doc.ExportedAt, doc.WithFiles)
 	}
 	p := doc.Profile

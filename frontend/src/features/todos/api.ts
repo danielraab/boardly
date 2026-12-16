@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { TodoPrefs, User } from "#/features/auth/session";
 import type { NoteColour } from "#/features/notes/colours";
 import type { NoteDoc } from "#/features/notes/document/types";
 import { api } from "#/lib/api";
@@ -131,6 +132,52 @@ export const projectTodosQueryOptions = (projectId: string) =>
 			),
 	});
 
+/**
+ * A todo of GET /api/todos, with its section's position (-1 without one)
+ * and the counts of its direct subtasks.
+ */
+export type ListedTodo = Todo & {
+	sectionPosition: number;
+	subtaskCount: number;
+	subtaskDoneCount: number;
+};
+
+export const allTodosQueryKey = ["todos", "all"] as const;
+
+/**
+ * The todos of all projects the user can open: their own and, with shared,
+ * those shared with them; open ones, or with done all of them.
+ */
+export const allTodosQueryOptions = ({
+	shared,
+	done,
+}: {
+	shared: boolean;
+	done: boolean;
+}) =>
+	queryOptions({
+		queryKey: [...allTodosQueryKey, { shared, done }] as const,
+		queryFn: async () =>
+			(
+				await api<{ todos: ListedTodo[] }>(
+					`/api/todos?shared=${shared}&done=${done ? "all" : "open"}`,
+				)
+			).todos,
+	});
+
+/** Sets (or with null clears) the user's inbox. */
+export function setInbox(projectId: string | null) {
+	return api<User>("/api/me", {
+		method: "PATCH",
+		json: { inboxProjectId: projectId },
+	});
+}
+
+/** Saves the given switches of the all-todos view and keeps the others. */
+export function saveTodoPrefs(prefs: Partial<TodoPrefs>) {
+	return api<User>("/api/me", { method: "PATCH", json: { todoPrefs: prefs } });
+}
+
 export const todoQueryOptions = (id: string) =>
 	queryOptions({
 		queryKey: ["todos", id] as const,
@@ -204,6 +251,9 @@ export function deleteSection(id: string) {
 	});
 }
 
+/** The longest todo title, in characters (as the server counts). */
+export const MAX_TODO_TITLE = 500;
+
 export type NewTodo = {
 	projectId: string;
 	title: string;
@@ -212,6 +262,7 @@ export type NewTodo = {
 	position?: number;
 	priority?: Priority;
 	due?: Due | null;
+	description?: NoteDoc | null;
 };
 
 export function createTodo(fields: NewTodo) {
