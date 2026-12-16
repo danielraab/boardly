@@ -6,6 +6,43 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-16
+
+### Added
+
+- Todos: todo projects on the new `/todos` page, linked as **Todos** in the user menu after
+  **Notes**. Projects nest up to 3 levels and have a colour and sections. Todos have a title, a
+  description, a priority (urgent, high, normal, low), an optional due date with time and time zone,
+  and up to 4 levels of subtasks. Completing a todo completes its subtasks, and reopening a subtask
+  reopens its parents. The list view groups todos by section, with quick add, drag and drop and
+  keyboard alternatives, and a todo dialog linked in the URL. New routes under
+  `/api/todo-projects`, `/api/todo-sections` and `/api/todos`. The data export format is version 5
+  with `todoProjects`, `todoSections` and `todos`, and the import has the new part `todos`.
+- Todos: a board view for every project, with a column per section and a "No section" column,
+  cards with a "done/all" badge for their subtasks, and drag and drop of cards and columns. The
+  **List / Board** switch is saved per user and project.
+- Sharing: share a todo project, with its subprojects, sections and todos, with **Can view** or
+  **Can edit**, by invitation or with a group. Shared projects are under **Shared with me** in the
+  `/todos` side panel and on the **Shared with me** page. Todos added by someone other than the
+  project's owner show **Added by**. The projects API has `owner`, `level` and `shared`
+  (`include=shared`), and todos `createdBy`, which isn't exported.
+- Dashboard: a **Todo list** widget in the new **Todos** group, with the open todos of a project
+  (optionally with its subprojects), sorted manually, by due date, priority or when added. Its owner
+  ticks todos off in the widget and opens them in their dialog on top of the dashboard.
+- CalDAV: a CalDAV server under `/dav/`, with discovery through `/.well-known/caldav`, and a new
+  app token app **CalDAV**, scoped to all projects or one root project, optionally with those shared
+  with you. Every todo project is a VTODO collection, and every note category, your notes without a
+  category, and categories and notes shared with you are VJOURNAL collections (notes are off by
+  default for a token). Sections sync as jtx Board columns (`X-STATUS`). Properties Boardly doesn't
+  use, such as recurrence and alarms, are kept as received; recurring todos show a **Repeats** icon
+  and can't be ticked off in Boardly. Todos and notes in the data export carry their `calendar`
+  data, and notes their `journalStart`, which the import restores.
+
+### Changed
+
+- Updated dependencies, among them chromedp 0.24.8, gofeed 1.7.0 and `golang.org/x/net` 0.65.0,
+  and MapLibre GL 6.22.0, TanStack Router 1.171.0 and Vite 8.4.2 in the web app.
+
 ## [1.6.0] - 2026-12-09
 
 ### Added
@@ -478,7 +515,8 @@ First release.
 - Container image with a built-in health check command.
 - GitHub workflows for CI, i18n checks and publishing the image to GHCR on version tags.
 
-[Unreleased]: https://github.com/danielraab/boardly/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/danielraab/boardly/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/danielraab/boardly/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/danielraab/boardly/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/danielraab/boardly/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/danielraab/boardly/compare/v1.4.0...v1.5.0
