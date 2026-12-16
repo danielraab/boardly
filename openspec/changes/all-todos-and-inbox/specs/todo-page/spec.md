@@ -36,11 +36,23 @@ The all-todos view SHALL show the heading "All todos" / "Alle Todos", the switch
 - **THEN** the view shows only the todos of "Club", and the switch is still off when he opens `/todos` on another device
 
 ### Requirement: All todos groups
-The all-todos view SHALL list the todos as a flat list in three groups, each with its title as a heading, shown only when it has rows: "Overdue" / "Überfällig" with the open todos whose due date is before today or whose due time has passed, "Scheduled" / "Geplant" with the other todos with a due date, and "No date" / "Ohne Datum" with the todos without one. Done todos are never overdue. A view without rows shows "No open todos" / "Keine offenen Todos".
+The all-todos view SHALL list the todos as a flat list in groups, in this order, each with its title as a heading, shown only when it has rows:
+- "Overdue" / "Überfällig": the open todos whose due date is before today, or which are due today at a time that has passed.
+- "Earlier" / "Früher": the done todos whose due date is before today. Done todos are never overdue.
+- "Today" / "Heute": the other todos due today.
+- "Tomorrow" / "Morgen": the todos due tomorrow.
+- "Upcoming" / "Demnächst": the todos due after tomorrow.
+- "No date" / "Ohne Datum": the todos without a due date.
+
+Today and tomorrow are the days in the browser's time zone, and a due time with a time zone counts on its day in the browser's zone. A view without rows shows "No open todos" / "Keine offenen Todos".
 
 #### Scenario: Grouped by due date
-- **WHEN** Ann has "Pay invoice" due yesterday, "Call plumber" due today at 18:00, "Mow lawn" due on Saturday and "Fix bike" without a due date, all open
-- **THEN** the view shows "Overdue" with "Pay invoice", "Scheduled" with "Call plumber" and then "Mow lawn", and "No date" with "Fix bike"
+- **WHEN** Ann has "Pay invoice" due yesterday, "Call plumber" due today at 18:00 (and it is 9:00), "Water roses" due tomorrow, "Mow lawn" due in five days and "Fix bike" without a due date, all open
+- **THEN** the view shows "Overdue" with "Pay invoice", "Today" with "Call plumber", "Tomorrow" with "Water roses", "Upcoming" with "Mow lawn", and "No date" with "Fix bike"
+
+#### Scenario: Due time passed today
+- **WHEN** it is 19:00 and the open "Call plumber" was due today at 18:00
+- **THEN** "Call plumber" is shown under "Overdue", not under "Today"
 
 #### Scenario: Empty
 - **WHEN** every todo of Ann's projects is done and "Show completed" is off
@@ -48,10 +60,10 @@ The all-todos view SHALL list the todos as a flat list in three groups, each wit
 
 #### Scenario: Done todo with a past date
 - **WHEN** "Show completed" is on and the done "Buy paint" was due yesterday
-- **THEN** "Buy paint" is shown under "Scheduled", struck through
+- **THEN** "Buy paint" is shown under "Earlier", struck through
 
 ### Requirement: Order within the groups
-In "Overdue" and "Scheduled", todos SHALL be ordered by due date and time, earliest first, a todo without a time before those with one on the same day, then by priority from `urgent` to `low`. In "No date" they are ordered by priority. Todos equal by these are ordered as in their projects: by project order (own projects before shared ones), section, parent and position.
+In the groups with a due date, todos SHALL be ordered by due date and time, earliest first, a todo without a time before those with one on the same day, then by priority from `urgent` to `low`. In "No date" they are ordered by priority. Todos equal by these are ordered as in their projects: by project order (own projects before shared ones), section, parent and position.
 
 #### Scenario: Same day by priority
 - **WHEN** "Call plumber" (`normal`) and "Pay rent" (`urgent`) are both due tomorrow without a time
@@ -66,7 +78,7 @@ With "Show subtasks" on, the all-todos view SHALL show subtasks as rows of their
 
 #### Scenario: Subtask placed by its own date
 - **WHEN** "Mow lawn" has no due date and its subtask "Buy fuel" is due tomorrow, and "Show subtasks" is on
-- **THEN** "Scheduled" shows "Mow lawn › Buy fuel", and "No date" shows "Mow lawn"
+- **THEN** "Tomorrow" shows "Mow lawn › Buy fuel", and "No date" shows "Mow lawn"
 
 #### Scenario: Subtasks hidden
 - **WHEN** "Show subtasks" is off and "Mow lawn" has the done "Buy fuel" and the open "Rake leaves"
@@ -99,7 +111,7 @@ The all-todos view SHALL offer "Add todo" / "Todo hinzufügen" above the groups,
 
 #### Scenario: Add to the inbox
 - **WHEN** "Errands" is Ann's inbox and she adds "Buy stamps" due tomorrow
-- **THEN** "Buy stamps" is the last todo without a section in "Errands", and it appears under "Scheduled"
+- **THEN** "Buy stamps" is the last todo without a section in "Errands", and it appears under "Tomorrow"
 
 #### Scenario: Pick another project
 - **WHEN** Ann changes the form's project to "Work" and adds "Draft report"

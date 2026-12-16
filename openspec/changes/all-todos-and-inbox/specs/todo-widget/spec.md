@@ -90,22 +90,22 @@ For anyone other than the widget's owner, a todo list with "Show to other viewer
 ## ADDED Requirements
 
 ### Requirement: Todo list grouped by due date
-With "Group by due date" on, a todo list SHALL show its rows as a flat list in the groups "Overdue" / "Überfällig", "Scheduled" / "Geplant" and "No date" / "Ohne Datum", grouped and ordered as in "All todos groups" and "Order within the groups" of the `todo-page` capability, each group's title a small heading shown only when the group has rows. The number of todos applies to the rows of all groups together, in this order.
+With "Group by due date" on, a todo list SHALL show its rows as a flat list in the groups of the all-todos view ("Overdue", "Earlier", "Today", "Tomorrow", "Upcoming" and "No date"), grouped and ordered as in "All todos groups" and "Order within the groups" of the `todo-page` capability, each group's title a small heading shown only when the group has rows. The number of todos applies to the rows of all groups together, in this order.
 
 #### Scenario: Groups
-- **WHEN** a grouped todo list's project has "Pay invoice" due yesterday, "Call plumber" due today and "Fix bike" without a due date
-- **THEN** the widget shows "Overdue" with "Pay invoice", "Scheduled" with "Call plumber" and "No date" with "Fix bike"
+- **WHEN** a grouped todo list's project has "Pay invoice" due yesterday, "Call plumber" due today, "Water roses" due tomorrow, "Mow lawn" due next week and "Fix bike" without a due date
+- **THEN** the widget shows "Overdue" with "Pay invoice", "Today" with "Call plumber", "Tomorrow" with "Water roses", "Upcoming" with "Mow lawn" and "No date" with "Fix bike"
 
 #### Scenario: Count across groups
-- **WHEN** the number of todos is 2 and the list would show 1 overdue, 3 scheduled and 2 undated todos
-- **THEN** the widget shows "Overdue" with its todo and "Scheduled" with its first todo, and no "No date"
+- **WHEN** the number of todos is 2 and the list would show 1 overdue, 3 upcoming and 2 undated todos
+- **THEN** the widget shows "Overdue" with its todo and "Upcoming" with its first todo, and no "No date"
 
 ### Requirement: Subtasks in a grouped todo list
 In a todo list grouped by due date with "Show subtasks" on, subtasks SHALL be rows of their own, placed by their own due date and priority, with their parents' titles in front of the title, separated by "›", and not indented.
 
 #### Scenario: Subtask by its own date
 - **WHEN** "Mow lawn" has no due date and its subtask "Buy fuel" is due tomorrow, and "Show subtasks" is on
-- **THEN** "Scheduled" shows "Mow lawn › Buy fuel", and "No date" shows "Mow lawn"
+- **THEN** "Tomorrow" shows "Mow lawn › Buy fuel", and "No date" shows "Mow lawn"
 
 ### Requirement: Adding todos in the todo list
 For the widget's owner, outside edit mode, a todo list SHALL end with "Add todo" / "Todo hinzufügen", which opens an inline form with a title field, a due date button, a priority button and a project choice, like the quick add of the `todo-page` capability. Enter adds the todo and keeps the form open and empty, Escape closes it, and after adding the widget loads its data again. The action isn't shown to anyone other than the owner.

@@ -539,7 +539,7 @@ describe("the todo list widget", () => {
 			}),
 		).toBeInTheDocument();
 		expect(screen.getByText("No date")).toBeVisible();
-		expect(screen.queryByText("Scheduled")).toBeNull();
+		expect(screen.queryByText("Today")).toBeNull();
 	});
 
 	it("adds a todo to the inbox from a list of all projects", async () => {

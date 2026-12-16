@@ -14,7 +14,7 @@ See proposal.md for the motivation. The relevant parts of the current code:
 
 **Goals:**
 - One query for "all todos the user can open", shared by the page endpoint and the widget, so both agree on which todos count and in which project order.
-- One grouping and ordering rule for "Overdue / Scheduled / No date", written once on each side (Go for the widget's server data, TypeScript for the page and the widget's draft view), with the same tests on both sides.
+- One grouping and ordering rule for "Overdue / Earlier / Today / Tomorrow / Upcoming / No date", written once on each side (Go for the widget's server data, TypeScript for the page and the widget's draft view), with the same tests on both sides.
 - Existing todo list layouts keep working without a data migration.
 
 **Non-Goals:**
@@ -38,7 +38,7 @@ The handler for `GET /api/todos` returns `{"todos": [...]}`. The frontend alread
 *Why counts in the response*: the all view loads only open todos by default. Loading `done=all` across every project, as the project page does, would grow without bound, and the counts are needed when "Show subtasks" is off.
 
 ### Grouping rule
-`group(todo, now)`: no `due` → "No date". A done todo → "Scheduled". Otherwise "Overdue" when the due date is before today, or the due time has passed, in the viewer's browser, and "Scheduled" if not. Groups are computed **in the browser**, for the page and for the widget (owner and visitors). The server only sorts. "No date" sorts last, and "Overdue" and "Scheduled" share one key, so splitting the already-sorted list into groups never reorders it or changes which rows fall within `count`. This keeps the server's time zone out of the result.
+`group(todo, now)`: no `due` → "No date". An open todo whose due date is before today, or whose due time today has passed, in the viewer's browser → "Overdue". Otherwise by the due day in the browser's zone (`dueLabel(...).days`): before today (only done todos get here) → "Earlier", today → "Today", tomorrow → "Tomorrow", later → "Upcoming". Groups are computed **in the browser**, for the page and for the widget (owner and visitors). The server only sorts, by due date. Grouping buckets the already-sorted rows and keeps their order within each group, so it never changes which rows fall within `count`: those are still the first `count` by due date. Only "Overdue" can hold rows of today that sort after rows of "Earlier", which is harmless. This keeps the server's time zone out of the result.
 Sort key, shared by Go and TypeScript: `(hasDue ? 0 : 1, due.date, hasTime, due time converted to UTC (floating times compared as local), priorityRank, projectIndex, sectionPosition, depth-first position path, id)`. With subtasks shown, each subtask is placed by its own key, and its `parents` (titles, top to bottom) are attached for the "›" prefix.
 
 ### Widget config shape

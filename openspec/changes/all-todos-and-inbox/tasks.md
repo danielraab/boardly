@@ -29,7 +29,7 @@
 
 - [x] 5.1 Load the `frontend-design` skill before the UI work in groups 5–8.
 - [x] 5.2 Add to `features/todos/api.ts` and `features/auth` the `inboxProjectId` and `todoPrefs` fields of the user, a `setInbox`/`saveTodoPrefs` helper via `PATCH /api/me`, and `allTodosQueryOptions({ shared, done })` for `GET /api/todos`. Verify with `pnpm exec tsc --noEmit`.
-- [x] 5.3 Add `features/todos/allTodos.ts` with the TypeScript ordering (the same key as in Go) and `groupByDue(rows, now)` that splits into Overdue, Scheduled and No date (done todos never overdue). Verify with `allTodos.test.ts`, which mirrors the Go table cases plus time zone cases for overdue times.
+- [x] 5.3 Add `features/todos/allTodos.ts` with the TypeScript ordering (the same key as in Go) and `groupByDue(rows, now)` that splits into the due date groups (done todos never overdue). Verify with `allTodos.test.ts`, which mirrors the Go table cases plus time zone cases for overdue times.
 - [x] 5.4 Add en/de translations for every new string (all todos, groups, switches, inbox menu and label, widget settings, add action, share todo form). Verify that `pnpm check` passes and that no key is missing in `de`.
 
 ## 6. Todos page
@@ -45,6 +45,7 @@
 - [x] 7.2 Render grouped rows (group headings, "›" parent prefix) for the owner and for visitors, and project titles only when the server sends them. Update the edit-mode draft view so that it uses `GET /api/todos` for "all" and the shared ordering and grouping helpers. Verify with `TodoList.test.tsx` cases for groups, the count across groups, hidden subtasks, and a visitor view without project titles.
 - [x] 7.3 Add the owner's "Add todo" inline form (title, due date, priority), targeting the widget's project or the inbox, or a picker without an inbox, hidden when `canAdd` is false, in edit mode and for visitors, keeping the title on failure and reloading the dashboard data after adding. Verify with tests for the "Add to the project", "Add to the inbox", "Read-only project", "Visitor" and "Failed save" scenarios.
 - [x] 7.4 Show the project choice in the widget's add form always, preset to the widget's project (scope "One project") or the inbox, keeping a picked project while the form is open. Check the page and the widget at phone width: the all-todos heading gets its own line, and the add form keeps "Cancel" and "Add" together. Verify with tests for "Add to another project" and "No inbox".
+- [x] 7.5 Split "Scheduled" into "Today", "Tomorrow" and "Upcoming", and show done todos with a past due date under "Earlier": `dueLabel` gains `days`, `dueGroups`/`dueGroup` use it, for the page and the widget, with en/de titles. Verify with `allTodos.test.ts` cases for each group (including a due time passed today and a time zone that moves the day) and the "Groups" scenarios of the page and the widget.
 
 ## 8. Share page
 

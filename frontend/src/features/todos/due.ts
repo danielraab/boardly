@@ -71,6 +71,8 @@ export type DueLabel = {
 	/** The time in the browser's zone, or null. */
 	time: string | null;
 	overdue: boolean;
+	/** Days from today to the due day, both in the browser's zone. */
+	days: number;
 	/** The original date, time and zone, when they were converted. */
 	original: string | null;
 };
@@ -125,7 +127,7 @@ export function dueLabel(
 					}).format(utcOf(date))
 				: formatDay(date, language, now, zone);
 	}
-	return { relative, day, time, overdue, original };
+	return { relative, day, time, overdue, days, original };
 }
 
 /** A date as "24 Dec", with the year when it isn't this year's. */

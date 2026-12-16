@@ -6,7 +6,7 @@ Todos can only be seen one project at a time, on the todos page and in the todo 
 
 ## What Changes
 
-- `/todos` shows an **"All todos"** view instead of the "Pick a project" placeholder, with an "All todos" entry at the top of the project side panel. It lists the todos of every project the user can open in a flat list, grouped into "Overdue" / "Überfällig", "Scheduled" / "Geplant" (by due date) and "No date" / "Ohne Datum". Each row shows its project.
+- `/todos` shows an **"All todos"** view instead of the "Pick a project" placeholder, with an "All todos" entry at the top of the project side panel. It lists the todos of every project the user can open in a flat list, grouped into "Overdue", "Earlier" (done todos), "Today", "Tomorrow", "Upcoming" and "No date". Each row shows its project.
 - The all view has the switches "Include shared" / "Geteilte einbeziehen", "Show subtasks" / "Unteraufgaben anzeigen" and "Show completed" / "Erledigte anzeigen". They are saved as per-user preferences on the account. Subtasks are shown as rows of their own, with their parent's title in front of them. Ticking off, the todo dialog and "Move to project…" work as in a project. There is no drag and drop.
 - A new endpoint `GET /api/todos` lists the todos of all projects the user can open, own ones and optionally shared ones, open ones or all.
 - **Inbox**: the user can mark exactly one of their own projects as the inbox ("Set as inbox" / "Als Eingang festlegen" in the project menu). It is stored on the account as `inboxProjectId` (in `GET`/`PATCH /api/me`) and cleared when the project is deleted. The inbox shows an inbox icon in the side panel. Quick add in the all view adds to the inbox, and without an inbox it asks for a project.
@@ -14,7 +14,7 @@ Todos can only be seen one project at a time, on the todos page and in the todo 
 - The **todo list widget** gets:
   - a scope, "Project" / "Projekt" (as today) or "All projects" / "Alle Projekte", and with "All projects" the setting "Include shared projects" / "Geteilte Projekte einbeziehen",
   - "Show subtasks" / "Unteraufgaben anzeigen" (default on, so existing widgets keep showing them),
-  - "Group by due date" / "Nach Fälligkeit gruppieren", available with the sort "Due date", which shows the groups "Overdue", "Scheduled" and "No date",
+  - "Group by due date" / "Nach Fälligkeit gruppieren", available with the sort "Due date", which shows the groups "Overdue", "Earlier", "Today", "Tomorrow", "Upcoming" and "No date",
   - an "Add todo" / "Todo hinzufügen" action for the widget's owner, which adds to the widget's project, or with "All projects" to the inbox.
   Visitors of public dashboards don't get project titles from a widget with "All projects".
 - The export format goes to **version 6**. It adds the profile's `inboxProjectId` and carries the new widget settings. Imports accept versions 1 to 6 and set the inbox when the user has none.

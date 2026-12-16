@@ -51,7 +51,7 @@ const day = (date: string) => ({ date, time: null, timeZone: null });
 /**
  * Ann's "Home" and "Work" and Bob's "Club", shared with her at the level
  * read. "Pay invoice" is overdue, "Mow lawn" has no date and the subtasks
- * "Buy fuel" (scheduled) and the done "Rake leaves".
+ * "Buy fuel" (upcoming) and the done "Rake leaves".
  */
 function fakeAll({
 	me = {},
@@ -169,7 +169,7 @@ describe("all todos", () => {
 		await waitFor(() =>
 			expect(groups()).toEqual([
 				["Overdue", "Pay invoice"],
-				["Scheduled", "Mow lawn › Buy fuel"],
+				["Upcoming", "Mow lawn › Buy fuel"],
 				["No date", "Mow lawn", "Book room"],
 			]),
 		);
@@ -182,6 +182,41 @@ describe("all todos", () => {
 		expect(
 			screen.getByRole("checkbox", { name: "Book room, priority Normal" }),
 		).toBeDisabled();
+	});
+
+	it("splits todos with a date into today, tomorrow and upcoming", async () => {
+		const local = (offset: number) => {
+			const d = new Date();
+			d.setDate(d.getDate() + offset);
+			const pad = (n: number) => String(n).padStart(2, "0");
+			return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+		};
+		fakeAll({
+			me: {
+				todoPrefs: {
+					includeShared: true,
+					showSubtasks: true,
+					showCompleted: true,
+				},
+			},
+			todos: [
+				todo("later", { title: "Mow lawn", due: day(local(5)) }),
+				todo("today", { title: "Call plumber", due: day(local(0)) }),
+				todo("tomorrow", { title: "Water roses", due: day(local(1)) }),
+				todo("paint", { title: "Buy paint", due: day(local(-1)), done: true }),
+				todo("bike", { title: "Fix bike" }),
+			],
+		});
+		renderApp("/todos");
+		await waitFor(() =>
+			expect(groups()).toEqual([
+				["Earlier", "Buy paint"],
+				["Today", "Call plumber"],
+				["Tomorrow", "Water roses"],
+				["Upcoming", "Mow lawn"],
+				["No date", "Fix bike"],
+			]),
+		);
 	});
 
 	it("highlights All todos in the side panel with its count", async () => {

@@ -1037,7 +1037,7 @@
 				"sharedLabel": "Include shared projects",
 				"subtasksLabel": "Show subtasks",
 				"groupLabel": "Group by due date",
-				"groupHint": "Shows overdue todos first, then scheduled ones, then those without a date. Available with the sort “Due date”.",
+				"groupHint": "Shows overdue todos first, then those due today, tomorrow and later, then those without a date. Available with the sort “Due date”.",
 				"add": "Add todo",
 				"addFailed": "The todo couldn't be saved. Try again.",
 				"addProject": "Project",
@@ -1960,7 +1960,10 @@
 		},
 		"groups": {
 			"overdue": "Overdue",
-			"scheduled": "Scheduled",
+			"earlier": "Earlier",
+			"today": "Today",
+			"tomorrow": "Tomorrow",
+			"upcoming": "Upcoming",
 			"none": "No date"
 		}
 	}

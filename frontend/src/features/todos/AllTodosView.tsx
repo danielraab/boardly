@@ -54,7 +54,7 @@ const fadeMs = 700;
 
 /**
  * /todos: the todos of every project the user can open, flat and grouped
- * into overdue, scheduled and without a date; or, without any project, an
+ * by due date (overdue, today, tomorrow, upcoming, no date); or, without any project, an
  * invitation to create one.
  */
 export function TodosHome({ openTodo }: { openTodo: string | null }) {

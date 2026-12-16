@@ -9,8 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Todos: **All todos** at the top of the `/todos` side panel lists the todos of every project in one
-  flat list, grouped into **Overdue**, **Scheduled** and **No date** and sorted by due date. Switches
-  for shared projects, subtasks and completed todos are saved per user (`todoPrefs` on `/api/me`).
+  flat list, sorted by due date and grouped into **Overdue**, **Today**, **Tomorrow**, **Upcoming**
+  and **No date** (done todos from past days under **Earlier**). Switches for shared projects, subtasks and completed todos are saved per user (`todoPrefs` on `/api/me`).
   Todos can be ticked off, opened (`/todos?todo=<id>`), moved to another project and added from
   there. New route `GET /api/todos`.
 - Todos: one of your own projects can be the **inbox** (**Set as inbox** in its menu). New todos
@@ -19,8 +19,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Share page: a **Todo** option next to **Link** and **Note** saves what another app shared as a
   todo, with a project, due date and priority.
 - Dashboard: the **Todo list** widget can show **All projects**, optionally with shared ones, can
-  hide subtasks, and can group todos due by date into **Overdue**, **Scheduled** and **No date**.
-  Its owner can add todos from the widget.
+  hide subtasks, and can group todos by due date like **All todos**. Its owner can add todos from
+  the widget, to any project.
 
 ## [1.7.0] - 2026-12-16
 

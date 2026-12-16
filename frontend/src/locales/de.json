@@ -1037,7 +1037,7 @@
 				"sharedLabel": "Geteilte Projekte einbeziehen",
 				"subtasksLabel": "Unteraufgaben anzeigen",
 				"groupLabel": "Nach Fälligkeit gruppieren",
-				"groupHint": "Zeigt zuerst überfällige Todos, dann geplante, dann die ohne Datum. Verfügbar mit der Sortierung „Fälligkeit“.",
+				"groupHint": "Zeigt zuerst überfällige Todos, dann die für heute, morgen und später, dann die ohne Datum. Verfügbar mit der Sortierung „Fälligkeit“.",
 				"add": "Todo hinzufügen",
 				"addFailed": "Das Todo konnte nicht gespeichert werden. Versuche es noch einmal.",
 				"addProject": "Projekt",
@@ -1960,7 +1960,10 @@
 		},
 		"groups": {
 			"overdue": "Überfällig",
-			"scheduled": "Geplant",
+			"earlier": "Früher",
+			"today": "Heute",
+			"tomorrow": "Morgen",
+			"upcoming": "Demnächst",
 			"none": "Ohne Datum"
 		}
 	}

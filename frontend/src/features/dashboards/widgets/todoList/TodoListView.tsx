@@ -32,7 +32,7 @@ export function TodoListView({
 	grouped = false,
 	footer,
 }: {
-	/** Grouped by due date: overdue, scheduled and without a date. */
+	/** Grouped by due date: overdue, today, tomorrow, upcoming, no date. */
 	grouped?: boolean;
 	/** Below the rows, such as the owner's "Add todo". */
 	footer?: ReactNode;

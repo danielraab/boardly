@@ -150,15 +150,20 @@ describe("dueGroup", () => {
 	const now = Date.UTC(2026, 11, 17, 9, 0);
 	const options = { zone: "Europe/Vienna", now };
 
-	it("splits by today in the browser's zone", () => {
+	it("splits by the day in the browser's zone", () => {
 		expect(dueGroup({ due: day("2026-12-16") }, options)).toBe("overdue");
-		expect(dueGroup({ due: day("2026-12-17") }, options)).toBe("scheduled");
+		expect(dueGroup({ due: day("2026-12-17") }, options)).toBe("today");
 		expect(dueGroup({ due: day("2026-12-17", "08:00") }, options)).toBe(
 			"overdue",
 		);
 		expect(dueGroup({ due: day("2026-12-17", "18:00") }, options)).toBe(
-			"scheduled",
+			"today",
 		);
+		expect(dueGroup({ due: day("2026-12-18", "23:00") }, options)).toBe(
+			"tomorrow",
+		);
+		expect(dueGroup({ due: day("2026-12-19") }, options)).toBe("upcoming");
+		expect(dueGroup({ due: day("2027-03-01") }, options)).toBe("upcoming");
 		expect(dueGroup({ due: null }, options)).toBe("none");
 	});
 
@@ -173,14 +178,22 @@ describe("dueGroup", () => {
 		expect(dueGroup({ due }, { ...options, zone: "America/New_York" })).toBe(
 			"overdue",
 		);
-		expect(dueGroup({ due: { ...due, time: "05:00" } }, options)).toBe(
-			"scheduled",
+		expect(dueGroup({ due: { ...due, time: "05:00" } }, options)).toBe("today");
+		// 20:00 in New York on the 17th is the 18th in Vienna.
+		expect(dueGroup({ due: { ...due, time: "20:00" } }, options)).toBe(
+			"tomorrow",
 		);
 	});
 
-	it("never puts a done todo under overdue", () => {
+	it("puts done todos by their day, never under overdue", () => {
 		expect(dueGroup({ due: day("2026-12-01"), done: true }, options)).toBe(
-			"scheduled",
+			"earlier",
+		);
+		expect(
+			dueGroup({ due: day("2026-12-17", "08:00"), done: true }, options),
+		).toBe("today");
+		expect(dueGroup({ due: day("2026-12-18"), done: true }, options)).toBe(
+			"tomorrow",
 		);
 	});
 
@@ -189,14 +202,20 @@ describe("dueGroup", () => {
 			[
 				{ due: day("2026-12-15") },
 				{ due: day("2026-12-16"), done: true },
-				{ due: day("2026-12-18") },
+				{ due: day("2026-12-17") },
+				{ due: day("2026-12-20") },
+				{ due: day("2026-12-21") },
+				{ due: null },
 			],
 			(r) => r,
 			options,
 		);
 		expect(groups.map((g) => [g.group, g.rows.length])).toEqual([
 			["overdue", 1],
-			["scheduled", 2],
+			["earlier", 1],
+			["today", 1],
+			["upcoming", 2],
+			["none", 1],
 		]);
 	});
 });

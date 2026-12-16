@@ -125,26 +125,37 @@ export function flatTodos<T extends FlatTodo>(
 	return rows.map(({ todo, parents, project }) => ({ todo, parents, project }));
 }
 
-export const dueGroups = ["overdue", "scheduled", "none"] as const;
+export const dueGroups = [
+	"overdue",
+	"earlier",
+	"today",
+	"tomorrow",
+	"upcoming",
+	"none",
+] as const;
 export type DueGroup = (typeof dueGroups)[number];
 
 /**
  * The group of a todo: none without a due date, overdue when it is open and
  * its due date is before today or its due time has passed in the browser,
- * scheduled otherwise.
+ * otherwise by its due day in the browser's zone: earlier (only done todos
+ * get there), today, tomorrow or upcoming.
  */
 export function dueGroup(
 	todo: { due: Due | null; done?: boolean },
 	options: { zone?: string; now?: number } = {},
 ): DueGroup {
 	if (!todo.due) return "none";
-	if (todo.done) return "scheduled";
-	return dueLabel(todo.due, options).overdue ? "overdue" : "scheduled";
+	const { overdue, days } = dueLabel(todo.due, options);
+	if (overdue && !todo.done) return "overdue";
+	if (days < 0) return "earlier";
+	if (days === 0) return "today";
+	return days === 1 ? "tomorrow" : "upcoming";
 }
 
 /**
  * Splits rows, already in the flat order, into the groups that have rows, in
- * the order overdue, scheduled, no date, keeping their order within each.
+ * the order of dueGroups, keeping their order within each.
  */
 export function groupByDue<R>(
 	rows: R[],
