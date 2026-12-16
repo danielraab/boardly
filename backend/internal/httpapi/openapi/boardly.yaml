@@ -273,6 +273,19 @@ paths:
                 slug: { type: string, pattern: "^[a-z0-9-]{1,32}$", description: "The user's part of public dashboard addresses." }
                 shareFolderId: { type: [string, "null"], description: "Default folder of the Save link page; null for the root." }
                 noteCategoryId: { type: [string, "null"], description: "Default category of new notes; null for none." }
+                inboxProjectId:
+                  type: [string, "null"]
+                  description: The inbox, a todo project the user owns; null for none. Any other project answers 400 `invalid_project`.
+                todoPrefs:
+                  type: object
+                  description: |
+                    Switches of the all-todos view; only the given ones change, at
+                    least one must be given, and each must be a boolean, else 400
+                    `invalid_request`.
+                  properties:
+                    includeShared: { type: boolean }
+                    showSubtasks: { type: boolean }
+                    showCompleted: { type: boolean }
       responses:
         "200": { $ref: "#/components/responses/Me" }
         "400": { $ref: "#/components/responses/Error" }
@@ -1407,8 +1420,8 @@ paths:
       parameters:
         - name: done
           in: query
-          description: "`open` (the default) lists only open todos, `all` done ones too. Other values answer 400 `invalid_request`."
-          schema: { type: string, enum: [open, all], default: open }
+          description: "`open` (the default) lists only open todos, `recent` also the todos completed in the last 7 days. Older done todos are never listed. Other values answer 400 `invalid_request`."
+          schema: { type: string, enum: [open, recent], default: open }
       responses:
         "200":
           description: The sections in their order, and the todos as a flat list ordered by section, parent and position.
@@ -1493,6 +1506,45 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
 
   /todos:
+    get:
+      tags: [Todos]
+      summary: List the todos of all projects
+      description: |
+        The todos of every project the user owns and, unless `shared=false`,
+        of every project shared with them, in no particular order. Each todo
+        also carries the position of its section and the number of its
+        direct subtasks and of the done ones among them.
+      parameters:
+        - name: done
+          in: query
+          description: "`open` (the default) lists only open todos, `all` done ones too. Other values answer 400 `invalid_request`."
+          schema: { type: string, enum: [open, all], default: open }
+        - name: shared
+          in: query
+          description: "`true` (the default) includes the projects shared with the user, `false` leaves them out. Other values answer 400 `invalid_request`."
+          schema: { type: string, enum: ["true", "false"], default: "true" }
+      responses:
+        "200":
+          description: The todos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [todos]
+                properties:
+                  todos:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/Todo"
+                        - type: object
+                          required: [sectionPosition, subtaskCount, subtaskDoneCount]
+                          properties:
+                            sectionPosition: { type: integer, description: "The position of the todo's section, -1 without one; for ordering todos across sections." }
+                            subtaskCount: { type: integer, description: "The number of the todo's direct subtasks." }
+                            subtaskDoneCount: { type: integer, description: "The number of its direct subtasks that are done." }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
     post:
       tags: [Todos]
       summary: Create a todo
@@ -2731,7 +2783,7 @@ components:
 
     Me:
       type: object
-      required: [id, email, name, slug, shareFolderId, noteCategoryId, deletionScheduledAt]
+      required: [id, email, name, slug, shareFolderId, noteCategoryId, inboxProjectId, todoPrefs, deletionScheduledAt]
       properties:
         id: { type: string }
         email: { type: string, format: email }
@@ -2739,6 +2791,15 @@ components:
         slug: { type: string }
         shareFolderId: { type: [string, "null"] }
         noteCategoryId: { type: [string, "null"] }
+        inboxProjectId: { type: [string, "null"], description: "The user's inbox todo project; null for none." }
+        todoPrefs:
+          type: object
+          required: [includeShared, showSubtasks, showCompleted]
+          description: Switches of the all-todos view on /todos.
+          properties:
+            includeShared: { type: boolean, default: true }
+            showSubtasks: { type: boolean, default: true }
+            showCompleted: { type: boolean, default: false }
         deletionScheduledAt:
           type: [string, "null"]
           format: date-time
@@ -3063,13 +3124,21 @@ components:
 
     TodoListConfig:
       type: object
-      description: The config of a `todo_list` widget. The project doesn't have to exist when the layout is saved.
-      required: [projectId, sort, count, size]
+      description: |
+        The config of a `todo_list` widget. The project doesn't have to exist
+        when the layout is saved. A config saved before `scope` existed has
+        the scope `project`, `includeShared` and `showSubtasks` on and
+        `groupByDue` off; saving writes them out.
+      required: [sort, count, size]
       additionalProperties: false
       properties:
-        projectId: { type: string, maxLength: 64, description: "A project of the widget's owner or one shared with them." }
-        includeSubprojects: { type: boolean, description: "Also list the open todos of every subproject." }
-        sort: { type: string, enum: [manual, due, priority, created], description: "The order of siblings at every level; subtasks stay below their parent." }
+        scope: { type: string, enum: [project, all], default: project, description: "`project` lists one project, `all` every project the owner can open." }
+        projectId: { type: string, maxLength: 64, description: "Required with the scope `project`, dropped with `all`: a project of the widget's owner or one shared with them." }
+        includeSubprojects: { type: boolean, description: "With the scope `project`: also list the open todos of every subproject." }
+        includeShared: { type: boolean, default: true, description: "With the scope `all`: also list the todos of projects shared with the owner." }
+        showSubtasks: { type: boolean, default: true, description: "List subtasks too; otherwise only top-level todos." }
+        groupByDue: { type: boolean, default: false, description: "Only with the sort `due`: list the todos flat, subtasks placed by their own due date, for grouping into overdue, scheduled and no date in the browser." }
+        sort: { type: string, enum: [manual, due, priority, created], description: "The order of siblings at every level; subtasks stay below their parent unless grouped by due date." }
         count: { type: integer, minimum: 1, maximum: 100, description: "The number of rows, subtasks included." }
         title: { type: [string, "null"], maxLength: 200 }
         size: { type: string, enum: [S, M, L] }
@@ -3081,8 +3150,8 @@ components:
         below their parent. Its owner gets `{"missing": true}` when the
         project doesn't exist or they no longer have access to it; anyone
         else doesn't get the widget then. Anyone but the widget's owner gets
-        only `depth`, `title`, `priority`, `due` and `projectTitle` of each
-        row.
+        only `depth`, `title`, `priority`, `due`, `projectTitle` and `parents`
+        of each row, and no `projectTitle` with the scope `all`.
       oneOf:
         - type: object
           required: [missing]
@@ -3091,6 +3160,7 @@ components:
         - type: object
           required: [todos]
           properties:
+            canAdd: { type: boolean, description: "Only for the widget's owner: whether they may add todos in the list." }
             todos:
               type: array
               items:
@@ -3099,7 +3169,11 @@ components:
                 properties:
                   id: { type: string, description: "Only for the widget's owner." }
                   projectId: { type: string, description: "Only for the widget's owner." }
-                  projectTitle: { type: string, description: "Only when the list includes subprojects." }
+                  projectTitle: { type: string, description: "Only when the list includes subprojects, or for the owner with the scope `all`." }
+                  parents:
+                    type: array
+                    items: { type: string }
+                    description: Only when grouped by due date, for a subtask, the titles of its parents, top first.
                   depth: { type: integer, minimum: 0, description: "0 for a top-level todo." }
                   title: { type: string }
                   priority: { type: string, enum: [urgent, high, normal, low] }

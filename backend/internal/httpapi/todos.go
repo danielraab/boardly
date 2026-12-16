@@ -226,6 +226,40 @@ func (a *api) listProjectTodos(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// allTodos is the answer to GET /api/todos.
+type allTodos struct {
+	Todos []todos.ListedTodo `json:"todos"`
+}
+
+// listAllTodos lists the todos of every project the user can open: their own
+// and, unless shared=false, those shared with them.
+func (a *api) listAllTodos(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	var recent bool
+	switch q.Get("done") {
+	case "", "open":
+	case "recent":
+		recent = true
+	default:
+		return invalid("invalid_request", "done must be open or recent")
+	}
+	shared := true
+	switch q.Get("shared") {
+	case "", "true":
+	case "false":
+		shared = false
+	default:
+		return invalid("invalid_request", "shared must be true or false")
+	}
+	user, _ := CurrentUser(r.Context())
+	_, list, err := a.todos.AllTodos(r.Context(), user.ID, shared, recent)
+	if err != nil {
+		return err
+	}
+	WriteJSON(w, http.StatusOK, allTodos{Todos: list})
+	return nil
+}
+
 func (a *api) createTodoSection(w http.ResponseWriter, r *http.Request) error {
 	body, err := decodeFields(r, maxBodyBytes, invalid("invalid_request", "The request body is too large"))
 	if err != nil {

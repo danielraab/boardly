@@ -40,6 +40,12 @@ export function signedIn(user: Partial<User> = {}): MockResponse {
 			slug: "ann",
 			shareFolderId: null,
 			noteCategoryId: null,
+			inboxProjectId: null,
+			todoPrefs: {
+				includeShared: true,
+				showSubtasks: true,
+				showCompleted: false,
+			},
 			passkeyEnrollmentUntil: null,
 			deletionScheduledAt: null,
 			deletionWindowUntil: null,

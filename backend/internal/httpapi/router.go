@@ -176,6 +176,7 @@ func (a *api) mainAPI(db Pinger) *routeMux {
 	mux.Handle("POST /api/todo-sections", a.requireUser(a.createTodoSection))
 	mux.Handle("PATCH /api/todo-sections/{id}", a.requireUser(a.updateTodoSection))
 	mux.Handle("DELETE /api/todo-sections/{id}", a.requireUser(a.deleteTodoSection))
+	mux.Handle("GET /api/todos", a.requireUser(a.listAllTodos))
 	mux.Handle("POST /api/todos", a.requireUser(a.createTodo))
 	mux.Handle("GET /api/todos/{id}", a.requireUser(a.getTodo))
 	mux.Handle("PATCH /api/todos/{id}", a.requireUser(a.updateTodo))

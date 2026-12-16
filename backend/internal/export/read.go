@@ -95,8 +95,8 @@ func (r reader) each(query string, scan func(*sql.Rows) error) error {
 func (r reader) profile(doc *Document) error {
 	p := &doc.Profile
 	err := r.q.QueryRowContext(r.ctx,
-		`SELECT email, name, slug, created_at, share_folder_id, note_category_id FROM users WHERE id = ?`, r.userID,
-	).Scan(&p.Email, &p.Name, &p.Slug, &p.CreatedAt, &p.DefaultFolderID, &p.DefaultNoteCategoryID)
+		`SELECT email, name, slug, created_at, share_folder_id, note_category_id, inbox_project_id FROM users WHERE id = ?`, r.userID,
+	).Scan(&p.Email, &p.Name, &p.Slug, &p.CreatedAt, &p.DefaultFolderID, &p.DefaultNoteCategoryID, &p.InboxProjectID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNoUser
 	}

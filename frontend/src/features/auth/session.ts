@@ -7,6 +7,13 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { ApiError, api, setUnauthorizedHandler } from "#/lib/api";
 
+/** The switches of the all-todos view on /todos, saved on the account. */
+export type TodoPrefs = {
+	includeShared: boolean;
+	showSubtasks: boolean;
+	showCompleted: boolean;
+};
+
 export type User = {
 	id: string;
 	email: string;
@@ -16,6 +23,10 @@ export type User = {
 	/** Default folder of the "Save link" page, or null for the root. */
 	shareFolderId: string | null;
 	noteCategoryId: string | null;
+	/** The user's inbox, one of their own todo projects, or null. */
+	inboxProjectId: string | null;
+	/** The switches of the all-todos view. */
+	todoPrefs: TodoPrefs;
 	/** End of the passkey enrollment window (RFC 3339), or null when none is open. */
 	passkeyEnrollmentUntil: string | null;
 	/** When the account will be deleted (RFC 3339), or null when no deletion is scheduled. */

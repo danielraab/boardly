@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryButton, secondaryButton } from "#/components/buttonStyles";
 import type { Due, Priority } from "./api";
@@ -8,15 +8,27 @@ import { DuePicker, PriorityPicker } from "./parts";
 const chip =
 	"inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-muted hover:bg-paper hover:text-ink";
 
+/** A select next to the due date and priority buttons, such as the project. */
+export const quickAddSelect =
+	"min-w-0 max-w-full truncate rounded-md border border-line bg-transparent py-1 pr-1 pl-2 text-xs text-ink hover:bg-paper";
+
 /**
  * The inline form that adds todos: Enter adds one and keeps the form open
- * and empty for the next, Escape and "Cancel" close it.
+ * and empty for the next, Escape and "Cancel" close it. extra goes next to
+ * the due date and priority, such as a project choice; without ready "Add"
+ * is disabled.
  */
 export function QuickAddForm({
 	onAdd,
 	onClose,
 	indent = 0,
+	extra,
+	ready = true,
+	failedText,
 }: {
+	extra?: ReactNode;
+	ready?: boolean;
+	failedText?: string;
 	onAdd: (fields: {
 		title: string;
 		due: Due | null;
@@ -35,7 +47,7 @@ export function QuickAddForm({
 
 	async function onSubmit(event: FormEvent) {
 		event.preventDefault();
-		if (!trimmed || pending) return;
+		if (!trimmed || pending || !ready) return;
 		setPending(true);
 		setFailed(false);
 		try {
@@ -79,25 +91,28 @@ export function QuickAddForm({
 					onChange={setPriority}
 					triggerClassName={chip}
 				/>
-				<span className="flex-1" />
-				<button
-					type="button"
-					className={`${secondaryButton} !py-1 text-sm`}
-					onClick={onClose}
-				>
-					{t("todos.cancel")}
-				</button>
-				<button
-					type="submit"
-					className={`${primaryButton} !py-1 text-sm`}
-					disabled={!trimmed || pending}
-				>
-					{t("todos.quickAdd.add")}
-				</button>
+				{extra}
+				{/* Together, so they wrap as one to the end of the next line. */}
+				<span className="ml-auto flex gap-2">
+					<button
+						type="button"
+						className={`${secondaryButton} !py-1 text-sm`}
+						onClick={onClose}
+					>
+						{t("todos.cancel")}
+					</button>
+					<button
+						type="submit"
+						className={`${primaryButton} !py-1 text-sm`}
+						disabled={!trimmed || pending || !ready}
+					>
+						{t("todos.quickAdd.add")}
+					</button>
+				</span>
 			</div>
 			{failed && (
 				<p role="alert" className="mt-2 text-sm text-danger">
-					{t("todos.errors.addFailed")}
+					{failedText ?? t("todos.errors.addFailed")}
 				</p>
 			)}
 		</form>

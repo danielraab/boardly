@@ -1028,7 +1028,20 @@
 				"empty": "Keine offenen Todos",
 				"missing": "Dieses Projekt existiert nicht mehr",
 				"changeFailed": "Die Änderung konnte nicht gespeichert werden. Versuche es erneut.",
-				"changedElsewhere": "Dieses Todo wurde anderswo geändert. Die Liste zeigt jetzt seinen aktuellen Stand."
+				"changedElsewhere": "Dieses Todo wurde anderswo geändert. Die Liste zeigt jetzt seinen aktuellen Stand.",
+				"scopeLabel": "Anzeigen",
+				"scope": {
+					"project": "Ein Projekt",
+					"all": "Alle Projekte"
+				},
+				"sharedLabel": "Geteilte Projekte einbeziehen",
+				"subtasksLabel": "Unteraufgaben anzeigen",
+				"groupLabel": "Nach Fälligkeit gruppieren",
+				"groupHint": "Zeigt zuerst überfällige Todos, dann die für heute, morgen und später, dann die ohne Datum. Verfügbar mit der Sortierung „Fälligkeit“.",
+				"add": "Todo hinzufügen",
+				"addFailed": "Das Todo konnte nicht gespeichert werden. Versuche es noch einmal.",
+				"addProject": "Projekt",
+				"chooseProject": "Projekt wählen"
 			},
 			"media": {
 				"name": "Medien",
@@ -1103,7 +1116,8 @@
 		"mode": "Was speichern",
 		"modes": {
 			"link": "Link",
-			"note": "Notiz"
+			"note": "Notiz",
+			"todo": "Todo"
 		},
 		"note": {
 			"title": "Notiz speichern",
@@ -1120,6 +1134,21 @@
 			"saveAnother": "Etwas anderes speichern",
 			"categoryGone": "Diese Kategorie gibt es nicht mehr. Wähle eine andere.",
 			"tooLarge": "Der Text ist zu lang für eine Notiz."
+		},
+		"todo": {
+			"title": "Todo speichern",
+			"intro": "Füge einem deiner Projekte ein Todo hinzu.",
+			"titleLabel": "Titel",
+			"descriptionLabel": "Beschreibung (optional)",
+			"project": "Projekt",
+			"chooseProject": "Projekt wählen",
+			"needProject": "Todos gehören zu einem Projekt. Lege zuerst eines an.",
+			"openTodos": "Todos öffnen",
+			"savedTitle": "Todo gespeichert",
+			"savedText": "Es ist jetzt in „{{project}}“.",
+			"open": "Todo öffnen",
+			"saveAnother": "Etwas anderes speichern",
+			"saveFailed": "Das Todo konnte nicht gespeichert werden. Versuche es noch einmal."
 		}
 	},
 	"symbols": {
@@ -1911,6 +1940,32 @@
 		"readOnly": "Du kannst dieses Projekt nur ansehen",
 		"sharedBy": "Geteilt von {{name}}",
 		"repeats": "Wiederholt sich",
-		"repeatsTooltip": "Wiederholt sich in einer anderen App. Hake es dort ab."
+		"repeatsTooltip": "Wiederholt sich in einer anderen App. Hake es dort ab.",
+		"inbox": {
+			"label": "Eingang",
+			"set": "Als Eingang festlegen",
+			"remove": "Nicht mehr als Eingang",
+			"failed": "Der Eingang konnte nicht geändert werden. Versuche es noch einmal."
+		},
+		"all": {
+			"title": "Alle Todos",
+			"includeShared": "Geteilte einbeziehen",
+			"showSubtasks": "Unteraufgaben anzeigen",
+			"showRecent": "Kürzlich erledigte",
+			"empty": "Keine offenen Todos",
+			"project": "Projekt",
+			"chooseProject": "Projekt wählen",
+			"needProject": "Todos gehören zu einem Projekt. Lege eines an, um Todos hinzuzufügen.",
+			"prefsFailed": "Die Einstellung konnte nicht gespeichert werden.",
+			"openProject": "Projekt {{title}} öffnen"
+		},
+		"groups": {
+			"overdue": "Überfällig",
+			"earlier": "Früher",
+			"today": "Heute",
+			"tomorrow": "Morgen",
+			"upcoming": "Demnächst",
+			"none": "Ohne Datum"
+		}
 	}
 }

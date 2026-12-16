@@ -498,8 +498,12 @@ describe("the todo list widget", () => {
 				{
 					kind: "todo_list",
 					config: {
+						scope: "project",
 						projectId: "home",
 						includeSubprojects: true,
+						includeShared: true,
+						showSubtasks: true,
+						groupByDue: false,
 						sort: "due",
 						count: 3,
 						title: null,
@@ -508,6 +512,208 @@ describe("the todo list widget", () => {
 					},
 				},
 			],
+		});
+	});
+
+	it("groups rows by due date with their parents in front", async () => {
+		dashboard(() => [
+			section(
+				"Work",
+				{},
+				listWidget(
+					{ scope: "all", sort: "due", groupByDue: true },
+					{
+						todos: [
+							{ ...fuelRow, depth: 0, parents: ["Mow lawn"] },
+							{ ...mowRow, projectTitle: "Home" },
+						],
+					},
+				),
+			),
+		]);
+		renderApp("/ann/home");
+		const overdue = await screen.findByText("Overdue");
+		expect(
+			within(overdue.parentElement as HTMLElement).getByText("Mow lawn ›", {
+				exact: false,
+			}),
+		).toBeInTheDocument();
+		expect(screen.getByText("No date")).toBeVisible();
+		expect(screen.queryByText("Today")).toBeNull();
+	});
+
+	it("adds a todo to the inbox from a list of all projects", async () => {
+		let loads = 0;
+		const api = dashboard(
+			() => {
+				loads++;
+				return [
+					section(
+						"Work",
+						{},
+						listWidget({ scope: "all" }, { todos: [callRow], canAdd: true }),
+					),
+				];
+			},
+			{
+				"GET /api/me": signedIn({ inboxProjectId: "garden" }),
+				"POST /api/todos": ({ body }: { body: unknown }) => ({
+					status: 201,
+					body: todo("new", body as Partial<Todo>),
+				}),
+			},
+		);
+		const { user } = renderApp("/ann/home");
+		await user.click(await screen.findByRole("button", { name: "Add todo" }));
+		expect(screen.getByRole("combobox", { name: "Project" })).toHaveValue(
+			"garden",
+		);
+		await user.type(
+			screen.getByRole("textbox", { name: "Todo name" }),
+			"Buy seeds{Enter}",
+		);
+		await waitFor(() =>
+			expect(api.callsTo("POST", "/api/todos")[0]?.body).toMatchObject({
+				projectId: "garden",
+				title: "Buy seeds",
+			}),
+		);
+		await waitFor(() => expect(loads).toBeGreaterThan(1));
+	});
+
+	it("adds to another project picked in the form and keeps it", async () => {
+		const api = dashboard(
+			() => [
+				section(
+					"Work",
+					{},
+					listWidget({ title: "Home" }, { todos: [callRow], canAdd: true }),
+				),
+			],
+			{
+				"POST /api/todos": ({ body }: { body: unknown }) => ({
+					status: 201,
+					body: todo("new", body as Partial<Todo>),
+				}),
+			},
+		);
+		const { user } = renderApp("/ann/home");
+		await user.click(await screen.findByRole("button", { name: "Add todo" }));
+		const select = await screen.findByRole("combobox", { name: "Project" });
+		await waitFor(() => expect(select).toHaveValue("home"));
+		await user.selectOptions(select, "garden");
+		const name = screen.getByRole("textbox", { name: "Todo name" });
+		await user.type(name, "Water roses{Enter}");
+		await waitFor(() =>
+			expect(api.callsTo("POST", "/api/todos")[0]?.body).toMatchObject({
+				projectId: "garden",
+				title: "Water roses",
+			}),
+		);
+		await waitFor(() => expect(name).toHaveValue(""));
+		expect(select).toHaveValue("garden");
+	});
+
+	it("asks for the project without an inbox and has no add for visitors", async () => {
+		const api = dashboard(
+			() => [
+				section(
+					"Work",
+					{},
+					listWidget({ scope: "all" }, { todos: [callRow], canAdd: true }),
+				),
+			],
+			{
+				"POST /api/todos": ({ body }: { body: unknown }) => ({
+					status: 201,
+					body: todo("new", body as Partial<Todo>),
+				}),
+			},
+		);
+		const { user } = renderApp("/ann/home");
+		await user.click(await screen.findByRole("button", { name: "Add todo" }));
+		const select = await screen.findByRole("combobox", { name: "Project" });
+		expect(
+			within(select).queryByRole("option", { name: "Errands" }),
+		).toBeNull();
+		await user.type(
+			screen.getByRole("textbox", { name: "Todo name" }),
+			"Buy seeds",
+		);
+		expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+		await user.selectOptions(select, "home");
+		await user.click(screen.getByRole("button", { name: "Add" }));
+		await waitFor(() =>
+			expect(api.callsTo("POST", "/api/todos")[0]?.body).toMatchObject({
+				projectId: "home",
+			}),
+		);
+	});
+
+	it("switches to all projects in its settings", async () => {
+		const api = dashboard(
+			() => [section("Work", {}, listWidget({}, { todos: [callRow] }))],
+			{
+				"GET /api/todos": {
+					body: {
+						todos: homeTodos
+							.filter((t) => !t.done)
+							.map((t) => ({
+								...t,
+								sectionPosition: t.sectionId ? 0 : -1,
+								subtaskCount: 0,
+								subtaskDoneCount: 0,
+							})),
+					},
+				},
+				"PUT /api/dashboards/d1/layout": ({ body }: { body: unknown }) => ({
+					body: {
+						version: 4,
+						sections: (body as { sections: Widget[] }).sections,
+					},
+				}),
+			},
+		);
+		const { user } = renderApp("/ann/home?edit=true");
+		await user.click(
+			await screen.findByRole("button", { name: /^Edit Todo list/ }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		const group = within(dialog).getByLabelText("Group by due date");
+		expect(group).toBeDisabled();
+		await user.selectOptions(within(dialog).getByLabelText("Show"), "all");
+		expect(within(dialog).queryByRole("radio")).toBeNull();
+		expect(
+			within(dialog).getByLabelText("Include shared projects"),
+		).toBeChecked();
+		await user.click(within(dialog).getByLabelText("Show subtasks"));
+		await user.selectOptions(within(dialog).getByLabelText("Sort"), "Due date");
+		expect(group).toBeEnabled();
+		await user.click(group);
+		await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+		// The draft groups the todos without subtasks.
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(await screen.findByText("No date")).toBeVisible();
+		expect(screen.queryByText(/Buy fuel/)).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Save and exit" }));
+		await waitFor(() =>
+			expect(api.callsTo("PUT", "/api/dashboards/d1/layout")).toHaveLength(1),
+		);
+		const [call] = api.callsTo("PUT", "/api/dashboards/d1/layout");
+		const saved = (call.body as { sections: { children: ContentWidget[] }[] })
+			.sections[0].children[0];
+		expect(saved.config).toEqual({
+			scope: "all",
+			includeSubprojects: false,
+			includeShared: true,
+			showSubtasks: false,
+			groupByDue: true,
+			sort: "due",
+			count: 10,
+			title: null,
+			size: "M",
+			showIfPublic: false,
 		});
 	});
 

@@ -26,12 +26,30 @@ type User struct {
 	ShareFolderID *string `json:"shareFolderId"`
 	// NoteCategoryID is the default category for new notes; nil means none.
 	NoteCategoryID *string `json:"noteCategoryId"`
+	// InboxProjectID is the user's inbox, one of their own todo projects; nil means none.
+	InboxProjectID *string `json:"inboxProjectId"`
+	// TodoPrefs are the switches of the all-todos view.
+	TodoPrefs TodoPrefs `json:"todoPrefs"`
 	// DeletionScheduledAt is when the account will be deleted; nil when no
 	// deletion is scheduled.
 	DeletionScheduledAt *time.Time `json:"deletionScheduledAt"`
 	// CreatedAt and UpdatedAt are for connected apps; the web API leaves them out.
 	CreatedAt time.Time `json:"-"`
 	UpdatedAt time.Time `json:"-"`
+}
+
+// TodoPrefs are a user's switches of the all-todos view.
+type TodoPrefs struct {
+	IncludeShared bool `json:"includeShared"`
+	ShowSubtasks  bool `json:"showSubtasks"`
+	ShowCompleted bool `json:"showCompleted"`
+}
+
+// TodoPrefsPatch lists the switches to change; nil fields stay as they are.
+type TodoPrefsPatch struct {
+	IncludeShared *bool `json:"includeShared"`
+	ShowSubtasks  *bool `json:"showSubtasks"`
+	ShowCompleted *bool `json:"showCompleted"`
 }
 
 // ErrNotFound is returned when no user matches.
@@ -45,6 +63,9 @@ var ErrInvalidFolder = errors.New("invalid folder")
 
 // ErrInvalidCategory is returned for a default category that isn't a category of the user.
 var ErrInvalidCategory = errors.New("invalid category")
+
+// ErrInvalidProject is returned for an inbox that isn't a todo project the user owns.
+var ErrInvalidProject = errors.New("invalid project")
 
 // ErrInvalidSlug, ErrSlugReserved and ErrSlugTaken are returned by SetSlug.
 var (
@@ -69,7 +90,8 @@ func NewStore(database *sql.DB) *Store {
 	return &Store{DB: database, Now: time.Now, GenerateSlug: slugs.Generate}
 }
 
-const columns = `id, email, name, slug, share_folder_id, note_category_id, created_at, updated_at, delete_after`
+const columns = `id, email, name, slug, share_folder_id, note_category_id, created_at, updated_at, delete_after,
+	inbox_project_id, todos_include_shared, todos_show_subtasks, todos_show_completed`
 
 // EnsureByEmail returns the user with the (already normalized) email,
 // creating the account first if none exists. q may be a transaction.
@@ -149,12 +171,16 @@ type Patch struct {
 	ShareFolderID **string
 	// NoteCategoryID is a category of the user; a nil *string clears it.
 	NoteCategoryID **string
+	// InboxProjectID is a todo project the user owns; a nil *string clears it.
+	InboxProjectID **string
+	// TodoPrefs changes the given switches of the all-todos view.
+	TodoPrefs *TodoPrefsPatch
 }
 
 // Update validates every field of p before writing any of them, then writes
 // them in one statement. Errors are ErrInvalidName, ErrInvalidSlug,
-// ErrSlugReserved, ErrSlugTaken, ErrInvalidFolder, ErrInvalidCategory and
-// ErrNotFound.
+// ErrSlugReserved, ErrSlugTaken, ErrInvalidFolder, ErrInvalidCategory,
+// ErrInvalidProject and ErrNotFound.
 func (s *Store) Update(ctx context.Context, id string, p Patch) (User, error) {
 	sets := []string{"updated_at = ?"}
 	args := []any{db.FormatTime(s.Now())}
@@ -200,6 +226,37 @@ func (s *Store) Update(ctx context.Context, id string, p Patch) (User, error) {
 		}
 		sets = append(sets, "note_category_id = ?")
 		args = append(args, *p.NoteCategoryID)
+	}
+	if p.InboxProjectID != nil {
+		if project := *p.InboxProjectID; project != nil {
+			var ok bool
+			err := s.DB.QueryRowContext(ctx,
+				`SELECT EXISTS (SELECT 1 FROM todo_projects WHERE id = ? AND user_id = ?)`, *project, id,
+			).Scan(&ok)
+			if err != nil {
+				return User{}, err
+			}
+			if !ok {
+				return User{}, ErrInvalidProject
+			}
+		}
+		sets = append(sets, "inbox_project_id = ?")
+		args = append(args, *p.InboxProjectID)
+	}
+	if t := p.TodoPrefs; t != nil {
+		for _, f := range []struct {
+			column string
+			value  *bool
+		}{
+			{"todos_include_shared", t.IncludeShared},
+			{"todos_show_subtasks", t.ShowSubtasks},
+			{"todos_show_completed", t.ShowCompleted},
+		} {
+			if f.value != nil {
+				sets = append(sets, f.column+" = ?")
+				args = append(args, *f.value)
+			}
+		}
 	}
 	args = append(args, id)
 	u, err := scan(s.DB.QueryRowContext(ctx,
@@ -252,9 +309,10 @@ func NormalizeName(name *string) (*string, error) {
 
 func scan(row *sql.Row) (User, error) {
 	var u User
-	var name, slug, shareFolder, noteCategory, deleteAfter sql.NullString
+	var name, slug, shareFolder, noteCategory, deleteAfter, inbox sql.NullString
 	var created, updated string
-	if err := row.Scan(&u.ID, &u.Email, &name, &slug, &shareFolder, &noteCategory, &created, &updated, &deleteAfter); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &name, &slug, &shareFolder, &noteCategory, &created, &updated, &deleteAfter,
+		&inbox, &u.TodoPrefs.IncludeShared, &u.TodoPrefs.ShowSubtasks, &u.TodoPrefs.ShowCompleted); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return User{}, ErrNotFound
 		}
@@ -276,6 +334,9 @@ func scan(row *sql.Row) (User, error) {
 	}
 	if noteCategory.Valid {
 		u.NoteCategoryID = &noteCategory.String
+	}
+	if inbox.Valid {
+		u.InboxProjectID = &inbox.String
 	}
 	if deleteAfter.Valid {
 		t, err := db.ParseTime(deleteAfter.String)

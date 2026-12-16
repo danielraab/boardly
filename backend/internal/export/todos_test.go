@@ -37,10 +37,16 @@ func TestDocumentTodos(t *testing.T) {
 	if _, err := ts.CreateProject(f.ctx, f.bob.ID, todos.NewProject{Title: "Bob's"}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.db.Exec(`UPDATE users SET inbox_project_id = ?, todos_show_completed = 1 WHERE id = ?`, home.ID, f.ann.ID); err != nil {
+		t.Fatal(err)
+	}
 
 	doc, err := f.s.Document(f.ctx, f.ann.ID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if p := doc.Profile.InboxProjectID; p == nil || *p != home.ID {
+		t.Errorf("inbox = %v, want Home", p)
 	}
 	if len(doc.TodoProjects) != 1 || doc.TodoProjects[0].ID != home.ID || *doc.TodoProjects[0].Color != "teal" {
 		t.Errorf("projects = %+v", doc.TodoProjects)
@@ -64,7 +70,7 @@ func TestDocumentTodos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, left := range []string{"showCompleted", "prefs", `"board"`, "Bob's", `"version"` + ":1,"} {
+	for _, left := range []string{"showCompleted", "includeShared", "todoPrefs", "prefs", `"board"`, "Bob's", `"version"` + ":1,"} {
 		if strings.Contains(string(raw), left) {
 			t.Errorf("document contains %s", left)
 		}
@@ -173,7 +179,7 @@ func TestDocumentNoteCalendar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Version != 5 {
+	if doc.Version != 6 {
 		t.Errorf("version %d", doc.Version)
 	}
 	for _, n := range doc.Notes {

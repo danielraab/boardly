@@ -9,6 +9,7 @@ import (
 	"boardly/internal/dbtest"
 	"boardly/internal/favourites"
 	"boardly/internal/notes"
+	"boardly/internal/todos"
 )
 
 func ptr(s string) *string { return &s }
@@ -312,5 +313,71 @@ func TestNoteCategory(t *testing.T) {
 	}
 	if got, err := set(nil); err != nil || got.NoteCategoryID != nil {
 		t.Fatalf("clear: got %+v, %v", got, err)
+	}
+}
+
+func TestInboxProject(t *testing.T) {
+	s := NewStore(dbtest.Open(t))
+	ctx := context.Background()
+	ts := todos.NewStore(s.DB)
+	ann, _ := s.EnsureByEmail(ctx, s.DB, "ann@example.org")
+	bob, _ := s.EnsureByEmail(ctx, s.DB, "bob@example.org")
+	set := func(id *string) (User, error) { return s.Update(ctx, ann.ID, Patch{InboxProjectID: &id}) }
+
+	if ann.InboxProjectID != nil {
+		t.Fatalf("new user: inboxProjectId = %v, want nil", *ann.InboxProjectID)
+	}
+	home, _ := ts.CreateProject(ctx, ann.ID, todos.NewProject{Title: "Home"})
+	errands, _ := ts.CreateProject(ctx, ann.ID, todos.NewProject{Title: "Errands", ParentID: &home.ID})
+	if got, err := set(&home.ID); err != nil || got.InboxProjectID == nil || *got.InboxProjectID != home.ID {
+		t.Fatalf("own project: got %+v, %v", got, err)
+	}
+	if got, err := set(&errands.ID); err != nil || *got.InboxProjectID != errands.ID {
+		t.Fatalf("replace: got %+v, %v", got, err)
+	}
+
+	club, _ := ts.CreateProject(ctx, bob.ID, todos.NewProject{Title: "Club"})
+	if _, err := s.DB.ExecContext(ctx,
+		`INSERT INTO shares (id, owner_id, todo_project_id, user_id, level, created_at) VALUES ('s1', ?, ?, ?, 'edit', '2026-01-01T00:00:00Z')`,
+		bob.ID, club.ID, ann.ID); err != nil {
+		t.Fatal(err)
+	}
+	for name, id := range map[string]string{"shared with her": club.ID, "unknown": "nope"} {
+		if _, err := set(&id); !errors.Is(err, ErrInvalidProject) {
+			t.Fatalf("%s: err = %v, want ErrInvalidProject", name, err)
+		}
+	}
+	if u, _ := s.Get(ctx, ann.ID); u.InboxProjectID == nil || *u.InboxProjectID != errands.ID {
+		t.Fatalf("rejected value changed the setting: %+v", u)
+	}
+
+	// Deleting the parent deletes Errands with it and clears the inbox.
+	if err := ts.DeleteProject(ctx, ann.ID, home.ID); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := s.Get(ctx, ann.ID); u.InboxProjectID != nil {
+		t.Fatalf("after deleting the parent: inboxProjectId = %v, want nil", *u.InboxProjectID)
+	}
+
+	work, _ := ts.CreateProject(ctx, ann.ID, todos.NewProject{Title: "Work"})
+	if _, err := set(&work.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := set(nil); err != nil || got.InboxProjectID != nil {
+		t.Fatalf("clear: got %+v, %v", got, err)
+	}
+}
+
+func TestTodoPrefs(t *testing.T) {
+	s := NewStore(dbtest.Open(t))
+	ctx := context.Background()
+	ann, _ := s.EnsureByEmail(ctx, s.DB, "ann@example.org")
+	if want := (TodoPrefs{IncludeShared: true, ShowSubtasks: true}); ann.TodoPrefs != want {
+		t.Fatalf("defaults = %+v, want %+v", ann.TodoPrefs, want)
+	}
+	off := false
+	got, err := s.Update(ctx, ann.ID, Patch{TodoPrefs: &TodoPrefsPatch{ShowSubtasks: &off}})
+	if want := (TodoPrefs{IncludeShared: true}); err != nil || got.TodoPrefs != want {
+		t.Fatalf("change one: %+v, %v", got.TodoPrefs, err)
 	}
 }

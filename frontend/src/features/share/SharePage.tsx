@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { BookmarkCheck, NotebookPen, Plus } from "lucide-react";
+import { BookmarkCheck, ListChecks, NotebookPen, Plus } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryButton, secondaryButton } from "#/components/buttonStyles";
@@ -40,6 +40,21 @@ import {
 } from "#/features/notes/categories/CategoryDialog";
 import { CategoryPicker } from "#/features/notes/categories/CategoryPicker";
 import { categoryPath } from "#/features/notes/categories/tree";
+import { docFromText } from "#/features/notes/document/fromText";
+import {
+	allTodosQueryKey,
+	createTodo,
+	type Due,
+	MAX_TODO_TITLE,
+	type Priority,
+	todoProjectsQueryKey,
+	todoProjectsQueryOptions,
+} from "#/features/todos/api";
+import { DuePicker, PriorityPicker } from "#/features/todos/parts";
+import {
+	addTargets,
+	TargetProjectSelect,
+} from "#/features/todos/TargetProjectSelect";
 import { ApiError } from "#/lib/api";
 import { usePageTitle } from "#/lib/usePageTitle";
 import {
@@ -48,6 +63,7 @@ import {
 	sharedLink,
 	sharedMode,
 	sharedNote,
+	sharedTodo,
 } from "./sharedLink";
 
 /** The user's default folder while it still exists, otherwise the root. */
@@ -69,7 +85,22 @@ function defaultCategory(
 /** What was saved, for the confirmation. */
 type Saved =
 	| { mode: "link"; folder: string }
-	| { mode: "note"; id: string; category: string | null };
+	| { mode: "note"; id: string; category: string | null }
+	| { mode: "todo"; id: string; projectId: string; project: string };
+
+const pageTitle = {
+	link: "share.title",
+	note: "share.note.title",
+	todo: "share.todo.title",
+} as const;
+const pageIntro = {
+	link: "share.intro",
+	note: "share.note.intro",
+	todo: "share.todo.intro",
+} as const;
+
+const chip =
+	"inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 py-1.5 text-sm text-ink";
 
 /**
  * "Save link" and "Save note": a form for a new link or note, prefilled from
@@ -86,7 +117,7 @@ export function SharePage({ shared }: { shared: ShareParams }) {
 	const { data: me } = useMe();
 
 	const [mode, setMode] = useState<ShareMode>(() => sharedMode(shared));
-	usePageTitle(t(mode === "note" ? "share.note.title" : "share.title"));
+	usePageTitle(t(pageTitle[mode]));
 
 	const [initial] = useState(() => sharedLink(shared));
 	const [url, setUrl] = useState(initial.url);
@@ -100,6 +131,23 @@ export function SharePage({ shared }: { shared: ShareParams }) {
 	const [chosenCategory, setChosenCategory] = useState<{
 		id: string | null;
 	} | null>(null);
+
+	const projects = useQuery({
+		...todoProjectsQueryOptions,
+		enabled: mode === "todo",
+	});
+	const [initialTodo] = useState(() => sharedTodo(shared));
+	const [todoTitle, setTodoTitle] = useState(initialTodo.title);
+	const [todoDescription, setTodoDescription] = useState(
+		initialTodo.description,
+	);
+	const [todoDue, setTodoDue] = useState<Due | null>(null);
+	const [todoPriority, setTodoPriority] = useState<Priority>("normal");
+	const [chosenProject, setChosenProject] = useState<string | null>(null);
+	const targets = addTargets(projects.data ?? []);
+	const inbox = me?.inboxProjectId ?? null;
+	const projectId =
+		chosenProject ?? (targets.some((p) => p.id === inbox) ? inbox : null);
 
 	// The dialogs for a new folder or category, inside the chosen one.
 	const [newFolder, setNewFolder] = useState<NodeDialogTarget | null>(null);
@@ -176,10 +224,45 @@ export function SharePage({ shared }: { shared: ShareParams }) {
 		},
 	});
 
-	const pending = saveLink.isPending || saveNote.isPending;
+	const saveTodo = useMutation({
+		mutationFn: (target: string) =>
+			createTodo({
+				projectId: target,
+				title: todoTitle.trim(),
+				due: todoDue,
+				priority: todoPriority,
+				description: todoDescription.trim()
+					? docFromText(todoDescription)
+					: null,
+			}),
+		onSuccess: (todo) => {
+			setSaved({
+				mode: "todo",
+				id: todo.id,
+				projectId: todo.projectId,
+				project:
+					projects.data?.find((p) => p.id === todo.projectId)?.title ?? "",
+			});
+			void queryClient.invalidateQueries({ queryKey: todoProjectsQueryKey });
+			void queryClient.invalidateQueries({ queryKey: allTodosQueryKey });
+		},
+		onError: () => {
+			void queryClient.invalidateQueries({ queryKey: todoProjectsQueryKey });
+			setProblem(t("share.todo.saveFailed"));
+		},
+	});
+
+	const pending =
+		saveLink.isPending || saveNote.isPending || saveTodo.isPending;
 
 	function onSubmit(event: FormEvent) {
 		event.preventDefault();
+		if (mode === "todo") {
+			if (!projectId || todoTitle.trim() === "") return;
+			setProblem(null);
+			saveTodo.mutate(projectId);
+			return;
+		}
 		if (mode === "note") {
 			setProblem(null);
 			saveNote.mutate();
@@ -216,6 +299,11 @@ export function SharePage({ shared }: { shared: ShareParams }) {
 		setTags([]);
 		setNoteTitle("");
 		setNoteText("");
+		setTodoTitle("");
+		setTodoDescription("");
+		setTodoDue(null);
+		setTodoPriority("normal");
+		setChosenProject(null);
 		setProblem(null);
 		setSaved(null);
 		// Drop the shared values, so a reload doesn't prefill them again.
@@ -275,18 +363,46 @@ export function SharePage({ shared }: { shared: ShareParams }) {
 		);
 	}
 
+	if (saved?.mode === "todo") {
+		return (
+			<Confirmation
+				icon={
+					<ListChecks
+						className="mx-auto size-8 text-ink"
+						strokeWidth={1.75}
+						aria-hidden
+					/>
+				}
+				title={t("share.todo.savedTitle")}
+				text={t("share.todo.savedText", { project: saved.project })}
+				open={
+					<Link
+						to="/todos/$projectId"
+						params={{ projectId: saved.projectId }}
+						search={{ todo: saved.id }}
+						className={primaryButton}
+					>
+						{t("share.todo.open")}
+					</Link>
+				}
+				another={t("share.todo.saveAnother")}
+				onAnother={saveAnother}
+			/>
+		);
+	}
+
+	const noTargets = mode === "todo" && projects.isSuccess && !targets.length;
+
 	return (
 		<section className={`${focusPage} py-12`}>
 			<h1 className="text-3xl font-semibold tracking-tight">
-				{t(mode === "note" ? "share.note.title" : "share.title")}
+				{t(pageTitle[mode])}
 			</h1>
-			<p className="mt-2 text-muted">
-				{t(mode === "note" ? "share.note.intro" : "share.intro")}
-			</p>
+			<p className="mt-2 text-muted">{t(pageIntro[mode])}</p>
 			<fieldset className="mt-6">
 				<legend className="sr-only">{t("share.mode")}</legend>
 				<div className="inline-flex rounded-lg border border-line p-0.5 text-sm">
-					{(["link", "note"] as const).map((option) => (
+					{(["link", "note", "todo"] as const).map((option) => (
 						<label
 							key={option}
 							className="cursor-pointer rounded-md px-4 py-1.5 font-medium text-muted has-[:checked]:bg-ink has-[:checked]:text-paper has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent"
@@ -304,93 +420,169 @@ export function SharePage({ shared }: { shared: ShareParams }) {
 					))}
 				</div>
 			</fieldset>
-			<form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
-				{mode === "link" ? (
-					<LinkFields
-						url={url}
-						onUrlChange={setUrl}
-						title={title}
-						onTitleChange={setTitle}
-						tags={tags}
-						onTagsChange={setTags}
-						folder={{
-							value: folderId,
-							onChange: setChosenFolder,
-							action: (
-								<NewButton disabled={!root} onClick={openNewFolder}>
-									{t("share.newFolder")}
-								</NewButton>
-							),
-						}}
-						hint
-					/>
-				) : (
-					<>
-						<div>
-							<label
-								htmlFor="share-note-title"
-								className="block text-sm font-medium"
-							>
-								{t("share.note.titleLabel")}
-							</label>
-							<input
-								id="share-note-title"
-								value={noteTitle}
-								maxLength={MAX_NOTE_TITLE}
-								onChange={(e) => setNoteTitle(e.target.value)}
-								className={textInput}
-							/>
-						</div>
-						<div>
-							<label
-								htmlFor="share-note-text"
-								className="block text-sm font-medium"
-							>
-								{t("share.note.textLabel")}
-							</label>
-							<textarea
-								id="share-note-text"
-								rows={6}
-								value={noteText}
-								onChange={(e) => setNoteText(e.target.value)}
-								className={`${textInput} resize-y`}
-							/>
-						</div>
-						<CategoryPicker
-							id="share-note-category"
-							label={t("share.note.category")}
-							emptyLabel={t("share.note.noCategory")}
-							value={categoryId}
-							onChange={(id) => setChosenCategory({ id })}
-						/>
-						<NewButton
-							disabled={categories.isPending}
-							onClick={() => setNewCategory({ parentId: categoryId })}
-						>
-							{t("share.note.newCategory")}
-						</NewButton>
-					</>
-				)}
-				{problem && (
-					<p role="alert" className="text-sm text-danger">
-						{problem}
-					</p>
-				)}
-				<div className="flex justify-end gap-3 pt-2">
-					<Link to="/" className={secondaryButton}>
-						{t("favourites.dialog.cancel")}
+			{noTargets ? (
+				<div className="mt-6 rounded-lg border border-dashed border-line px-5 py-6">
+					<p className="text-muted">{t("share.todo.needProject")}</p>
+					<Link to="/todos" className={`${primaryButton} mt-4`}>
+						{t("share.todo.openTodos")}
 					</Link>
-					<button
-						type="submit"
-						className={primaryButton}
-						disabled={pending || (mode === "link" && !root)}
-					>
-						{pending
-							? t("favourites.dialog.saving")
-							: t("favourites.dialog.save")}
-					</button>
 				</div>
-			</form>
+			) : (
+				<form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
+					{mode === "todo" ? (
+						<>
+							<div>
+								<label
+									htmlFor="share-todo-title"
+									className="block text-sm font-medium"
+								>
+									{t("share.todo.titleLabel")}
+								</label>
+								<input
+									id="share-todo-title"
+									value={todoTitle}
+									maxLength={MAX_TODO_TITLE}
+									required
+									onChange={(e) => setTodoTitle(e.target.value)}
+									className={textInput}
+								/>
+							</div>
+							<div>
+								<label
+									htmlFor="share-todo-description"
+									className="block text-sm font-medium"
+								>
+									{t("share.todo.descriptionLabel")}
+								</label>
+								<textarea
+									id="share-todo-description"
+									rows={4}
+									value={todoDescription}
+									onChange={(e) => setTodoDescription(e.target.value)}
+									className={`${textInput} resize-y`}
+								/>
+							</div>
+							<div>
+								<label
+									htmlFor="share-todo-project"
+									className="block text-sm font-medium"
+								>
+									{t("share.todo.project")}
+								</label>
+								<TargetProjectSelect
+									id="share-todo-project"
+									projects={projects.data ?? []}
+									value={projectId}
+									onChange={setChosenProject}
+									label={t("share.todo.project")}
+									placeholder={t("share.todo.chooseProject")}
+									className={textInput}
+								/>
+							</div>
+							<div className="flex flex-wrap gap-2">
+								<DuePicker
+									value={todoDue}
+									onChange={setTodoDue}
+									triggerClassName={chip}
+								/>
+								<PriorityPicker
+									value={todoPriority}
+									onChange={setTodoPriority}
+									triggerClassName={chip}
+								/>
+							</div>
+						</>
+					) : mode === "link" ? (
+						<LinkFields
+							url={url}
+							onUrlChange={setUrl}
+							title={title}
+							onTitleChange={setTitle}
+							tags={tags}
+							onTagsChange={setTags}
+							folder={{
+								value: folderId,
+								onChange: setChosenFolder,
+								action: (
+									<NewButton disabled={!root} onClick={openNewFolder}>
+										{t("share.newFolder")}
+									</NewButton>
+								),
+							}}
+							hint
+						/>
+					) : (
+						<>
+							<div>
+								<label
+									htmlFor="share-note-title"
+									className="block text-sm font-medium"
+								>
+									{t("share.note.titleLabel")}
+								</label>
+								<input
+									id="share-note-title"
+									value={noteTitle}
+									maxLength={MAX_NOTE_TITLE}
+									onChange={(e) => setNoteTitle(e.target.value)}
+									className={textInput}
+								/>
+							</div>
+							<div>
+								<label
+									htmlFor="share-note-text"
+									className="block text-sm font-medium"
+								>
+									{t("share.note.textLabel")}
+								</label>
+								<textarea
+									id="share-note-text"
+									rows={6}
+									value={noteText}
+									onChange={(e) => setNoteText(e.target.value)}
+									className={`${textInput} resize-y`}
+								/>
+							</div>
+							<CategoryPicker
+								id="share-note-category"
+								label={t("share.note.category")}
+								emptyLabel={t("share.note.noCategory")}
+								value={categoryId}
+								onChange={(id) => setChosenCategory({ id })}
+							/>
+							<NewButton
+								disabled={categories.isPending}
+								onClick={() => setNewCategory({ parentId: categoryId })}
+							>
+								{t("share.note.newCategory")}
+							</NewButton>
+						</>
+					)}
+					{problem && (
+						<p role="alert" className="text-sm text-danger">
+							{problem}
+						</p>
+					)}
+					<div className="flex justify-end gap-3 pt-2">
+						<Link to="/" className={secondaryButton}>
+							{t("favourites.dialog.cancel")}
+						</Link>
+						<button
+							type="submit"
+							className={primaryButton}
+							disabled={
+								pending ||
+								(mode === "link" && !root) ||
+								(mode === "todo" && (!projectId || todoTitle.trim() === ""))
+							}
+						>
+							{pending
+								? t("favourites.dialog.saving")
+								: t("favourites.dialog.save")}
+						</button>
+					</div>
+				</form>
+			)}
 			{/* Outside the form: React events bubble through portals, so a
 			    dialog's submit inside it would also submit this form. */}
 			<NodeDialog

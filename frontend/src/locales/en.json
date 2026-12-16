@@ -1028,7 +1028,20 @@
 				"empty": "No open todos",
 				"missing": "This project no longer exists",
 				"changeFailed": "The change couldn't be saved. Try again.",
-				"changedElsewhere": "This todo was changed elsewhere. The list now shows its current state."
+				"changedElsewhere": "This todo was changed elsewhere. The list now shows its current state.",
+				"scopeLabel": "Show",
+				"scope": {
+					"project": "One project",
+					"all": "All projects"
+				},
+				"sharedLabel": "Include shared projects",
+				"subtasksLabel": "Show subtasks",
+				"groupLabel": "Group by due date",
+				"groupHint": "Shows overdue todos first, then those due today, tomorrow and later, then those without a date. Available with the sort “Due date”.",
+				"add": "Add todo",
+				"addFailed": "The todo couldn't be saved. Try again.",
+				"addProject": "Project",
+				"chooseProject": "Choose a project"
 			},
 			"media": {
 				"name": "Media",
@@ -1103,7 +1116,8 @@
 		"mode": "What to save",
 		"modes": {
 			"link": "Link",
-			"note": "Note"
+			"note": "Note",
+			"todo": "Todo"
 		},
 		"note": {
 			"title": "Save note",
@@ -1120,6 +1134,21 @@
 			"saveAnother": "Save something else",
 			"categoryGone": "This category no longer exists. Choose another one.",
 			"tooLarge": "The text is too long for a note."
+		},
+		"todo": {
+			"title": "Save todo",
+			"intro": "Add a todo to one of your projects.",
+			"titleLabel": "Title",
+			"descriptionLabel": "Description (optional)",
+			"project": "Project",
+			"chooseProject": "Choose a project",
+			"needProject": "Todos go into a project. Create one first.",
+			"openTodos": "Open todos",
+			"savedTitle": "Todo saved",
+			"savedText": "It's now in “{{project}}”.",
+			"open": "Open todo",
+			"saveAnother": "Save something else",
+			"saveFailed": "The todo couldn't be saved. Try again."
 		}
 	},
 	"symbols": {
@@ -1911,6 +1940,32 @@
 		"readOnly": "You can only view this project",
 		"sharedBy": "Shared by {{name}}",
 		"repeats": "Repeats",
-		"repeatsTooltip": "Repeats in another app. Tick it off there."
+		"repeatsTooltip": "Repeats in another app. Tick it off there.",
+		"inbox": {
+			"label": "Inbox",
+			"set": "Set as inbox",
+			"remove": "Remove as inbox",
+			"failed": "The inbox couldn't be changed. Try again."
+		},
+		"all": {
+			"title": "All todos",
+			"includeShared": "Include shared",
+			"showSubtasks": "Show subtasks",
+			"showRecent": "Recently completed",
+			"empty": "No open todos",
+			"project": "Project",
+			"chooseProject": "Choose a project",
+			"needProject": "Todos go into a project. Create one to add todos.",
+			"prefsFailed": "The setting couldn't be saved.",
+			"openProject": "Open project {{title}}"
+		},
+		"groups": {
+			"overdue": "Overdue",
+			"earlier": "Earlier",
+			"today": "Today",
+			"tomorrow": "Tomorrow",
+			"upcoming": "Upcoming",
+			"none": "No date"
+		}
 	}
 }

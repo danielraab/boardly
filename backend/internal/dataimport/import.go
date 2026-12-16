@@ -884,8 +884,8 @@ func (r *run) importDashboards(q db.Querier) error {
 	return nil
 }
 
-// setDefaults sets the default folder and category from the file when the
-// user has none and the file's default was imported or matched.
+// setDefaults sets the default folder and category and the inbox from the
+// file when the user has none and the file's default was imported or matched.
 func (r *run) setDefaults(q db.Querier) error {
 	set := func(column string, part bool, fileID *string) error {
 		if !part || fileID == nil {
@@ -902,7 +902,10 @@ func (r *run) setDefaults(q db.Querier) error {
 	if err := set("share_folder_id", r.opts.Parts.Favourites, r.doc.Profile.DefaultFolderID); err != nil {
 		return err
 	}
-	return set("note_category_id", r.opts.Parts.Notes, r.doc.Profile.DefaultNoteCategoryID)
+	if err := set("note_category_id", r.opts.Parts.Notes, r.doc.Profile.DefaultNoteCategoryID); err != nil {
+		return err
+	}
+	return set("inbox_project_id", r.opts.Parts.Todos, r.doc.Profile.InboxProjectID)
 }
 
 // ParseParts reads a comma-separated list of parts; it reports false for an
