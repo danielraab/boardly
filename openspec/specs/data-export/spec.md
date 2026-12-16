@@ -41,10 +41,10 @@ Lets a signed-in user download all of their own data from Boardly in one version
 The export document SHALL be a JSON object with:
 
 - `format`: `"boardly"`,
-- `version`: `5`,
+- `version`: `6`,
 - `exportedAt`: the time of the export,
 - `withFiles`: whether the export contains the files,
-- `profile`: the email address, display name, slug, creation time, the ID of the default folder for new links and the ID of the default category for new notes,
+- `profile`: the email address, display name, slug, creation time, the ID of the default folder for new links, the ID of the default category for new notes and the ID of the inbox project (`inboxProjectId`, or `null`),
 - `favourites`: the user's favourites tree, starting at the root folder, with every folder's children in their order. A folder has its ID, title, creation and change time and children. A link has its ID, URL, title, description, tag names, preview image ID, creation and change time, and `offlineCopy`. `offlineCopy` is `null` when the link has no offline copy with an article or a screenshot. Otherwise it is an object with `capturedAt`, `title`, `article` and `screenshot`. `article` and `screenshot` are the paths of these files inside the export archive, or `null` when the copy doesn't have that part, the export has no files, or the file couldn't be read,
 - `tags`: all of the user's tags with ID, name and creation time, including tags no link uses,
 - `dashboards`: every dashboard with its ID, slug, title, whether it is the default and whether it is public, its layout settings, creation and change time, and its widgets as a tree in their order, each with ID, kind, width and configuration as stored,
@@ -59,11 +59,11 @@ The export document SHALL be a JSON object with:
 - `images`: every image the user uploaded or that was fetched as a link preview for them, with ID, source (`upload` or `preview`), content type, size, creation time, and `file`,
 - `attachments`: every attachment of the user that isn't deleted, with ID, file name, content type, size, creation time, and `file`.
 
-IDs SHALL be the IDs the Boardly API uses for the same items, so that references inside the document (default folder and category, tag names, icon and preview image IDs, widget configurations, note content, attachments, the feed of a feed item, and the project, section and parent of todo projects, sections and todos) point to items in the same document. Icons have the same shape as in the API. Times are RFC 3339 timestamps in UTC. `file` is the path of the file inside the export archive, or `null` when the export has no files or the file couldn't be read. The records of images and attachments SHALL be included also when the export has no files. The state of offline copies (pending or failed) and their pending captures SHALL NOT be exported.
+IDs SHALL be the IDs the Boardly API uses for the same items, so that references inside the document (default folder and category, inbox project, tag names, icon and preview image IDs, widget configurations, note content, attachments, the feed of a feed item, and the project, section and parent of todo projects, sections and todos) point to items in the same document. Icons have the same shape as in the API. Times are RFC 3339 timestamps in UTC. `file` is the path of the file inside the export archive, or `null` when the export has no files or the file couldn't be read. The records of images and attachments SHALL be included also when the export has no files. The state of offline copies (pending or failed) and their pending captures SHALL NOT be exported.
 
 #### Scenario: Version and format
 - **WHEN** Ann exports her data
-- **THEN** the document has `format` `"boardly"`, `version` `5` and `exportedAt` set to the time of the export
+- **THEN** the document has `format` `"boardly"`, `version` `6` and `exportedAt` set to the time of the export
 
 #### Scenario: Favourites tree with tags
 - **WHEN** Ann's tree has a folder "Dev" with the link `https://go.dev` tagged "go"
@@ -132,6 +132,14 @@ IDs SHALL be the IDs the Boardly API uses for the same items, so that references
 #### Scenario: Note from the web
 - **WHEN** Ann created "Groceries" on the web and exports her data
 - **THEN** "Groceries" has `journalStart` `null` and `calendar` `null`
+
+#### Scenario: Inbox in the profile
+- **WHEN** Ann's inbox is "Errands" and she exports her data
+- **THEN** `profile.inboxProjectId` is the ID of "Errands" in `todoProjects`
+
+#### Scenario: Todo list with all projects
+- **WHEN** Ann has a todo list widget with the scope "All projects" and exports her data
+- **THEN** its configuration in `dashboards` has the scope `all` and no project
 
 ### Requirement: Data left out of the export
 The export SHALL NOT contain passkeys, app tokens (neither their secrets nor their names), sessions, sign-in links or codes, favicons, background jobs, the state of a scheduled account deletion, feed items without a flag or a listen record of the user, the refresh state of feeds, groups, group memberships, shares, invitations, widgets that other users added to the user's dashboards, widgets the user added to other users' dashboards, earlier versions of notes, who created a note, the user's own pinned and archived flags on notes shared with them, who created a todo, the todos and projects of other users that are shared with the user, the CalDAV sync state (revisions, sync tokens and removed resources), the user's preferences for todo projects (such as "Show completed"), or any data of other users. A dashboard's `isPublic` value is exported as before.

@@ -13,7 +13,7 @@ Lets a signed-in user import a Boardly export, as a JSON file or a ZIP archive w
 - `categoryId`: the ID of the import category, optional, used only when `parts` contains `notes`. Missing or empty means the top level,
 - `skipDuplicates`: `true` or `false`, optional. Missing means `true`.
 
-The file SHALL be at most 10 MB, and a larger body fails with `413` and code `file_too_large`. A missing or empty `parts`, an unknown part, a `skipDuplicates` other than `true` or `false`, or an empty body fails with `400` and code `invalid_request`. A body that isn't JSON or ZIP, a ZIP without `boardly.json`, or a document whose `format` isn't `"boardly"` or whose `version` isn't `1`, `2`, `3`, `4` or `5`, fails with `400` and code `invalid_import_file`. A `folderId` that isn't a folder of the user fails with `400` and code `invalid_folder`, and a `categoryId` that isn't a category of the user with `400` and code `invalid_category`. Form posts are rejected with `403` like for every API endpoint. The endpoint requires a signed-in user, and app tokens can't use it.
+The file SHALL be at most 10 MB, and a larger body fails with `413` and code `file_too_large`. A missing or empty `parts`, an unknown part, a `skipDuplicates` other than `true` or `false`, or an empty body fails with `400` and code `invalid_request`. A body that isn't JSON or ZIP, a ZIP without `boardly.json`, or a document whose `format` isn't `"boardly"` or whose `version` isn't `1`, `2`, `3`, `4`, `5` or `6`, fails with `400` and code `invalid_import_file`. A `folderId` that isn't a folder of the user fails with `400` and code `invalid_folder`, and a `categoryId` that isn't a category of the user with `400` and code `invalid_category`. Form posts are rejected with `403` like for every API endpoint. The endpoint requires a signed-in user, and app tokens can't use it.
 
 #### Scenario: Import a JSON export
 - **WHEN** a signed-in user posts a Boardly JSON export with `parts` `favourites,dashboards,notes,media` and the ID of their root folder
@@ -24,7 +24,7 @@ The file SHALL be at most 10 MB, and a larger body fails with `413` and code `fi
 - **THEN** the notes are added with their attachments from the archive
 
 #### Scenario: Unknown version
-- **WHEN** the user posts a document with `format` `"boardly"` and `version` `6`
+- **WHEN** the user posts a document with `format` `"boardly"` and `version` `7`
 - **THEN** the response is `400` with code `invalid_import_file`, and nothing is imported
 
 #### Scenario: Export of the earlier version
@@ -229,7 +229,7 @@ An image, attachment or offline copy part of a ZIP export SHALL be imported from
 - **THEN** the screenshot is skipped and counted in the report, and the copy is imported with its article only
 
 ### Requirement: Profile defaults
-When the user has no default folder for new links and the file's default folder was imported or matched, the default folder SHALL be set to it. When the user has no default category for new notes and the file's default category was imported or matched, the default category SHALL be set to it. The display name and the slug of the user SHALL NOT be changed.
+When the user has no default folder for new links and the file's default folder was imported or matched, the default folder SHALL be set to it. When the user has no default category for new notes and the file's default category was imported or matched, the default category SHALL be set to it. When the user has no inbox and the file's inbox project was imported, the inbox SHALL be set to the imported project. The display name and the slug of the user SHALL NOT be changed.
 
 #### Scenario: Default category set
 - **WHEN** a new user without a default category imports an export whose default category is "Inbox"
@@ -238,6 +238,18 @@ When the user has no default folder for new links and the file's default folder 
 #### Scenario: Existing default kept
 - **WHEN** Ann has a default folder and imports an export with another default folder
 - **THEN** her default folder doesn't change
+
+#### Scenario: Inbox set
+- **WHEN** a new user without an inbox imports an export whose inbox is "Errands" with `parts` `todos`
+- **THEN** their inbox is the imported "Errands"
+
+#### Scenario: Existing inbox kept
+- **WHEN** Ann's inbox is "Errands" and she imports an export with another inbox
+- **THEN** her inbox is still "Errands"
+
+#### Scenario: Inbox without todos
+- **WHEN** a user imports an export with an inbox with `parts` `notes`
+- **THEN** their inbox doesn't change
 
 ### Requirement: Data import report
 A successful import SHALL return a report with, for each imported part:
