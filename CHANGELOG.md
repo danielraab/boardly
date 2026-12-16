@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-16
+
 ### Added
 
 - Todos: **All todos** at the top of the `/todos` side panel lists the todos of every project in one
@@ -532,7 +534,8 @@ First release.
 - Container image with a built-in health check command.
 - GitHub workflows for CI, i18n checks and publishing the image to GHCR on version tags.
 
-[Unreleased]: https://github.com/danielraab/boardly/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/danielraab/boardly/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/danielraab/boardly/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/danielraab/boardly/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/danielraab/boardly/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/danielraab/boardly/compare/v1.5.0...v1.5.1
