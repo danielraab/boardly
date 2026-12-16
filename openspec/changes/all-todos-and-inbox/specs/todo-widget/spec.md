@@ -108,18 +108,26 @@ In a todo list grouped by due date with "Show subtasks" on, subtasks SHALL be ro
 - **THEN** "Scheduled" shows "Mow lawn › Buy fuel", and "No date" shows "Mow lawn"
 
 ### Requirement: Adding todos in the todo list
-For the widget's owner, outside edit mode, a todo list SHALL end with "Add todo" / "Todo hinzufügen", which opens an inline form with a title field, a due date button and a priority button, like the quick add of the `todo-page` capability. Enter adds the todo and keeps the form open and empty, Escape closes it, and after adding the widget loads its data again. The action isn't shown to anyone other than the owner.
+For the widget's owner, outside edit mode, a todo list SHALL end with "Add todo" / "Todo hinzufügen", which opens an inline form with a title field, a due date button, a priority button and a project choice, like the quick add of the `todo-page` capability. Enter adds the todo and keeps the form open and empty, Escape closes it, and after adding the widget loads its data again. The action isn't shown to anyone other than the owner.
 
 #### Scenario: Visitor
 - **WHEN** a visitor opens Ann's public dashboard with her todo list and the flag on
 - **THEN** the widget shows no "Add todo"
 
 ### Requirement: Target of todos added in the todo list
-With the scope "One project", a todo added in a todo list SHALL be added at the end of the todos without a section of the widget's project. With "All projects", it is added to the owner's inbox, and without an inbox the form shows a project picker with the owner's projects and the shared projects they can edit. "Add todo" isn't shown when the owner's level on the widget's project is `read` or the project no longer exists.
+A todo added in a todo list SHALL be added at the end of the todos without a section of the project chosen in the form. The project choice offers the owner's projects and the shared projects they can edit, as trees, and is always shown. It starts on the widget's project with the scope "One project", and on the owner's inbox with "All projects"; without an inbox (or when the widget's project can't take todos) nothing is chosen and "Add" is disabled until a project is picked. A project picked in the form stays chosen for further todos while the form is open, and changes neither the widget's settings nor the inbox. A todo added to a project the widget doesn't show is saved but doesn't appear in the widget. "Add todo" isn't shown when the owner's level on the widget's project is `read` or the project no longer exists.
 
 #### Scenario: Add to the project
 - **WHEN** Ann's todo list shows "Home" and she adds "Call plumber" in it
 - **THEN** "Call plumber" is the last todo without a section in "Home", and the widget shows it where its sort puts it
+
+#### Scenario: Add to another project
+- **WHEN** Ann's todo list shows "Home", she opens "Add todo", picks "Work" and adds "Prepare slides"
+- **THEN** "Prepare slides" is added to "Work", "Work" is still chosen for the next todo, and the widget still shows "Home"
+
+#### Scenario: No inbox
+- **WHEN** Ann has no inbox and opens "Add todo" in a todo list with the scope "All projects"
+- **THEN** no project is chosen and "Add" is disabled until she picks one
 
 #### Scenario: Add to the inbox
 - **WHEN** Ann's todo list has the scope "All projects", "Errands" is her inbox, and she adds "Buy stamps"

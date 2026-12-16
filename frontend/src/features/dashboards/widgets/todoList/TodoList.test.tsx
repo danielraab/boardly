@@ -565,7 +565,9 @@ describe("the todo list widget", () => {
 		);
 		const { user } = renderApp("/ann/home");
 		await user.click(await screen.findByRole("button", { name: "Add todo" }));
-		expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull();
+		expect(screen.getByRole("combobox", { name: "Project" })).toHaveValue(
+			"garden",
+		);
 		await user.type(
 			screen.getByRole("textbox", { name: "Todo name" }),
 			"Buy seeds{Enter}",
@@ -577,6 +579,39 @@ describe("the todo list widget", () => {
 			}),
 		);
 		await waitFor(() => expect(loads).toBeGreaterThan(1));
+	});
+
+	it("adds to another project picked in the form and keeps it", async () => {
+		const api = dashboard(
+			() => [
+				section(
+					"Work",
+					{},
+					listWidget({ title: "Home" }, { todos: [callRow], canAdd: true }),
+				),
+			],
+			{
+				"POST /api/todos": ({ body }: { body: unknown }) => ({
+					status: 201,
+					body: todo("new", body as Partial<Todo>),
+				}),
+			},
+		);
+		const { user } = renderApp("/ann/home");
+		await user.click(await screen.findByRole("button", { name: "Add todo" }));
+		const select = await screen.findByRole("combobox", { name: "Project" });
+		await waitFor(() => expect(select).toHaveValue("home"));
+		await user.selectOptions(select, "garden");
+		const name = screen.getByRole("textbox", { name: "Todo name" });
+		await user.type(name, "Water roses{Enter}");
+		await waitFor(() =>
+			expect(api.callsTo("POST", "/api/todos")[0]?.body).toMatchObject({
+				projectId: "garden",
+				title: "Water roses",
+			}),
+		);
+		await waitFor(() => expect(name).toHaveValue(""));
+		expect(select).toHaveValue("garden");
 	});
 
 	it("asks for the project without an inbox and has no add for visitors", async () => {

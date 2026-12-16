@@ -46,14 +46,11 @@ import { MoveDialog, type Place } from "./MoveDialog";
 import { ProjectDot } from "./ProjectPanel";
 import { completedVisibleMs } from "./ProjectView";
 import { DueText, RepeatsIcon, TodoCheckbox } from "./parts";
-import { QuickAddForm } from "./QuickAdd";
+import { QuickAddForm, quickAddSelect } from "./QuickAdd";
 import { addTargets, TargetProjectSelect } from "./TargetProjectSelect";
 import { useActions } from "./TodosLayout";
 
 const fadeMs = 700;
-
-const chip =
-	"inline-flex max-w-48 items-center gap-1.5 rounded-md border border-line bg-paper px-2 py-1 text-xs text-ink";
 
 /**
  * /todos: the todos of every project the user can open, flat and grouped
@@ -253,7 +250,7 @@ function AllTodosView({
 	return (
 		<div className="max-w-3xl">
 			<header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line pb-4">
-				<h2 className="min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight">
+				<h2 className="min-w-0 basis-full truncate text-2xl font-semibold tracking-tight sm:basis-auto sm:flex-1">
 					{t("todos.all.title")}
 				</h2>
 				<PrefSwitch
@@ -290,7 +287,7 @@ function AllTodosView({
 								onChange={setTarget}
 								label={t("todos.all.project")}
 								placeholder={t("todos.all.chooseProject")}
-								className={chip}
+								className={quickAddSelect}
 							/>
 						}
 					/>

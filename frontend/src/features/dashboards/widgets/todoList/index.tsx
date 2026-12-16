@@ -15,7 +15,7 @@ import {
 	todoProjectsQueryOptions,
 	updateTodo,
 } from "#/features/todos/api";
-import { QuickAddForm } from "#/features/todos/QuickAdd";
+import { QuickAddForm, quickAddSelect } from "#/features/todos/QuickAdd";
 import {
 	addTargets,
 	TargetProjectSelect,
@@ -257,18 +257,16 @@ function AddInList({ config }: { config: ReturnType<typeof withDefaults> }) {
 	const me = useMe();
 	const projects = useQuery(todoProjectsQueryOptions);
 	const [open, setOpen] = useState(false);
-	const inbox = me.data?.inboxProjectId ?? null;
-	const inboxUsable =
-		inbox !== null &&
-		addTargets(projects.data ?? []).some((p) => p.id === inbox);
-	const fixed =
+	const targets = addTargets(projects.data ?? []);
+	// The widget's project, or for all projects the inbox, while it can take
+	// todos; a project picked in the form wins while the form is open.
+	const preset =
 		config.scope === "project"
 			? (config.projectId ?? null)
-			: inboxUsable
-				? inbox
-				: null;
+			: (me.data?.inboxProjectId ?? null);
 	const [picked, setPicked] = useState<string | null>(null);
-	const target = fixed ?? picked;
+	const target =
+		picked ?? (targets.some((p) => p.id === preset) ? preset : null);
 	if (!open) {
 		return (
 			<button
@@ -285,7 +283,10 @@ function AddInList({ config }: { config: ReturnType<typeof withDefaults> }) {
 		<QuickAddForm
 			ready={target !== null}
 			failedText={t("dashboards.widgets.todoList.addFailed")}
-			onClose={() => setOpen(false)}
+			onClose={() => {
+				setOpen(false);
+				setPicked(null);
+			}}
 			onAdd={async (fields) => {
 				if (!target) return;
 				await createTodo({ projectId: target, ...fields });
@@ -295,16 +296,14 @@ function AddInList({ config }: { config: ReturnType<typeof withDefaults> }) {
 				void queryClient.invalidateQueries({ queryKey: todoProjectsQueryKey });
 			}}
 			extra={
-				fixed === null && (
-					<TargetProjectSelect
-						projects={projects.data ?? []}
-						value={picked}
-						onChange={setPicked}
-						label={t("dashboards.widgets.todoList.addProject")}
-						placeholder={t("dashboards.widgets.todoList.chooseProject")}
-						className="max-w-48 rounded-md border border-line bg-paper px-2 py-1 text-xs"
-					/>
-				)
+				<TargetProjectSelect
+					projects={projects.data ?? []}
+					value={target}
+					onChange={setPicked}
+					label={t("dashboards.widgets.todoList.addProject")}
+					placeholder={t("dashboards.widgets.todoList.chooseProject")}
+					className={quickAddSelect}
+				/>
 			}
 		/>
 	);
