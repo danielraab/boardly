@@ -10,9 +10,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - Todos: **All todos** at the top of the `/todos` side panel lists the todos of every project in one
   flat list, sorted by due date and grouped into **Overdue**, **Today**, **Tomorrow**, **Upcoming**
-  and **No date** (done todos from past days under **Earlier**). Switches for shared projects, subtasks and completed todos are saved per user (`todoPrefs` on `/api/me`).
-  Todos can be ticked off, opened (`/todos?todo=<id>`), moved to another project and added from
-  there. New route `GET /api/todos`.
+  and **No date** (done todos from past days under **Earlier**). Switches for shared projects,
+  subtasks and **Recently completed** (todos completed in the last 7 days) are saved per user
+  (`todoPrefs` on `/api/me`). Todos can be ticked off, opened (`/todos?todo=<id>`), moved to
+  another project and added from there. New route `GET /api/todos`.
 - Todos: one of your own projects can be the **inbox** (**Set as inbox** in its menu). New todos
   from **All todos**, from a todo list of all projects and from the share page go there by default.
   `/api/me` has `inboxProjectId`, and the data export (now format version 6) includes it.

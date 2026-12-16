@@ -552,7 +552,7 @@ function AllTodosLink({
 	const open = useQuery({
 		...allTodosQueryOptions({
 			shared: prefs?.includeShared ?? true,
-			done: false,
+			recent: false,
 		}),
 		enabled: prefs !== undefined,
 	});

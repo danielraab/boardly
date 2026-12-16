@@ -235,13 +235,13 @@ type allTodos struct {
 // and, unless shared=false, those shared with them.
 func (a *api) listAllTodos(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
-	var all bool
+	var recent bool
 	switch q.Get("done") {
 	case "", "open":
-	case "all":
-		all = true
+	case "recent":
+		recent = true
 	default:
-		return invalid("invalid_request", "done must be open or all")
+		return invalid("invalid_request", "done must be open or recent")
 	}
 	shared := true
 	switch q.Get("shared") {
@@ -252,7 +252,7 @@ func (a *api) listAllTodos(w http.ResponseWriter, r *http.Request) error {
 		return invalid("invalid_request", "shared must be true or false")
 	}
 	user, _ := CurrentUser(r.Context())
-	_, list, err := a.todos.AllTodos(r.Context(), user.ID, shared, all)
+	_, list, err := a.todos.AllTodos(r.Context(), user.ID, shared, recent)
 	if err != nil {
 		return err
 	}

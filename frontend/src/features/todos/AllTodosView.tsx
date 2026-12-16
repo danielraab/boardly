@@ -118,7 +118,7 @@ function AllTodosView({
 	const say = (text: string, action?: ToastMessage["action"]) =>
 		setToast({ id: ++toastId.current, text, action });
 
-	const options = { shared: prefs.includeShared, done: prefs.showCompleted };
+	const options = { shared: prefs.includeShared, recent: prefs.showCompleted };
 	const key = allTodosQueryOptions(options).queryKey;
 	const data = useQuery(allTodosQueryOptions(options));
 	const todos = data.data ?? [];
@@ -266,7 +266,7 @@ function AllTodosView({
 				<PrefSwitch
 					checked={prefs.showCompleted}
 					onChange={(showCompleted) => changePrefs({ showCompleted })}
-					label={t("todos.showCompleted")}
+					label={t("todos.all.showRecent")}
 				/>
 			</header>
 

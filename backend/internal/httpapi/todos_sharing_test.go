@@ -195,10 +195,10 @@ func TestAllTodosAPI(t *testing.T) {
 	if got := list(bob, "?shared=false"); len(got) != 1 || got["Book room"].ID == "" {
 		t.Errorf("without shared = %v", got)
 	}
-	if got := list(ann, "?done=all"); len(got) != 3 || !got["Buy fuel"].Done {
+	if got := list(ann, "?done=recent"); len(got) != 3 || !got["Buy fuel"].Done {
 		t.Errorf("Ann with done = %v", got)
 	}
-	for _, q := range []string{"?done=some", "?shared=yes"} {
+	for _, q := range []string{"?done=some", "?done=all", "?shared=yes"} {
 		wantTodoError(t, q, s.req("GET", "/api/todos"+q, "", withCookie(ann)), http.StatusBadRequest, "invalid_request")
 	}
 	if rec := s.req("GET", "/api/todos", ""); rec.Code != http.StatusUnauthorized {

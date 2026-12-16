@@ -1951,6 +1951,7 @@
 			"title": "Alle Todos",
 			"includeShared": "Geteilte einbeziehen",
 			"showSubtasks": "Unteraufgaben anzeigen",
+			"showRecent": "Kürzlich erledigte",
 			"empty": "Keine offenen Todos",
 			"project": "Projekt",
 			"chooseProject": "Projekt wählen",

@@ -146,21 +146,22 @@ export const allTodosQueryKey = ["todos", "all"] as const;
 
 /**
  * The todos of all projects the user can open: their own and, with shared,
- * those shared with them; open ones, or with done all of them.
+ * those shared with them; open ones, and with recent also those completed in
+ * the last 7 days.
  */
 export const allTodosQueryOptions = ({
 	shared,
-	done,
+	recent,
 }: {
 	shared: boolean;
-	done: boolean;
+	recent: boolean;
 }) =>
 	queryOptions({
-		queryKey: [...allTodosQueryKey, { shared, done }] as const,
+		queryKey: [...allTodosQueryKey, { shared, recent }] as const,
 		queryFn: async () =>
 			(
 				await api<{ todos: ListedTodo[] }>(
-					`/api/todos?shared=${shared}&done=${done ? "all" : "open"}`,
+					`/api/todos?shared=${shared}&done=${recent ? "recent" : "open"}`,
 				)
 			).todos,
 	});

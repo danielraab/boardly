@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: All todos preferences
-Every user SHALL have preferences for the all-todos view, stored on their account: `includeShared` (default `true`), `showSubtasks` (default `true`) and `showCompleted` (default `false`). `GET /api/me` SHALL return them as `todoPrefs`. `PATCH /api/me` with `{"todoPrefs": {...}}` SHALL change only the given fields and respond 200 with the updated user.
+Every user SHALL have preferences for the all-todos view, stored on their account: `includeShared` (default `true`), `showSubtasks` (default `true`) and `showCompleted` (default `false`, the view's "Recently completed" switch). `GET /api/me` SHALL return them as `todoPrefs`. `PATCH /api/me` with `{"todoPrefs": {...}}` SHALL change only the given fields and respond 200 with the updated user.
 
 #### Scenario: Defaults
 - **WHEN** Ann signs up

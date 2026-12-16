@@ -126,7 +126,7 @@ function DraftView({
 				config.includeSubprojects,
 			);
 	const allTodos = useQuery({
-		...allTodosQueryOptions({ shared: config.includeShared, done: false }),
+		...allTodosQueryOptions({ shared: config.includeShared, recent: false }),
 		enabled: all,
 	});
 	const todos = useQueries({

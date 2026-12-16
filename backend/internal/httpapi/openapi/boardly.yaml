@@ -1420,8 +1420,8 @@ paths:
       parameters:
         - name: done
           in: query
-          description: "`open` (the default) lists only open todos, `all` done ones too. Other values answer 400 `invalid_request`."
-          schema: { type: string, enum: [open, all], default: open }
+          description: "`open` (the default) lists only open todos, `recent` also the todos completed in the last 7 days. Older done todos are never listed. Other values answer 400 `invalid_request`."
+          schema: { type: string, enum: [open, recent], default: open }
       responses:
         "200":
           description: The sections in their order, and the todos as a flat list ordered by section, parent and position.

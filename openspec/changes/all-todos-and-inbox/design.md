@@ -35,6 +35,8 @@ A nullable `users.inbox_project_id REFERENCES todo_projects(id) ON DELETE SET NU
 ### `Store.AllTodos(ctx, viewerID, shared, all bool)`
 It builds on `Projects(ctx, viewerID, shared)` to get the accessible projects in tree order with their levels (own projects first, then shared ones grouped by owner as in the side panel). Then it runs one query `WHERE t.project_id IN (...)` (with `t.done = 0` unless `all`), plus the section position for ordering and per-todo `subtaskCount`/`subtaskDoneCount` from a correlated `COUNT` over `todos` with `parent_id = t.id`. It returns the projects (as `ListedProject`, with depth-first order and level) and the `ListedTodo`s. `OpenTodos` stays for the single-project scope. The widget calls `AllTodos(owner, includeShared, false)` for `scope: "all"`.
 The handler for `GET /api/todos` returns `{"todos": [...]}`. The frontend already has the project list from `GET /api/todo-projects`, which it needs for titles, colours and levels.
+*Recently completed instead of all done*: with `done=recent` the query adds `OR (t.done = 1 AND t.completed_at >= ?)`, the cutoff being 7 days before the request, formatted with `db.FormatTime` like every stored `completed_at`, so the text comparison is a time comparison. A full done history across all projects would grow without bound and bury the open work under an "Earlier" group of thousands of rows; the project page keeps the full history per project. The preference keeps its name `showCompleted`, now meaning "Recently completed" in this view.
+
 *Why counts in the response*: the all view loads only open todos by default. Loading `done=all` across every project, as the project page does, would grow without bound, and the counts are needed when "Show subtasks" is off.
 
 ### Grouping rule

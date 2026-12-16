@@ -29,7 +29,7 @@ The project side panel SHALL show an entry "All todos" / "Alle Todos" above the 
 - **THEN** the browser shows `/todos`, and "All todos" is highlighted
 
 ### Requirement: All todos view
-The all-todos view SHALL show the heading "All todos" / "Alle Todos", the switches "Include shared" / "Geteilte einbeziehen", "Show subtasks" / "Unteraufgaben anzeigen" and "Show completed" / "Erledigte anzeigen", and the todos of every project the user owns and, with "Include shared" on, of every project shared with them. Changing a switch shows the list for it right away and saves it as the user's preference (see "All todos preferences" in the `todo-projects` capability).
+The all-todos view SHALL show the heading "All todos" / "Alle Todos", the switches "Include shared" / "Geteilte einbeziehen", "Show subtasks" / "Unteraufgaben anzeigen" and "Recently completed" / "Kürzlich erledigte", and the open todos of every project the user owns and, with "Include shared" on, of every project shared with them. With "Recently completed" on, the view also shows the todos completed in the last 7 days, struck through, each in the group of its due date like an open todo. Older done todos aren't shown in this view; they stay available in their project with its own "Show completed". Changing a switch shows the list for it right away and saves it as the user's preference (see "All todos preferences" in the `todo-projects` capability).
 
 #### Scenario: Shared todos left out
 - **WHEN** Bob has his project "Club" and Ann's shared "Home", and turns "Include shared" off
@@ -55,12 +55,16 @@ Today and tomorrow are the days in the browser's time zone, and a due time with 
 - **THEN** "Call plumber" is shown under "Overdue", not under "Today"
 
 #### Scenario: Empty
-- **WHEN** every todo of Ann's projects is done and "Show completed" is off
+- **WHEN** every todo of Ann's projects is done and "Recently completed" is off
 - **THEN** the view shows "No open todos"
 
 #### Scenario: Done todo with a past date
-- **WHEN** "Show completed" is on and the done "Buy paint" was due yesterday
+- **WHEN** "Recently completed" is on and "Buy paint", due yesterday, was completed today
 - **THEN** "Buy paint" is shown under "Earlier", struck through
+
+#### Scenario: Old done todo
+- **WHEN** "Recently completed" is on and "Fix fence" was completed 10 days ago
+- **THEN** the view doesn't show "Fix fence"
 
 ### Requirement: Order within the groups
 In the groups with a due date, todos SHALL be ordered by due date and time, earliest first, a todo without a time before those with one on the same day, then by priority from `urgent` to `low`. In "No date" they are ordered by priority. Todos equal by these are ordered as in their projects: by project order (own projects before shared ones), section, parent and position.
@@ -96,10 +100,10 @@ Each row of the all-todos view SHALL be a todo row as in the list view (see "Tod
 - **THEN** the all-todos view is shown with the dialog of "Call plumber" on top
 
 ### Requirement: Completing in all todos
-Ticking a todo off in the all-todos view SHALL behave as "Completing on the page", with the view's "Show completed" switch in place of the project's. Todos of projects the user can only read have disabled checkboxes with the tooltip "You can only view this project" / "Du kannst dieses Projekt nur ansehen".
+Ticking a todo off in the all-todos view SHALL behave as "Completing on the page", with the view's "Recently completed" switch in place of the project's "Show completed". Todos of projects the user can only read have disabled checkboxes with the tooltip "You can only view this project" / "Du kannst dieses Projekt nur ansehen".
 
 #### Scenario: Tick off and undo
-- **WHEN** Ann ticks "Call plumber" with "Show completed" off
+- **WHEN** Ann ticks "Call plumber" with "Recently completed" off
 - **THEN** it shows as done, disappears after 2 seconds, and a message offers "Undo"
 
 #### Scenario: Read-only project

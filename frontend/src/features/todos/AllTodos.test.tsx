@@ -105,7 +105,10 @@ function fakeAll({
 					(t) =>
 						(url.searchParams.get("shared") !== "false" ||
 							t.projectId !== "club") &&
-						(url.searchParams.get("done") === "all" || !t.done),
+						(!t.done ||
+							(url.searchParams.get("done") === "recent" &&
+								t.completedAt !== null &&
+								Date.parse(t.completedAt) >= Date.now() - 7 * 86_400_000)),
 				),
 			},
 		}),
@@ -203,7 +206,18 @@ describe("all todos", () => {
 				todo("later", { title: "Mow lawn", due: day(local(5)) }),
 				todo("today", { title: "Call plumber", due: day(local(0)) }),
 				todo("tomorrow", { title: "Water roses", due: day(local(1)) }),
-				todo("paint", { title: "Buy paint", due: day(local(-1)), done: true }),
+				todo("paint", {
+					title: "Buy paint",
+					due: day(local(-1)),
+					done: true,
+					completedAt: new Date().toISOString(),
+				}),
+				todo("fence", {
+					title: "Fix fence",
+					due: day(local(-11)),
+					done: true,
+					completedAt: new Date(Date.now() - 10 * 86_400_000).toISOString(),
+				}),
 				todo("bike", { title: "Fix bike" }),
 			],
 		});
@@ -217,6 +231,11 @@ describe("all todos", () => {
 				["No date", "Fix bike"],
 			]),
 		);
+		// Completed 10 days ago: not loaded at all.
+		expect(screen.queryByText("Fix fence")).toBeNull();
+		expect(
+			screen.getByRole("switch", { name: "Recently completed" }),
+		).toBeChecked();
 	});
 
 	it("highlights All todos in the side panel with its count", async () => {

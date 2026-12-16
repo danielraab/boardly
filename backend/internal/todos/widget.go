@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+	"time"
+
+	"boardly/internal/db"
 )
 
 // ListedProject is a project of OpenTodos or AllTodos, with the viewer's
@@ -142,11 +145,16 @@ func orderProjects(projects []ListedProject, root string) []ListedProject {
 	return out
 }
 
+// RecentlyCompleted is how long done todos stay in the all-todos list with
+// recent.
+const RecentlyCompleted = 7 * 24 * time.Hour
+
 // AllTodos returns the projects the viewer owns and, with shared, the
 // projects shared with them, in depth-first order with the own projects
 // first, each with the viewer's level, and the todos of those projects: the
-// open ones, or with done all of them, each with its subtask counts.
-func (s *Store) AllTodos(ctx context.Context, viewerID string, shared, done bool) ([]ListedProject, []ListedTodo, error) {
+// open ones, and with recent also those completed within RecentlyCompleted
+// before now, each with its subtask counts.
+func (s *Store) AllTodos(ctx context.Context, viewerID string, shared, recent bool) ([]ListedProject, []ListedTodo, error) {
 	found, err := s.Projects(ctx, viewerID, shared)
 	if err != nil {
 		return nil, nil, err
@@ -169,7 +177,12 @@ func (s *Store) AllTodos(ctx context.Context, viewerID string, shared, done bool
 		  (SELECT COUNT(*) FROM todos c WHERE c.parent_id = t.id AND c.done = 1)
 		 FROM todos t ` + todoJoins + ` LEFT JOIN todo_sections s ON s.id = t.section_id
 		 WHERE t.project_id IN (?` + strings.Repeat(", ?", len(args)-1) + `)`
-	if !done {
+	if recent {
+		// completed_at is always stored in db.TimeFormat, so comparing the
+		// text compares the times.
+		query += ` AND (t.done = 0 OR t.completed_at >= ?)`
+		args = append(args, db.FormatTime(s.Now().Add(-RecentlyCompleted)))
+	} else {
 		query += ` AND t.done = 0`
 	}
 	rows, err := s.DB.QueryContext(ctx, query, args...)

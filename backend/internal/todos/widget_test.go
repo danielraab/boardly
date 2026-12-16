@@ -3,6 +3,9 @@ package todos
 import (
 	"slices"
 	"testing"
+	"time"
+
+	"boardly/internal/db"
 )
 
 func TestAllTodos(t *testing.T) {
@@ -52,9 +55,26 @@ func TestAllTodos(t *testing.T) {
 		}
 	}
 
-	// Done ones on request.
-	if _, todos, _ = s.s.AllTodos(s.ctx, s.ann, true, true); !slices.Contains(titles(todos), "Buy fuel") {
-		t.Errorf("with done: %v", titles(todos))
+	// Recently completed ones on request, but not those completed longer
+	// ago or without a completion time.
+	fence := s.todo(NewTodo{ProjectID: s.work.ID, Title: "Fix fence", Done: true})
+	paint := s.todo(NewTodo{ProjectID: s.work.ID, Title: "Buy paint", Done: true})
+	old := db.FormatTime(s.s.Now().Add(-RecentlyCompleted - time.Minute))
+	recent := db.FormatTime(s.s.Now().Add(-RecentlyCompleted + time.Minute))
+	for id, at := range map[string]any{fence.ID: old, paint.ID: recent} {
+		if _, err := s.s.DB.ExecContext(s.ctx, `UPDATE todos SET completed_at = ? WHERE id = ?`, at, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, todos, _ = s.s.AllTodos(s.ctx, s.ann, true, true)
+	if got, want := titles(todos), []string{"Buy fuel", "Buy paint", "Draft report", "Mow lawn", "Rake leaves", "Weed beds"}; !slices.Equal(got, want) {
+		t.Errorf("with recently completed = %v, want %v", got, want)
+	}
+	if _, err := s.s.DB.ExecContext(s.ctx, `UPDATE todos SET completed_at = NULL WHERE id = ?`, paint.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, todos, _ = s.s.AllTodos(s.ctx, s.ann, true, true); slices.Contains(titles(todos), "Buy paint") {
+		t.Errorf("done todo without completion time listed: %v", titles(todos))
 	}
 
 	// Bob: his own project, then Home's tree shared at read, with levels.
