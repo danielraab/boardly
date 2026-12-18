@@ -2,6 +2,13 @@
 
 See [README.md](README.md) for what the project is and how to run it.
 
+## Decisions
+
+[DECISIONS.md](DECISIONS.md) lists the important decisions already made (architecture, security,
+data model, sharing, connected apps, export and import). Read it before proposing a change and
+follow it; a change that goes against one of them says so in its proposal and updates the entry.
+When an archived change makes a new decision that later changes must follow, add it there.
+
 ## Workflow: always use OpenSpec
 
 Every code change goes through [OpenSpec](openspec/). Do not edit code under `backend/` or `frontend/` without an OpenSpec change.
