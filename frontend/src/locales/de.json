@@ -70,33 +70,49 @@
 	},
 	"landing": {
 		"hero": {
-			"tagline": "Dein Helfer für jeden Tag: Startseite, Lesezeichen und Notizen, selbst gehostet.",
+			"tagline": "Dein Helfer für jeden Tag: Startseite, Lesezeichen, Notizen und Todos, selbst gehostet.",
 			"cta": "Anmelden"
 		},
-		"sketch": "Illustration eines Boardly-Dashboards mit Favoriten, Links, einer Notiz und einem Radio-Widget",
+		"sketch": "Illustration eines Boardly-Dashboards mit Favoriten, Links, einer Notiz, einer Todo-Liste und einem Radio-Widget",
 		"featuresTitle": "Was {{appName}} kann",
 		"github": "GitHub"
 	},
 	"features": {
 		"dashboards": {
 			"title": "Deine Startseite, wie du sie willst",
-			"description": "Stell Links, Notizen und Radiosender auf Dashboards zusammen und ordne sie direkt im Browser an. Wenn du willst, teilst du eines öffentlich."
+			"description": "Stell Links, Notizen, Todos, Feeds und Radiosender auf Dashboards zusammen und ordne sie direkt im Browser an."
 		},
 		"favourites": {
 			"title": "Alle Lesezeichen an einem Ort",
-			"description": "Alle Links in einem Baum aus Ordnern. Hol sie mit einem einzigen Import aus deinem Browser, Karakeep oder Linkwarden."
+			"description": "Alle Links in einem Baum aus Ordnern, mit einer lesbaren Kopie, die bleibt, auch wenn die Seite verschwindet. Hol sie mit einem einzigen Import aus deinem Browser, Karakeep oder Linkwarden."
 		},
 		"notes": {
 			"title": "Notizen direkt neben deinen Links",
-			"description": "Halte Ideen und Todo-Listen auf farbigen Notizen fest und stell sie auf jedes Dashboard."
+			"description": "Halte Ideen auf farbigen Notizen fest, sortiert in Kategorien, mit Fotos, Dateien und Orten, und stell sie auf jedes Dashboard."
 		},
-		"apps": {
-			"title": "Mit den Apps, die du schon nutzt",
-			"description": "Speichere Links mit der Browsererweiterung oder Mobil-App von Karakeep oder Linkwarden und schreib Notizen in einer Memos-App wie MoeMemos. Floccus hält deine Browser-Lesezeichen auf allen Browsern und Handys synchron. Alles landet in Boardly."
+		"todos": {
+			"title": "Erledigt, ohne noch eine App",
+			"description": "Plane in Projekten mit Abschnitten, Unteraufgaben, Fälligkeiten und Prioritäten, als Liste oder Board. Alles Neue landet in deiner Inbox."
+		},
+		"feeds": {
+			"title": "News und Podcasts in einem Strom",
+			"description": "Folge RSS-, Atom- und JSON-Feeds, durchsuche sie und hör Folgen, die dort weiterlaufen, wo du aufgehört hast."
 		},
 		"radio": {
 			"title": "Dein Radio, einen Klick entfernt",
-			"description": "Sammle deine Lieblingssender und starte sie von jeder Seite und jedem Dashboard aus."
+			"description": "Sammle Sender, Podcasts und Spotify-Playlists und spiel sie auf jeder Seite ab, während du weiterklickst."
+		},
+		"sharing": {
+			"title": "Teile mit den Menschen, die du wählst",
+			"description": "Teile Dashboards, Ordner, Notizen und Todo-Projekte mit Freunden oder Gruppen, zum Ansehen oder gemeinsamen Bearbeiten. Oder mach ein Dashboard öffentlich."
+		},
+		"apps": {
+			"title": "Mit den Apps, die du schon nutzt",
+			"description": "Speichere Links mit den Erweiterungen und Apps von Karakeep oder Linkwarden, schreib Notizen in MoeMemos, synchronisiere Lesezeichen mit Floccus und Todos mit jeder CalDAV-App wie Tasks.org oder Thunderbird."
+		},
+		"data": {
+			"title": "Deine Daten bleiben deine",
+			"description": "Auf deinem eigenen Server, ohne Passwörter: Anmeldung per Link oder Passkey. Exportiere jederzeit alles und nimm es mit."
 		}
 	},
 	"common": {

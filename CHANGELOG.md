@@ -6,6 +6,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The landing page presents everything Boardly does today: its tagline names todos, and the
+  feature overview has nine entries instead of five, adding todos, news and podcast feeds, sharing
+  with people and groups, and "Your data stays yours" (own server, no passwords, export). The
+  connected apps entry names CalDAV apps, and the radio entry podcasts and Spotify playlists. The
+  dashboard sketch shows a todo list between the note and the radio widget.
+
 ## [1.8.0] - 2026-12-16
 
 ### Added
