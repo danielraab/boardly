@@ -4,14 +4,14 @@ go 1.26.10
 
 require (
 	codeberg.org/readeck/go-readability/v2 v2.1.3
-	github.com/chromedp/cdproto v0.161.7
+	github.com/chromedp/cdproto v0.162.3
 	github.com/chromedp/chromedp v0.24.8
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/mmcdole/gofeed v1.7.0
 	github.com/wneessen/go-mail v0.8.2
-	github.com/yuin/goldmark v1.8.7
+	github.com/yuin/goldmark v1.8.8
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
