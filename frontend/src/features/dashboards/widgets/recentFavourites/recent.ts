@@ -10,8 +10,7 @@ export type RecentLink = ListLink & {
 /** What the widget shows: its links, or that its folder is gone. */
 /** As ExplorerData: the links, or why there are none. */
 export type RecentData =
-	| { missing: true | "access" }
-	| { links: RecentLink[]; shared?: boolean };
+	{ missing: true | "access" } | { links: RecentLink[]; shared?: boolean };
 
 export const maxRecentLimit = 100;
 export const maxRecentDays = 365;

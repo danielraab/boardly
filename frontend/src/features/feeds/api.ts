@@ -4,12 +4,7 @@ import type { NoteIcon } from "#/features/notes/api";
 import { api } from "#/lib/api";
 
 export type FeedView =
-	| "latest"
-	| "read_later"
-	| "liked"
-	| "listened"
-	| "in_progress"
-	| "finished";
+	"latest" | "read_later" | "liked" | "listened" | "in_progress" | "finished";
 
 /** The views of the feeds page; "listened" has the history's sub-views. */
 export const feedViews: FeedView[] = [

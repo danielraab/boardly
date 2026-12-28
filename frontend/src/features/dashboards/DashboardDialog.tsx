@@ -69,10 +69,7 @@ export function DashboardDialog({
 }
 
 type TitleProblem =
-	| "titleRequired"
-	| "titleTooLong"
-	| "invalidColumns"
-	| "generic";
+	"titleRequired" | "titleTooLong" | "invalidColumns" | "generic";
 
 function DashboardForm({
 	editing,

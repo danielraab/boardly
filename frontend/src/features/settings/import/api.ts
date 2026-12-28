@@ -66,12 +66,7 @@ export function importBookmarks(
 
 /** The parts of a Boardly export that can be imported. */
 export type ImportPart =
-	| "favourites"
-	| "dashboards"
-	| "notes"
-	| "todos"
-	| "media"
-	| "feeds";
+	"favourites" | "dashboards" | "notes" | "todos" | "media" | "feeds";
 
 export const importParts: readonly ImportPart[] = [
 	"favourites",

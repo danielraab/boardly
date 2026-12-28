@@ -17,7 +17,7 @@ export function LanguageSwitcher() {
 				<Menu.Positioner align="end" sideOffset={6} className="z-50">
 					<Menu.Popup className={menuPopup}>
 						<Menu.RadioGroup
-							value={i18n.resolvedLanguage}
+							value={i18n.resolvedLanguage as LanguageCode | undefined}
 							onValueChange={(code: LanguageCode) => setLanguage(code)}
 						>
 							{languages.map((lang) => (

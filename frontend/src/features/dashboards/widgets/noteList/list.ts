@@ -35,8 +35,7 @@ export type ListedNote = {
  * longer shared with the widget's owner ("access").
  */
 export type NoteListData =
-	| { notes: ListedNote[] }
-	| { missing: true | "access" };
+	{ notes: ListedNote[] } | { missing: true | "access" };
 
 const byID = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 

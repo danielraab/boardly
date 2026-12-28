@@ -88,12 +88,7 @@ export function categoryPath(categories: NoteCategory[], id: string): string[] {
  * (by slug).
  */
 export type CategoryFilter =
-	| "all"
-	| "none"
-	| "archived"
-	| "shared"
-	| { id: string }
-	| { owner: string };
+	"all" | "none" | "archived" | "shared" | { id: string } | { owner: string };
 
 /** Whether two filters are the same choice. */
 export function sameFilter(a: CategoryFilter, b: CategoryFilter): boolean {

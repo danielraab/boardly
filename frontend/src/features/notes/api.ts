@@ -6,8 +6,7 @@ import type { NoteDoc } from "./document/types";
 
 /** The icon of a note or a category. */
 export type NoteIcon =
-	| { type: "symbol"; name: string }
-	| { type: "image"; imageId: string };
+	{ type: "symbol"; name: string } | { type: "image"; imageId: string };
 
 /** A person as others see them. */
 export type NoteOwner = { id: string; slug: string; name: string | null };

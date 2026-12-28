@@ -27,8 +27,7 @@ export const maxTitle = 200;
 
 /** What the project dialog does: create a project below parent, or edit one. */
 export type ProjectDialogTarget =
-	| { parent: TodoProject | null }
-	| { project: TodoProject };
+	{ parent: TodoProject | null } | { project: TodoProject };
 
 /** Creates a project, or renames one and changes its colour. */
 export function ProjectDialog({
