@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-28
+
 ### Changed
 
 - The landing page presents everything Boardly does today: its tagline names todos, and the
@@ -13,6 +15,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   with people and groups, and "Your data stays yours" (own server, no passwords, export). The
   connected apps entry names CalDAV apps, and the radio entry podcasts and Spotify playlists. The
   dashboard sketch shows a todo list between the note and the radio widget.
+- Updated dependencies, among them chromedp's `cdproto` v0.162.3 for offline copies of links,
+  goldmark 1.8.8, and Base UI 1.10.0, MapLibre GL 6.23.0, TanStack Query 5.108.9 and Vite 8.4.4
+  in the web app.
+
+### Security
+
+- The web app's lockfile resolves `ws` to 8.23.4 and `seroval` to 1.9.10, which fix a memory
+  exhaustion through unbounded pong responses in `ws` and two injection issues in `seroval`.
 
 ## [1.8.0] - 2026-12-16
 
@@ -542,7 +552,8 @@ First release.
 - Container image with a built-in health check command.
 - GitHub workflows for CI, i18n checks and publishing the image to GHCR on version tags.
 
-[Unreleased]: https://github.com/danielraab/boardly/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/danielraab/boardly/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/danielraab/boardly/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/danielraab/boardly/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/danielraab/boardly/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/danielraab/boardly/compare/v1.5.1...v1.6.0
