@@ -172,11 +172,7 @@ export function deleteTag(id: string) {
 
 /** Why the last capture of an offline copy got nothing. */
 export type OfflineReason =
-	| "fetch_failed"
-	| "blocked_address"
-	| "too_large"
-	| "not_html"
-	| "no_content";
+	"fetch_failed" | "blocked_address" | "too_large" | "not_html" | "no_content";
 
 /** The state of a link's offline copy, for its owner only. */
 export type OfflineCopy = {

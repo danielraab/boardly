@@ -22,8 +22,7 @@ import { buildTree, flatten, subtreeIds } from "./tree";
 
 /** What the dialog does: create a category below parentId, or edit one. */
 export type CategoryDialogTarget =
-	| { parentId: string | null }
-	| { category: NoteCategory };
+	{ parentId: string | null } | { category: NoteCategory };
 
 export const maxCategoryTitle = 200;
 

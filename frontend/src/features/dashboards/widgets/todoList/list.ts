@@ -55,8 +55,7 @@ export type ListedTodo = {
 
 /** canAdd only comes for the widget's owner. */
 export type TodoListData =
-	| { missing: true }
-	| { todos: ListedTodo[]; canAdd?: boolean };
+	{ missing: true } | { todos: ListedTodo[]; canAdd?: boolean };
 
 export type TodoListScope = "project" | "all";
 

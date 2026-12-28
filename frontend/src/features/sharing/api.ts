@@ -12,11 +12,7 @@ export type ShareLevel = "read" | "edit";
  * category or a todo project.
  */
 export type ShareKind =
-	| "dashboard"
-	| "folder"
-	| "note"
-	| "category"
-	| "project";
+	"dashboard" | "folder" | "note" | "category" | "project";
 
 /** An entry of an access list: `user` or `group` is set. */
 export type Share = {
