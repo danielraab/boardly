@@ -37,7 +37,7 @@ importers:
         version: 0.54.0(typescript@7.1.2)
       '@lexical/react':
         specifier: 0.54.0
-        version: 0.54.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2)(yjs@13.6.33)
+        version: 0.54.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2)
       '@lexical/rich-text':
         specifier: 0.54.0
         version: 0.54.0(typescript@7.1.2)
@@ -1532,9 +1532,6 @@ packages:
     resolution: {integrity: sha512-iQcBXcd+Rv/pkubRyGh2utW2j1oPG5hZY6TUhVPpqK4G+o3IbxpJNx04hgksjc/N7GK5pEorUxDeg31cFgEk/w==}
     engines: {node: '>=18'}
 
-  isomorphic.js@0.2.5:
-    resolution: {integrity: sha512-PIeMbHqMt4DnUP3MA/Flc0HElYjMXArsw1qwJZcm9sqR8mq3l8NYizFMty0pWwE/tzIGH3EKK5+jes5mAr85yw==}
-
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
@@ -1577,11 +1574,6 @@ packages:
     peerDependenciesMeta:
       typescript:
         optional: true
-
-  lib0@0.2.119:
-    resolution: {integrity: sha512-vh+TiejVy8Xm+hCdnRfn9BthGNvNUZdEXltNjVZL3TzRIKP3s1lnQh8pWd/Q0wCgY0FPAGVVjFF4ZiHUV3LFgA==}
-    engines: {node: '>=16'}
-    hasBin: true
 
   lightningcss-android-arm64@1.33.0:
     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
@@ -1829,15 +1821,15 @@ packages:
     resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
     hasBin: true
 
-  seroval-plugins@1.6.9:
-    resolution: {integrity: sha512-kiDK/Tb8IWZ61WEU8pA2PDmAuw37gKph9Y77OZlD56mg0Y2g0Bg7gZ1HeHhs5d40w+nRoUq/wj08V26ilbez9g==}
-    engines: {node: '>=10'}
+  seroval-plugins@1.9.3:
+    resolution: {integrity: sha512-zr3+HpbOASgyJNts3LSbLfTO0N7SHYrvy9CKar/XHV1ZcSarGZXy6BPXW9MN54gJImQxiDTQPU9sVIeZhiV+Bw==}
+    engines: {node: '>=20'}
     peerDependencies:
-      seroval: ^1.0
+      seroval: ^1.8.0
 
-  seroval@1.6.9:
-    resolution: {integrity: sha512-UeEzHwAK+yl0YLbsvROV1t5yMYEwZZ0CfKYxDvUgS2fO9Vxdf8djqVIB+OuVpuawRNPqw68LE1Du/GMsW2ZPqA==}
-    engines: {node: '>=10'}
+  seroval@1.9.10:
+    resolution: {integrity: sha512-eyYig7R5TMxZ8d5Pw21kng130is/oZngSc83Rq4I4FILYS+LmHZG/aEQQ8wRdJuPvi3r7HfmOm8DxFFg8Ac4RQ==}
+    engines: {node: '>=20'}
 
   shell-quote@1.12.0:
     resolution: {integrity: sha512-PcByqNyT/38F2kDNi006HAMRJaULuBzq/FOsw3qdZvX/GA9W/jamDaRskgHjubHiftXK5sIFxLNkvrXUwcof6Q==}
@@ -2071,8 +2063,8 @@ packages:
     engines: {node: '>=20.11'}
     hasBin: true
 
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -2092,10 +2084,6 @@ packages:
 
   yallist@3.1.1:
     resolution: {integrity: sha512-a4UGQaWPH59mOXUYnAG2ewncQS4i4F43Tv3JoAM+s2VDAmS9NsK8GpDMLrCHPksFT7h3K6TOoUNn2pb7RoXx4g==}
-
-  yjs@13.6.33:
-    resolution: {integrity: sha512-q/UYvr1gOk4XII+Cu1CW2dINjYqJJFifTzogEaIARznrvX7uOlHsdTEXcnOBMuIsrCGEEKdNxi74kyMLZlKVfw==}
-    engines: {node: '>=16.0.0', npm: '>=8.0.0'}
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
@@ -2539,7 +2527,7 @@ snapshots:
     optionalDependencies:
       typescript: 7.1.2
 
-  '@lexical/react@0.54.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2)(yjs@13.6.33)':
+  '@lexical/react@0.54.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2)':
     dependencies:
       '@floating-ui/react': 0.27.20(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@lexical/a11y': 0.54.0(typescript@7.1.2)
@@ -2559,13 +2547,12 @@ snapshots:
       '@lexical/table': 0.54.0(typescript@7.1.2)
       '@lexical/text': 0.54.0(typescript@7.1.2)
       '@lexical/utils': 0.54.0(typescript@7.1.2)
-      '@lexical/yjs': 0.54.0(typescript@7.1.2)(yjs@13.6.33)
+      '@lexical/yjs': 0.54.0(typescript@7.1.2)
       lexical: 0.54.0(typescript@7.1.2)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     optionalDependencies:
       typescript: 7.1.2
-      yjs: 13.6.33
 
   '@lexical/rich-text@0.54.0(typescript@7.1.2)':
     dependencies:
@@ -2613,14 +2600,13 @@ snapshots:
     optionalDependencies:
       typescript: 7.1.2
 
-  '@lexical/yjs@0.54.0(typescript@7.1.2)(yjs@13.6.33)':
+  '@lexical/yjs@0.54.0(typescript@7.1.2)':
     dependencies:
       '@lexical/internal': 0.54.0(typescript@7.1.2)
       '@lexical/selection': 0.54.0(typescript@7.1.2)
       lexical: 0.54.0(typescript@7.1.2)
     optionalDependencies:
       typescript: 7.1.2
-      yjs: 13.6.33
 
   '@mapbox/jsonlint-lines-primitives@2.0.3': {}
 
@@ -2882,7 +2868,7 @@ snapshots:
 
   '@tanstack/devtools-event-bus@0.4.3':
     dependencies:
-      ws: 8.22.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -2968,8 +2954,8 @@ snapshots:
     dependencies:
       '@tanstack/history': 1.162.5
       cookie-es: 3.1.1
-      seroval: 1.6.9
-      seroval-plugins: 1.6.9(seroval@1.6.9)
+      seroval: 1.9.10
+      seroval-plugins: 1.9.3(seroval@1.9.10)
 
   '@tanstack/router-devtools-core@1.168.5(@tanstack/router-core@1.172.0)(csstype@3.2.3)':
     dependencies:
@@ -3340,9 +3326,6 @@ snapshots:
 
   isbot@5.2.2: {}
 
-  isomorphic.js@0.2.5:
-    optional: true
-
   jiti@2.7.0: {}
 
   js-tokens@4.0.0: {}
@@ -3389,11 +3372,6 @@ snapshots:
       '@lexical/internal': 0.54.0(typescript@7.1.2)
     optionalDependencies:
       typescript: 7.1.2
-
-  lib0@0.2.119:
-    dependencies:
-      isomorphic.js: 0.2.5
-    optional: true
 
   lightningcss-android-arm64@1.33.0:
     optional: true
@@ -3640,11 +3618,11 @@ snapshots:
 
   semver@6.3.1: {}
 
-  seroval-plugins@1.6.9(seroval@1.6.9):
+  seroval-plugins@1.9.3(seroval@1.9.10):
     dependencies:
-      seroval: 1.6.9
+      seroval: 1.9.10
 
-  seroval@1.6.9: {}
+  seroval@1.9.10: {}
 
   shell-quote@1.12.0: {}
 
@@ -3796,18 +3774,13 @@ snapshots:
 
   why-is-node-running@3.2.1: {}
 
-  ws@8.22.0: {}
+  ws@8.23.4: {}
 
   xml-name-validator@5.0.0: {}
 
   xmlchars@2.2.0: {}
 
   yallist@3.1.1: {}
-
-  yjs@13.6.33:
-    dependencies:
-      lib0: 0.2.119
-    optional: true
 
   zod@4.6.7: {}
 
