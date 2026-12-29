@@ -6,6 +6,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-29
+
+### Changed
+
+- Updated dependencies, among them chromedp 0.25.0 and `cdproto` v0.162.7 for offline copies of
+  links, and the Schibsted Grotesk font 6.0.0, MapLibre GL 6.23.1, TanStack Router 1.172.1 and
+  Vite 8.4.6 in the web app.
+
 ## [1.8.1] - 2026-12-28
 
 ### Changed
@@ -552,7 +560,8 @@ First release.
 - Container image with a built-in health check command.
 - GitHub workflows for CI, i18n checks and publishing the image to GHCR on version tags.
 
-[Unreleased]: https://github.com/danielraab/boardly/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/danielraab/boardly/compare/v1.8.2...HEAD
+[1.8.2]: https://github.com/danielraab/boardly/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/danielraab/boardly/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/danielraab/boardly/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/danielraab/boardly/compare/v1.6.0...v1.7.0
